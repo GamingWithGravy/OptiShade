@@ -2246,7 +2246,7 @@ function ChooseGameExe{
 }
 $form.FindName('Scan').Add_Click({RunAction {
  $status.Text='Refreshing your game library...';$form.Dispatcher.Invoke([Action]{},[Windows.Threading.DispatcherPriority]::Background)
-  $found=@(GetFusionGameArtwork @(FindFusionGames $store $progress));$form.FindName('MsfsCopies').ItemsSource=$found;ShowGames $found
+  $found=@(GetFusionGameArtwork @(FindFusionGames $store $progress $script:removedGames.Clone()));$form.FindName('MsfsCopies').ItemsSource=$found;ShowGames $found
  if($script:cachedSystem){$script:cachedSystem.Games=$found;SaveStartupCache $script:cachedSystem}
   $status.Text='Library refreshed. Use Add a game for any title the scan missed.'
  } 'Scanning installed games'})
@@ -2328,7 +2328,7 @@ function RestoreStartupCache{
   RefreshComponentsGameSelector
  }catch{WriteInstallerLog ('Saved game list could not be loaded: '+$_.Exception.Message)}
 }
-[void]$script:startup.AddScript({param($lib,$store,$cache,$progress,$snapshotModule,$ownershipModule,$antiCheatModule,$rulesPath,$managerPath,$managerVersion,$modular)
+[void]$script:startup.AddScript({param($lib,$store,$cache,$progress,$snapshotModule,$ownershipModule,$antiCheatModule,$rulesPath,$managerPath,$managerVersion,$modular,$removedGames)
  . $lib
  . $snapshotModule
  . $ownershipModule
@@ -2337,7 +2337,7 @@ function RestoreStartupCache{
  if(Test-Path -LiteralPath $cache){try{$saved=Get-Content -LiteralPath $cache -Raw -Encoding UTF8|ConvertFrom-Json}catch{}}
  $snapshotError='';try{$null=EnsureOptiShadeSnapshotLibrary (GetOptiShadeSnapshotParent)}catch{$snapshotError=$_.Exception.Message}
  $games=@();$scanError='';$progress.Stage='Scanning libraries...'
- try{$games=@(GetFusionGameArtwork @(FindFusionGames $store))}catch{$scanError=$_.Exception.Message;if($saved -and @($saved.Games).Count){$games=@($saved.Games)}}
+ try{$games=@(GetFusionGameArtwork @(FindFusionGames $store -Exclude $removedGames))}catch{$scanError=$_.Exception.Message;if($saved -and @($saved.Games).Count){$games=@($saved.Games)}}
  $protection=[Collections.Generic.List[object]]::new()
  if($games.Count){
   $progress.Stage='Checking library protection...'
@@ -2366,7 +2366,7 @@ function RestoreStartupCache{
  try{. (Join-Path (Split-Path $lib) 'updates.ps1');if($modular){$update=GetOptiShadeModularUpdate -Current $managerVersion -ManagerPath $managerPath}else{$update=GetOptiShadeUpdate -ReportErrors}}catch{$updateError=$_.Exception.Message}
  $progress.Stage='Opening the main app...'
  [pscustomobject]@{Version=1;Gpu=$gpu;Cpu=$cpu;Driver=$driver;Ram=[math]::Round([double]$ram/1GB);OS=$os;Games=$games;ProtectionResults=@($protection.ToArray());ScanError=$scanError;HardwareError=$hardwareError;Update=$update;UpdateError=$updateError;SnapshotError=$snapshotError}
-}).AddArgument("$PSScriptRoot/library.ps1").AddArgument($store).AddArgument($script:cachePath).AddArgument($script:startupProgress).AddArgument("$PSScriptRoot/snapshot-library.ps1").AddArgument("$PSScriptRoot/ownership.ps1").AddArgument("$PSScriptRoot/anti-cheat.ps1").AddArgument("$PSScriptRoot/anti-cheat-rules.json").AddArgument($Installer).AddArgument((GetOptiShadeManagerCompatibilityVersion)).AddArgument([bool]$script:modularDistribution)
+}).AddArgument("$PSScriptRoot/library.ps1").AddArgument($store).AddArgument($script:cachePath).AddArgument($script:startupProgress).AddArgument("$PSScriptRoot/snapshot-library.ps1").AddArgument("$PSScriptRoot/ownership.ps1").AddArgument("$PSScriptRoot/anti-cheat.ps1").AddArgument("$PSScriptRoot/anti-cheat-rules.json").AddArgument($Installer).AddArgument((GetOptiShadeManagerCompatibilityVersion)).AddArgument([bool]$script:modularDistribution).AddArgument($script:removedGames.Clone())
 $script:startupResult=$script:startup.BeginInvoke()
 $script:introStart=Get-Date
 $script:startupTimer=New-Object Windows.Threading.DispatcherTimer
