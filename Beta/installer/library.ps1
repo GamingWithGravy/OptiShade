@@ -540,7 +540,7 @@ function GetFusionInstallState([string]$Store,[string]$Game){
  if(Test-Path -LiteralPath (Join-Path $gamePath 'ReShade64.dll')){return 'Graphics files detected - not tracked'}
  return 'Not installed'
 }
- function FindFusionGames([string]$Store,[scriptblock]$Progress={param($text,$completed=0,$total=0)}){
+ function FindFusionGames([string]$Store,[scriptblock]$Progress={param($text,$completed=0,$total=0)},[hashtable]$Exclude=$null){
   $phase=0;$phaseCount=8
   &$Progress 'Checking registered game installations...' $phase $phaseCount;$phase++
  $games=@{}
@@ -657,7 +657,12 @@ function GetFusionInstallState([string]$Store,[string]$Game){
   }catch{}
  }
   &$Progress 'Verifying detected game folders...' $phase $phaseCount
-  $validated=@(foreach($game in $games.Values){
+  # Games the player removed from the Library are hidden anyway; skip them here
+  # so large libraries do not pay for executable, artwork and anti-cheat checks
+  # on every start. Adding a game back by folder still works without a rescan.
+  $candidates=@($games.Values)
+  if($Exclude -and $Exclude.Count){$candidates=@(FilterFusionLibraryGames $candidates $Exclude)}
+  $validated=@(foreach($game in $candidates){
   try{
    $installPath=ResolveFusionInstallFolder $(if($game.InstallFolder){$game.InstallFolder}else{$game.Folder})
    $null=FindFusionExecutable $installPath $game.Launcher $game.Name
@@ -816,6 +821,10 @@ function FindFusionExecutable([string]$Game,[string]$Launcher='',[string]$Title=
 }
 function GetFusionGameArtwork($Games){
  Add-Type -AssemblyName System.Drawing
+ # Read each Steam library's app manifests once (installdir -> appid) instead of
+ # re-reading every manifest for every game, which grew quadratically.
+ $steam=(Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
+ $steamAppIds=@{}
  foreach($game in $Games){
   $art=''
   try{
@@ -823,16 +832,23 @@ function GetFusionGameArtwork($Games){
    # Prefer game-owned launcher artwork. No generated/reference artwork is shipped.
    $thumbnail=$null
    if($game.Launcher -eq 'Steam'){
-    $steam=(Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
     $library=Split-Path (Split-Path $game.Folder -Parent) -Parent
-    foreach($manifest in Get-ChildItem -LiteralPath $library -Filter 'appmanifest_*.acf' -File -ErrorAction SilentlyContinue){
-     $acf=Get-Content -LiteralPath $manifest.FullName -Raw
-     if($acf -match '"installdir"\s+"([^"]+)"' -and $Matches[1] -eq (Split-Path $game.Folder -Leaf)){
-      if($acf -match '"appid"\s+"([0-9]+)"'){
-       $appId=$Matches[1];$cache=Join-Path $steam 'appcache/librarycache'
-       $thumbnail=@(Get-ChildItem -LiteralPath $cache -Filter ($appId+'_library_600x900*') -File -ErrorAction SilentlyContinue;Get-ChildItem -LiteralPath (Join-Path $cache $appId) -File -ErrorAction SilentlyContinue|Where-Object Name -match 'library_600x900')|Select-Object -First 1
-      }
+    if(-not $steamAppIds.ContainsKey($library)){
+     $index=@{}
+     foreach($manifest in Get-ChildItem -LiteralPath $library -Filter 'appmanifest_*.acf' -File -ErrorAction SilentlyContinue){
+      try{
+       $acf=Get-Content -LiteralPath $manifest.FullName -Raw
+       $dir=[regex]::Match($acf,'"installdir"\s+"([^"]+)"').Groups[1].Value
+       $id=[regex]::Match($acf,'"appid"\s+"([0-9]+)"').Groups[1].Value
+       if($dir -and $id -and -not $index.ContainsKey($dir)){$index[$dir]=$id}
+      }catch{}
      }
+     $steamAppIds[$library]=$index
+    }
+    $appId=$steamAppIds[$library][(Split-Path $game.Folder -Leaf)]
+    if($appId -and $steam){
+     $cache=Join-Path $steam 'appcache/librarycache'
+     $thumbnail=@(Get-ChildItem -LiteralPath $cache -Filter ($appId+'_library_600x900*') -File -ErrorAction SilentlyContinue;Get-ChildItem -LiteralPath (Join-Path $cache $appId) -File -ErrorAction SilentlyContinue|Where-Object Name -match 'library_600x900')|Select-Object -First 1
     }
    }
    if(-not $thumbnail){$assets=Join-Path $game.Folder 'Assets';$thumbnail=@(Get-ChildItem -LiteralPath $assets -File -ErrorAction SilentlyContinue|Where-Object Name -match 'Square150x150Logo|StoreLogo')|Sort-Object Length -Descending|Select-Object -First 1}
