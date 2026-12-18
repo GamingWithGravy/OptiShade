@@ -3,6 +3,11 @@
 //   OptiShade Cleanup.exe <plan file>
 //   OptiShade Cleanup.exe --admin   starts OptiShade again with Windows' administrator prompt (for a game
 //                                   under Program Files), only when the user asked for it
+//   OptiShade Cleanup.exe --close-in <folder>
+//                                   closes the programs running from that folder (Setup, for an older
+//                                   OptiShade the user asked it to close): each is asked to close first, as
+//                                   its window's X would, and ended only if it's still running 4 seconds later.
+//                                   Exit code 0: none left running; 2: some couldn't be closed.
 //
 // The plan file (UTF-8, one entry per line) is written by the uninstaller:
 //   W <pid>            wait for this process to exit
@@ -317,6 +322,66 @@ namespace
 }
 
 // Starts this install's own OptiShade.exe (two folders up) as administrator. 0 when the user agreed.
+// The programs running from inside a folder, by their full path (never by name: OptiShade 1.0 and the older release
+// share OptiShade.exe). This program itself is never one of them.
+static std::vector<DWORD> running_in(const std::wstring &folder)
+{
+	std::vector<DWORD> found;
+	std::wstring prefix = fs::path(folder).lexically_normal().wstring();
+	while (!prefix.empty() && (prefix.back() == L'\\' || prefix.back() == L'/'))
+		prefix.pop_back();
+	if (prefix.size() < 4)
+		return found;
+	prefix += L'\\';
+	HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (snapshot == INVALID_HANDLE_VALUE)
+		return found;
+	PROCESSENTRY32W entry { sizeof(entry) };
+	for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+	{
+		if (entry.th32ProcessID == GetCurrentProcessId() || entry.th32ProcessID == 0)
+			continue;
+		HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+		if (!process)
+			continue;
+		wchar_t image[MAX_PATH * 4] = {};
+		DWORD size = static_cast<DWORD>(std::size(image));
+		if (QueryFullProcessImageNameW(process, 0, image, &size) && size > prefix.size() && CompareStringOrdinal(image, static_cast<int>(prefix.size()), prefix.c_str(), static_cast<int>(prefix.size()), TRUE) == CSTR_EQUAL)
+			found.push_back(entry.th32ProcessID);
+		CloseHandle(process);
+	}
+	CloseHandle(snapshot);
+	return found;
+}
+
+static BOOL CALLBACK ask_to_close(HWND window, LPARAM pid)
+{
+	DWORD owner = 0;
+	GetWindowThreadProcessId(window, &owner);
+	if (owner == static_cast<DWORD>(pid))
+		PostMessageW(window, WM_CLOSE, 0, 0);
+	return TRUE;
+}
+
+static int close_in(const std::wstring &folder)
+{
+	auto running = running_in(folder);
+	for (DWORD pid : running)
+		EnumWindows(ask_to_close, static_cast<LPARAM>(pid));
+	for (int waited = 0; waited < 40 && !running_in(folder).empty(); ++waited)
+		Sleep(100);
+	for (DWORD pid : running_in(folder))
+	{
+		HANDLE process = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
+		if (!process)
+			continue;
+		TerminateProcess(process, 0);
+		WaitForSingleObject(process, 3000);
+		CloseHandle(process);
+	}
+	return running_in(folder).empty() ? 0 : 2;
+}
+
 static int start_as_admin()
 {
 	const fs::path exe = fs::path(self_path()).parent_path().parent_path().parent_path() / L"OptiShade.exe";
@@ -339,6 +404,8 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
 	int result = 1;
 	if (argc == 2 && wcscmp(argv[1], L"--admin") == 0)
 		result = start_as_admin();
+	else if (argc == 3 && wcscmp(argv[1], L"--close-in") == 0)
+		result = close_in(argv[2]);
 	else if (argc == 3 && wcscmp(argv[1], L"--run") == 0)
 		result = run(argv[2]);
 	else if (argc == 2)

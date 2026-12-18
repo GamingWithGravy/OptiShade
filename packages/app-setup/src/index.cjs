@@ -83,7 +83,31 @@ async function checkInstallDir(targetDir, { sourceDir, systemRoot = process.env.
   if (!stat.isDirectory() || stat.isSymbolicLink()) return t("That path isn't a normal folder.");
   if (await readInstall(target)) return null; // an earlier OptiShade: setup updates it
   const entries = await fs.readdir(target);
-  return entries.length ? t("That folder isn't empty. Choose an empty folder or a new one.") : null;
+  if (!entries.length) return null;
+  // What an earlier OptiShade 1.0 left without its record (an uninstall that couldn't finish, a test build): empty
+  // folders and files at the very paths this version installs, which the install replaces. Anything else is someone's.
+  if (await onlyOptiShadeLeftovers(target, sourceDir)) return null;
+  return t("That folder isn't empty. Choose an empty folder or a new one.");
+}
+
+async function onlyOptiShadeLeftovers(target, sourceDir) {
+  const manifest = await readManifest(sourceDir).catch(() => null);
+  if (!manifest) return false;
+  const known = new Set(manifest.files.map((file) => file.path.replace(/\\/g, '/').toLowerCase()));
+  known.add(MANIFEST.toLowerCase());
+  let seen = 0;
+  const visit = async (dir, prefix) => {
+    for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+      if ((seen += 1) > 50_000) return false;
+      const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) return false;
+      if (entry.isDirectory()) { if (!(await visit(path.join(dir, entry.name), relative))) return false; continue; }
+      const plain = relative.toLowerCase().replace(new RegExp(`(${NEW_SUFFIX}|${OLD_SUFFIX})$`.replace(/\./g, '\\.')), '');
+      if (!known.has(plain) && !/^(update-plan|uninstall)[\w.-]*\.(txt|log)$/i.test(relative)) return false;
+    }
+    return true;
+  };
+  return visit(target, '').catch(() => false);
 }
 
 const MB = 1024 * 1024;

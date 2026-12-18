@@ -39,12 +39,27 @@ function startSetup({ app, sourceDir, localPaths, language = null }) {
   const state = { targetDir: null, installing: false, installedExe: null, older: null, replaced: null };
   let window = null;
 
+  // Setup.log in OptiShade's logs folder: every step with how long it took, so a Setup that seems stuck can be
+  // looked at (the Troubleshooter sends that folder). Kept short: only this run and the one before.
+  const logsDir = localPaths.logs || path.join(localPaths.root, 'logs');
+  const logFile = path.join(logsDir, 'Setup.log');
+  try {
+    require('node:fs').mkdirSync(logsDir, { recursive: true });
+    if (require('node:fs').existsSync(logFile)) require('node:fs').renameSync(logFile, `${logFile}.previous`);
+  } catch { /* the log is a help, never a reason to stop */ }
+  const log = (text) => { try { require('node:fs').appendFileSync(logFile, `${new Date().toISOString()} ${text}\r\n`); } catch { /* as above */ } };
+  log(`Setup ${app.getVersion()} started from ${sourceDir}`);
   const handle = (channel, handler) => {
     ipcMain.handle(channel, async (event, payload) => {
       if (event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== rendererUrl) throw new Error('Not allowed.');
+      const started = Date.now();
+      log(`${channel} ...`);
       try {
-        return { ok: true, ...(await handler(payload || {})) };
+        const result = { ok: true, ...(await handler(payload || {})) };
+        log(`${channel} done in ${Date.now() - started} ms`);
+        return result;
       } catch (error) {
+        log(`${channel} failed after ${Date.now() - started} ms: ${error.message}`);
         return { ok: false, error: error.message };
       }
     });
@@ -71,7 +86,10 @@ function startSetup({ app, sourceDir, localPaths, language = null }) {
   // The older OptiShade on this PC, with the exact list of what replacing it changes in each game.
   async function scanOlder() {
     await older.recover().catch(() => {});
-    state.older = await older.find();
+    state.older = await older.find({
+      onGame: (name) => { log(`older: looking at ${name}`); window?.webContents.send('setup:scan-progress', { name }); },
+    });
+    for (const game of state.older.games.filter((item) => item.state !== 'found')) log(`older: ${game.name} ${game.state} (${game.gameDir})`);
     return {
       found: state.older.found,
       app: state.older.app ? { version: state.older.app.version, installed: Boolean(state.older.app.exe) } : null,
@@ -88,6 +106,13 @@ function startSetup({ app, sourceDir, localPaths, language = null }) {
   }
 
   handle('setup:older', async () => ({ older: await scanOlder() }));
+  // The old release's programs, closed for the user when they ask (its tray helpers start with Windows and are easy to
+  // miss). Then everything is looked at again.
+  handle('setup:close-older', async () => {
+    const still = await older.closeOpen({ helperPath: path.join(process.resourcesPath || '', 'tools', 'OptiShade Cleanup.exe') });
+    const scanned = await scanOlder();
+    return { older: { ...scanned, open: scanned.open.filter((name) => still.includes(name)) } };
+  });
   // The language: saved for the launcher too; the window then loads again in it.
   handle('setup:set-language', async ({ code }) => {
     if (!language || typeof code !== 'string') throw new Error('Not allowed.');
@@ -110,6 +135,7 @@ function startSetup({ app, sourceDir, localPaths, language = null }) {
         games.push({ name: game.name, folder: game.gameDir, status: result.status, error: result.error || null, needsAdmin: Boolean(result.needsAdmin), looks: result.looks?.length || 0, snapshots: result.snapshots || 0, effects: result.effects || 0, restored: result.restored?.length || 0, left: result.left || [] });
       }
       for (const game of state.older.games.filter((item) => item.state === 'drive-missing')) games.push({ name: game.name, folder: game.gameDir, status: 'drive-missing', error: t('Its drive isn\'t connected.'), looks: 0, snapshots: 0, effects: 0, restored: 0, left: [] });
+      for (const game of state.older.games.filter((item) => item.state === 'slow')) games.push({ name: game.name, folder: game.gameDir, status: 'slow', error: t('Its folder took too long to answer. Replace the older OptiShade there later from OptiShade.'), looks: 0, snapshots: 0, effects: 0, restored: 0, left: [] });
       window?.webContents.send('setup:replacing', { done: list.length, total: list.length, name: t('the old launcher') });
       const launcher = await older.removeApp().catch((error) => ({ status: 'failed', error: error.message, left: [] }));
       state.replaced = { games, launcher: { status: launcher.status, error: launcher.error || null, left: launcher.left || [] } };

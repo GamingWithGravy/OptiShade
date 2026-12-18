@@ -1150,7 +1150,6 @@
     "Not available yet. It unlocks once the game's own frame generation is on and the game says it can run it.": "Ainda indisponível. É liberado quando a geração de quadros do próprio jogo estiver ligada e o jogo disser que consegue rodá-la.",
     "Not checked": "Não verificado",
     "Not chosen": "Não escolhido",
-    "Not connected": "Não conectado",
     "Not downloaded": "Não baixado",
     "Not everything could be put back: {problems}. OptiShade finishes that the next time it starts.": "Nem tudo pôde ser restaurado: {problems}. O OptiShade termina isso na próxima vez que iniciar.",
     "Not finished": "Não concluído",
@@ -1221,7 +1220,6 @@
     "On hold until Image Effects is in this game.": "Em espera até os Efeitos de Imagem estarem neste jogo.",
     "On-screen readouts": "Indicadores na tela",
     "Once OptiShade is in a game, its page gets these tabs. Let's go through them.": "Quando o OptiShade está em um jogo, a página dele ganha estas abas. Vamos passar por elas.",
-    "Once the drive is connected, replace it there from OptiShade.": "Quando a unidade estiver conectada, substitua lá pelo OptiShade.",
     "Once you've fixed or replaced the file.": "Depois que você corrigir ou substituir o arquivo.",
     "Online games and anti-cheat": "Jogos online e anti-cheat",
     "Only OptiShade's own downloads can be removed.": "Só os downloads do próprio OptiShade podem ser removidos.",
@@ -2982,6 +2980,15 @@
     "OptiShade {version} is ready": "OptiShade {version} está pronto",
     "This Setup has no update in it. Download it again.": "Este Setup não tem atualização. Baixe-o de novo.",
     "This Setup is damaged. Download it again.": "Este Setup está danificado. Baixe-o de novo.",
-    "This Setup is incomplete. Download it again.": "Este Setup está incompleto. Baixe-o de novo."
+    "This Setup is incomplete. Download it again.": "Este Setup está incompleto. Baixe-o de novo.",
+    "Close it for me": "Feche para mim",
+    "Closing…": "Fechando…",
+    "The old OptiShade is still running ({programs}). Setup can close it for you, or close it yourself from the tray by the clock.": "O OptiShade antigo ainda está aberto ({programs}). O Setup pode fechá-lo para você, ou feche você mesmo pela bandeja perto do relógio.",
+    "Its folder took too long to answer. Replace the older OptiShade there later from OptiShade.": "A pasta demorou demais para responder. Substitua o OptiShade antigo lá depois pelo OptiShade.",
+    "Looking for an older OptiShade in {game}…": "Procurando um OptiShade antigo em {game}…",
+    "Not looked at": "Não verificados",
+    "Their drive isn't connected, or didn't answer in time. Replace the older OptiShade there later from OptiShade.": "A unidade deles não está conectada ou não respondeu a tempo. Substitua o OptiShade antigo lá depois pelo OptiShade.",
+    "This is taking longer than usual.": "Isso está demorando mais que o normal.",
+    "This is taking longer than usual. You can carry on: any game it hasn't looked at yet can have its older OptiShade replaced later from OptiShade.": "Isso está demorando mais que o normal. Você pode continuar: nos jogos ainda não verificados, o OptiShade antigo pode ser substituído depois pelo OptiShade."
   }
 }

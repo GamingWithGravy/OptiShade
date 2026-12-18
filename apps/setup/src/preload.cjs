@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('optishadeSetup', Object.freeze({
   chooseFolder: () => ipcRenderer.invoke('setup:choose-folder'),
   install: (choices) => ipcRenderer.invoke('setup:install', { startMenu: Boolean(choices?.startMenu), desktop: Boolean(choices?.desktop), agreed: choices?.agreed === true }),
   older: () => ipcRenderer.invoke('setup:older'),
+  closeOlder: () => ipcRenderer.invoke('setup:close-older'),
+  onScanProgress: (callback) => { ipcRenderer.on('setup:scan-progress', (_event, step) => callback({ name: String(step?.name || '') })); },
   setLanguage: (code) => ipcRenderer.invoke('setup:set-language', { code: typeof code === 'string' ? code : '' }),
   replaceOlder: () => ipcRenderer.invoke('setup:replace-older'),
   onReplacing: (callback) => {

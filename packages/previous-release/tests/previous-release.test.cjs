@@ -309,3 +309,33 @@ test('a damaged old record doesn\'t stop anything', async () => {
   assert.ok(plan.found, 'the game is still recognised from its own files');
   assert.equal(GAME.dataDir, 'OptiShadeData');
 });
+
+test('closing the old OptiShade for the user: its helper closes what runs from its program and data folders', async () => {
+  const fx = oldInstall();
+  put(fx.localAppData, 'Programs/OptiShade/OptiShade.exe');
+  let running = ['optimfg_live.exe'];
+  const asked = [];
+  // The helper (OptiShade Cleanup.exe --close-in <folder>): here it "closes" everything and exits 0.
+  const run = (exe, args, options, done) => { asked.push([path.basename(exe), ...args]); running = []; done(null); };
+  const older = create(fx, { images: async () => running });
+  assert.deepEqual(await older.openPrograms(), ['OptiMFG_Live.exe']);
+  assert.deepEqual(await older.closeOpen({ helperPath: 'C:\\OptiShade\\resources\\tools\\OptiShade Cleanup.exe', run }), []);
+  assert.equal(asked[0][1], '--close-in');
+  assert.equal(path.resolve(asked[0][2]), path.join(fx.localAppData, 'Programs', 'OptiShade'));
+  // A program it couldn't close (exit code 2) is still named.
+  running = ['optimfg_live.exe'];
+  const stuck = (exe, args, options, done) => done(Object.assign(new Error('left'), { code: 2 }));
+  assert.deepEqual(await older.closeOpen({ helperPath: 'x', run: stuck }), ['OptiMFG_Live.exe']);
+});
+
+test('a game that takes too long to look at (a sleeping or network drive) is left for later, and nothing waits for it', async () => {
+  const fx = oldInstall();
+  const seen = [];
+  const started = Date.now();
+  const found = await create(fx).find({ perGameMs: 200, onGame: (name) => seen.push(name), plan: () => new Promise(() => {}) });
+  assert.ok(Date.now() - started < 5000);
+  assert.equal(seen.length, 1);
+  assert.equal(found.games.length, 1);
+  assert.equal(found.games[0].state, 'slow');
+  assert.equal(found.found, true);
+});

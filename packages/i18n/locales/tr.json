@@ -1150,7 +1150,6 @@
     "Not available yet. It unlocks once the game's own frame generation is on and the game says it can run it.": "Henüz kullanılamıyor. Oyunun kendi kare oluşturması açıldığında ve oyun bunu çalıştırabildiğini bildirdiğinde açılır.",
     "Not checked": "Kontrol edilmedi",
     "Not chosen": "Seçilmedi",
-    "Not connected": "Bağlı değil",
     "Not downloaded": "İndirilmedi",
     "Not everything could be put back: {problems}. OptiShade finishes that the next time it starts.": "Her şey geri konulamadı: {problems}. OptiShade bunu bir sonraki açılışında tamamlar.",
     "Not finished": "Bitmedi",
@@ -1221,7 +1220,6 @@
     "On hold until Image Effects is in this game.": "Bu oyunda Görüntü Efektleri olana kadar beklemede.",
     "On-screen readouts": "Ekran göstergeleri",
     "Once OptiShade is in a game, its page gets these tabs. Let's go through them.": "OptiShade bir oyuna eklendiğinde, oyunun sayfasında bu sekmeler olur. Hadi bunlara bakalım.",
-    "Once the drive is connected, replace it there from OptiShade.": "Disk bağlandığında, onu oradan OptiShade ile değiştirin.",
     "Once you've fixed or replaced the file.": "Dosyayı düzelttikten veya değiştirdikten sonra.",
     "Online games and anti-cheat": "Çevrim içi oyunlar ve hile önleme",
     "Only OptiShade's own downloads can be removed.": "Yalnızca OptiShade'in kendi indirmeleri kaldırılabilir.",
@@ -2982,6 +2980,15 @@
     "OptiShade {version} is ready": "OptiShade {version} hazır",
     "This Setup has no update in it. Download it again.": "Bu kurulumda güncelleme yok. Yeniden indir.",
     "This Setup is damaged. Download it again.": "Bu kurulum bozuk. Yeniden indir.",
-    "This Setup is incomplete. Download it again.": "Bu kurulum eksik. Yeniden indir."
+    "This Setup is incomplete. Download it again.": "Bu kurulum eksik. Yeniden indir.",
+    "Close it for me": "Benim için kapat",
+    "Closing…": "Kapatılıyor…",
+    "The old OptiShade is still running ({programs}). Setup can close it for you, or close it yourself from the tray by the clock.": "Eski OptiShade hâlâ çalışıyor ({programs}). Kurulum onu senin için kapatabilir ya da saatin yanındaki bildirim alanından kendin kapat.",
+    "Its folder took too long to answer. Replace the older OptiShade there later from OptiShade.": "Klasörü yanıt vermekte çok gecikti. Oradaki eski OptiShade'i daha sonra OptiShade'den değiştir.",
+    "Looking for an older OptiShade in {game}…": "{game} içinde eski bir OptiShade aranıyor…",
+    "Not looked at": "Bakılmadı",
+    "Their drive isn't connected, or didn't answer in time. Replace the older OptiShade there later from OptiShade.": "Sürücüleri bağlı değil ya da zamanında yanıt vermedi. Oradaki eski OptiShade'i daha sonra OptiShade'den değiştir.",
+    "This is taking longer than usual.": "Bu her zamankinden uzun sürüyor.",
+    "This is taking longer than usual. You can carry on: any game it hasn't looked at yet can have its older OptiShade replaced later from OptiShade.": "Bu her zamankinden uzun sürüyor. Devam edebilirsin: henüz bakılmamış oyunlardaki eski OptiShade daha sonra OptiShade'den değiştirilebilir."
   }
 }

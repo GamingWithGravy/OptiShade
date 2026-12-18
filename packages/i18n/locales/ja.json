@@ -1134,7 +1134,6 @@
     "Not available yet. It unlocks once the game's own frame generation is on and the game says it can run it.": "まだ利用できません。ゲーム本来のフレーム生成がオンになり、ゲームが使えると報告すると解除されます。",
     "Not checked": "未確認",
     "Not chosen": "未選択",
-    "Not connected": "未接続",
     "Not downloaded": "未ダウンロード",
     "Not everything could be put back: {problems}. OptiShade finishes that the next time it starts.": "一部を復元できませんでした: {problems}。OptiShade が次回起動時に完了させます。",
     "Not finished": "未完了",
@@ -1205,7 +1204,6 @@
     "On hold until Image Effects is in this game.": "このゲームに画像エフェクトが入るまで保留中です。",
     "On-screen readouts": "画面表示",
     "Once OptiShade is in a game, its page gets these tabs. Let's go through them.": "ゲームに OptiShade を入れると、ゲームのページにこれらのタブが表示されます。順番に見ていきましょう。",
-    "Once the drive is connected, replace it there from OptiShade.": "ドライブを接続したら、OptiShade からそこで置き換えてください。",
     "Once you've fixed or replaced the file.": "ファイルを修正するか、置き換えたあとで。",
     "Online games and anti-cheat": "オンラインゲームとアンチチート",
     "Only OptiShade's own downloads can be removed.": "削除できるのは OptiShade 自身のダウンロードだけです。",
@@ -2893,6 +2891,15 @@
     "OptiShade {version} is ready": "OptiShade {version} の準備ができました",
     "This Setup has no update in it. Download it again.": "このセットアップには更新が含まれていません。もう一度ダウンロードしてください。",
     "This Setup is damaged. Download it again.": "このセットアップは破損しています。もう一度ダウンロードしてください。",
-    "This Setup is incomplete. Download it again.": "このセットアップは不完全です。もう一度ダウンロードしてください。"
+    "This Setup is incomplete. Download it again.": "このセットアップは不完全です。もう一度ダウンロードしてください。",
+    "Close it for me": "代わりに閉じる",
+    "Closing…": "閉じています…",
+    "The old OptiShade is still running ({programs}). Setup can close it for you, or close it yourself from the tray by the clock.": "古い OptiShade がまだ動いています（{programs}）。セットアップが閉じることもできますし、時計の横のトレイから自分で閉じることもできます。",
+    "Its folder took too long to answer. Replace the older OptiShade there later from OptiShade.": "フォルダーの応答に時間がかかりすぎました。そこの古い OptiShade は後で OptiShade から置き換えてください。",
+    "Looking for an older OptiShade in {game}…": "{game} で古い OptiShade を探しています…",
+    "Not looked at": "確認できなかったもの",
+    "Their drive isn't connected, or didn't answer in time. Replace the older OptiShade there later from OptiShade.": "ドライブが接続されていないか、時間内に応答しませんでした。そこの古い OptiShade は後で OptiShade から置き換えてください。",
+    "This is taking longer than usual.": "いつもより時間がかかっています。",
+    "This is taking longer than usual. You can carry on: any game it hasn't looked at yet can have its older OptiShade replaced later from OptiShade.": "いつもより時間がかかっています。続行できます。まだ確認していないゲームの古い OptiShade は、後で OptiShade から置き換えられます。"
   }
 }

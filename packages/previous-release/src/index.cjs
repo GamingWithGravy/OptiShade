@@ -108,20 +108,28 @@ function createPreviousRelease({ localAppData, desktopDir = null, startMenuDir =
     return { dir: appDir, exe: hasExe ? exe : null, dataDir: data ? dataDir : null, entry, startup: hasStartup, shortcuts: links, version: [receipt?.Version, receipt?.version].find((value) => typeof value === 'string') || null };
   }
 
-  /** What's on this PC. Reads only. */
-  async function find() {
+  /**
+   * What's on this PC. Reads only.
+   * onGame(name): each recorded game as it's looked at. A game that takes longer than perGameMs (a sleeping, slow or
+   * network drive) is left as 'slow': it can be replaced later from OptiShade, and nothing waits for it.
+   */
+  async function find({ onGame = null, perGameMs = 20_000, plan: planFor = planOldGame } = {}) {
     const games = [];
     for (const { id, gameDir, record, file } of await records()) {
       const name = path.basename(gameDir);
-      const driveThere = Boolean(await kindOf(path.parse(gameDir).root));
-      if (!(await kindOf(gameDir))) {
-        if (!driveThere && record.Status !== 'Restored') games.push({ id, name, gameDir, state: 'drive-missing', plan: null });
-        continue;
-      }
-      const plan = await planOldGame({ gameDir, recordFile: file });
-      // Restored by its own uninstaller, with nothing left: nothing to do.
-      if (!plan.actions.length) continue;
-      games.push({ id, name, gameDir, state: 'found', plan });
+      onGame?.(name);
+      const look = (async () => {
+        const driveThere = Boolean(await kindOf(path.parse(gameDir).root));
+        if (!(await kindOf(gameDir))) return !driveThere && record.Status !== 'Restored' ? { id, name, gameDir, state: 'drive-missing', plan: null } : null;
+        const plan = await planFor({ gameDir, recordFile: file });
+        // Restored by its own uninstaller, with nothing left: nothing to do.
+        return plan.actions.length ? { id, name, gameDir, state: 'found', plan } : null;
+      })();
+      let timer = null;
+      const slow = new Promise((resolve) => { timer = setTimeout(() => resolve({ id, name, gameDir, state: 'slow', plan: null }), perGameMs); });
+      const result = await Promise.race([look.catch(() => ({ id, name, gameDir, state: 'slow', plan: null })), slow]);
+      clearTimeout(timer);
+      if (result) games.push(result);
     }
     const app = await findApp();
     return { found: Boolean(app || games.length), app, games };
@@ -136,6 +144,24 @@ function createPreviousRelease({ localAppData, desktopDir = null, startMenuDir =
       try { await steady.checkWritable(path.join(appDir, OLD.exe)); } catch { list.unshift(OLD.exe); }
     }
     return list;
+  }
+
+  /**
+   * Closes the old release's programs for the user (they asked): every program running from its program or data
+   * folder, found by full path by OptiShade's own helper, never by name (1.0 is OptiShade.exe too). Each is asked
+   * to close first. Returns what is still open afterwards.
+   */
+  async function closeOpen({ helperPath, run = execFile }) {
+    let appClear = false;
+    for (const folder of [appDir, dataDir]) {
+      if ((await kindOf(folder)) !== 'folder') continue;
+      const code = await new Promise((resolve) => run(helperPath, ['--close-in', folder], { windowsHide: true, timeout: 30_000 }, (error) => resolve(error ? (typeof error.code === 'number' ? error.code : -1) : 0)));
+      if (folder === appDir) appClear = code === 0;
+    }
+    const open = await openPrograms();
+    // The helper found nothing running from the program folder: its OptiShade.exe only can't be written for another
+    // reason (read-only, a scan), which removing it deals with later, so it doesn't hold Setup up.
+    return appClear ? open.filter((name) => name !== OLD.exe) : open;
   }
 
   /** Replaces the old release in one game. Run planGame first and show it; the plan is made again here. */
@@ -226,7 +252,7 @@ function createPreviousRelease({ localAppData, desktopDir = null, startMenuDir =
     await fs.cp(from, to, { recursive: true, errorOnExist: false, verbatimSymlinks: true });
   }
 
-  return { find, planGame, replaceGame, removeApp, openPrograms, recover: () => recoverOldGames(journalDir), listOf, keptDir };
+  return { find, planGame, replaceGame, removeApp, openPrograms, closeOpen, recover: () => recoverOldGames(journalDir), listOf, keptDir };
 }
 
 /** A fingerprint of a plan's list: what the user saw is what is done. */

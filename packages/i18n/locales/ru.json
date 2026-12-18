@@ -1182,7 +1182,6 @@
     "Not available yet. It unlocks once the game's own frame generation is on and the game says it can run it.": "Пока недоступно. Станет доступно, когда в игре будет включена её собственная генерация кадров и игра сообщит, что может её запустить.",
     "Not checked": "Не проверено",
     "Not chosen": "Не выбрано",
-    "Not connected": "Не подключено",
     "Not downloaded": "Не скачано",
     "Not everything could be put back: {problems}. OptiShade finishes that the next time it starts.": "Не всё удалось вернуть: {problems}. OptiShade закончит это при следующем запуске.",
     "Not finished": "Не завершено",
@@ -1253,7 +1252,6 @@
     "On hold until Image Effects is in this game.": "Ждёт, пока в этой игре не появятся Эффекты изображения.",
     "On-screen readouts": "Экранные показатели",
     "Once OptiShade is in a game, its page gets these tabs. Let's go through them.": "Когда OptiShade есть в игре, на её странице появляются эти вкладки. Давайте пройдёмся по ним.",
-    "Once the drive is connected, replace it there from OptiShade.": "Когда диск будет подключён, замените его там через OptiShade.",
     "Once you've fixed or replaced the file.": "Когда исправите или замените файл.",
     "Online games and anti-cheat": "Сетевые игры и античит",
     "Only OptiShade's own downloads can be removed.": "Удалять можно только собственные загрузки OptiShade.",
@@ -3160,6 +3158,15 @@
     "OptiShade {version} is ready": "OptiShade {version} готов",
     "This Setup has no update in it. Download it again.": "В этом установщике нет обновления. Скачайте его снова.",
     "This Setup is damaged. Download it again.": "Этот установщик повреждён. Скачайте его снова.",
-    "This Setup is incomplete. Download it again.": "Этот установщик неполный. Скачайте его снова."
+    "This Setup is incomplete. Download it again.": "Этот установщик неполный. Скачайте его снова.",
+    "Close it for me": "Закрыть за меня",
+    "Closing…": "Закрываем…",
+    "The old OptiShade is still running ({programs}). Setup can close it for you, or close it yourself from the tray by the clock.": "Старый OptiShade всё ещё работает ({programs}). Setup может закрыть его за вас, или закройте его сами из области уведомлений у часов.",
+    "Its folder took too long to answer. Replace the older OptiShade there later from OptiShade.": "Его папка слишком долго не отвечала. Замените там старый OptiShade позже из OptiShade.",
+    "Looking for an older OptiShade in {game}…": "Поиск старого OptiShade в {game}…",
+    "Not looked at": "Не проверены",
+    "Their drive isn't connected, or didn't answer in time. Replace the older OptiShade there later from OptiShade.": "Их диск не подключён или не ответил вовремя. Замените там старый OptiShade позже из OptiShade.",
+    "This is taking longer than usual.": "Это занимает больше времени, чем обычно.",
+    "This is taking longer than usual. You can carry on: any game it hasn't looked at yet can have its older OptiShade replaced later from OptiShade.": "Это занимает больше времени, чем обычно. Можно продолжить: в играх, которые ещё не проверены, старый OptiShade можно заменить позже из OptiShade."
   }
 }

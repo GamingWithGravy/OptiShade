@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.147 (2026-12-18)
+
+- Setup no longer gets stuck replacing an older OptiShade that is still running in the background: a new "Close it for me" button closes it for you.
+- Setup no longer waits on a slow or sleeping drive while it looks for an older OptiShade: after 15 seconds you can carry on, and a game it couldn't check is replaced later from OptiShade.
+- Setup installs into its usual folder even when an earlier OptiShade 1.0 left files or empty folders there, instead of stopping at "That folder isn't empty".
+- Setup keeps a log (Setup.log), sent with your logs from the Troubleshooter, so a problem with it can be looked into.
+
 ## 1.0.146 (2026-12-18)
 
 OptiShade 1.0 is a complete rebuild of the app. Same idea, made faster, safer with your game files and much easier to use.

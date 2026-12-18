@@ -218,3 +218,23 @@ test('setup: not enough free space is said plainly, before anything is copied', 
   assert.match(src, /error\.code === 'ENOSPC'/);
   assert.match(src, /isn't enough free space/);
 });
+
+test('a folder an earlier OptiShade 1.0 left without its record is installed over; anyone else\'s is not', async () => {
+  const sourceDir = makeSource('1.0.0', { 'OptiShade.exe': 'exe', 'resources/app/main.cjs': 'main' });
+  const check = (dir) => setup.checkInstallDir(dir, { sourceDir, systemRoot: 'C:\\Windows', programFiles: ['C:\\Program Files'] });
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'optishade-leftover-'));
+  // Empty folders an uninstall left.
+  const empty = path.join(root, 'empty');
+  fs.mkdirSync(path.join(empty, 'resources', 'app'), { recursive: true });
+  assert.equal(await check(empty), null);
+  // OptiShade's own files, an unfinished update's copies and the uninstall's log.
+  const left = path.join(root, 'left');
+  fs.mkdirSync(path.join(left, 'resources', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(left, 'OptiShade.exe'), 'older');
+  fs.writeFileSync(path.join(left, 'resources', 'app', 'main.cjs.optishade-old'), 'older');
+  fs.writeFileSync(path.join(left, 'uninstall-log.txt'), 'left: OptiShade.exe');
+  assert.equal(await check(left), null);
+  // A file of the user's own: not ours to install over.
+  fs.writeFileSync(path.join(left, 'resources', 'my notes.txt'), 'mine');
+  assert.match(await check(left), /isn't empty/);
+});

@@ -32,7 +32,10 @@
   const steps = {
     total: () => (state.older?.found ? 3 : 2),
     splash: () => `
-      <div class="splash"><div><img class="logo" src="./optishade-logo.png" alt=""><h2>Opti<span>Shade</span></h2><p>${th('Getting Setup ready…')}</p></div></div>`,
+      <div class="splash"><div><img class="logo" src="./optishade-logo.png" alt=""><h2>Opti<span>Shade</span></h2><p>${th('Getting Setup ready…')}</p>
+        ${state.scanName ? `<p class="note">${th('Looking for an older OptiShade in {game}…', { game: escapeHtml(state.scanName) })}</p>` : ''}
+        ${state.slowStart ? `<p class="note">${state.info ? th('This is taking longer than usual. You can carry on: any game it hasn\'t looked at yet can have its older OptiShade replaced later from OptiShade.') : th('This is taking longer than usual.')}</p>${state.info ? `<div class="actions"><button class="primary" data-action="skip-older">${th('Continue')}</button></div>` : ''}` : ''}
+      </div></div>`,
 
     agree: () => `
       ${languageRow()}
@@ -70,11 +73,11 @@
         <label class="check"><input id="replaceOlder" type="checkbox" ${state.replaceOlder ? 'checked' : ''}><span>${th('Replace it with OptiShade {version} (recommended)', { version: escapeHtml(state.info?.version) })}<small>${th('Two versions in one game stop each other working. Your looks, snapshots and added effects are kept, and the games\' own files are put back before the new OptiShade is installed.')}</small></span></label>
         ${older.app ? `<div class="card"><h3>${th('The old launcher')}</h3><p class="note flush">${older.app.version ? `${th('Version {version}.', { version: escapeHtml(older.app.version) })} ` : ''}${th('Its program, downloads, shortcuts and start-with-Windows setting are removed. Its record of what it installed is kept in OptiShade\'s data folder.')}</p></div>` : ''}
         ${games.length ? `<div class="card"><h3>${thn('Files in {count} game', 'Files in {count} games', games.length)}</h3>${games.map(gameCard).join('')}</div>` : ''}
-        ${away.length ? `<div class="card"><h3>${th('Not connected')}</h3><p class="note flush">${away.map((game) => escapeHtml(game.folder)).join('<br>')}<br>${th('Once the drive is connected, replace it there from OptiShade.')}</p></div>` : ''}
-        ${older.open.length ? `<div class="problem">${th('Close the old OptiShade first ({programs}). Look for it in the tray by the clock, right-click it and choose Exit.', { programs: escapeHtml(older.open.join(', ')) })}</div>` : ''}
+        ${away.length ? `<div class="card"><h3>${th('Not looked at')}</h3><p class="note flush">${away.map((game) => escapeHtml(game.folder)).join('<br>')}<br>${th('Their drive isn\'t connected, or didn\'t answer in time. Replace the older OptiShade there later from OptiShade.')}</p></div>` : ''}
+        ${older.open.length ? `<div class="problem">${th('The old OptiShade is still running ({programs}). Setup can close it for you, or close it yourself from the tray by the clock.', { programs: escapeHtml(older.open.join(', ')) })}</div>` : ''}
         <p class="note">${th('Close your games first. If anything can\'t be replaced, that game is put back exactly as it was and Setup tells you why.')}</p>
       </div>
-      <div class="actions"><button class="secondary" data-action="to-agree">${th('Back')}</button>${older.open.length ? `<button class="secondary" data-action="rescan-older">${th('Check again')}</button>` : ''}<button class="primary" data-action="to-location" ${older.open.length && state.replaceOlder ? 'disabled' : ''}>${th('Next')}</button></div>`;
+      <div class="actions"><button class="secondary" data-action="to-agree">${th('Back')}</button>${older.open.length ? `<button class="secondary" data-action="rescan-older">${th('Check again')}</button><button class="primary" data-action="close-older">${th('Close it for me')}</button>` : ''}<button class="primary" data-action="to-location" ${older.open.length && state.replaceOlder ? 'disabled' : ''}>${th('Next')}</button></div>`;
     },
 
     replacing: () => {
@@ -259,6 +262,15 @@
         render();
         break;
       case 'back-from-location': state.step = state.older?.found && !state.replaced ? 'older' : 'agree'; render(); break;
+      case 'close-older': {
+        button.disabled = true;
+        button.textContent = t('Closing…');
+        const closed = await api.closeOlder().catch(() => null);
+        if (closed?.ok && closed.older) state.older = closed.older;
+        else await scanOlder();
+        render();
+        break;
+      }
       case 'rescan-older':
         button.disabled = true;
         state.replaced = null;
@@ -267,6 +279,12 @@
         render();
         break;
       case 'install-anyway': void install({ skipOlder: true }); break;
+      case 'skip-older':
+        // The check didn't finish: Setup carries on without it.
+        state.older = { found: false, games: [], open: [], app: null };
+        state.step = 'agree';
+        render();
+        break;
       case 'choose': {
         const result = await api.chooseFolder();
         if (result.ok) {
@@ -282,11 +300,19 @@
     }
   });
 
+  api.onScanProgress?.((step) => { state.scanName = step.name; if (state.step === 'splash') render(); });
   render();
   const started = Date.now();
-  Promise.all([api.info(), scanOlder()]).then(([result]) => {
-    // Let the splash show briefly, then move on.
+  // Taking long (a slow or sleeping drive): the splash says so, and once Setup itself is ready offers to carry on.
+  setTimeout(() => { if (state.step === 'splash') { state.slowStart = true; render(); } }, 15_000);
+  const info = api.info().then((result) => {
+    if (result.ok) { state.info = result; if (state.slowStart && state.step === 'splash') render(); }
+    return result;
+  });
+  Promise.all([info, scanOlder()]).then(([result]) => {
+    // Let the splash show briefly, then move on (unless the user already carried on without the older check).
     setTimeout(() => {
+      if (state.step !== 'splash') return;
       if (!result.ok) { state.error = result.error; state.step = 'failed'; } else { state.info = result; state.step = 'agree'; }
       render();
     }, Math.max(0, 1400 - (Date.now() - started)));
