@@ -1,0 +1,60 @@
+{
+  "id": "glass-cockpit-fix",
+  "displayName": "GlassFix by IFreemz",
+  "role": "Sharper, steadier glass cockpit screens with DLSS and FSR in Microsoft Flight Simulator 2024. Loaded by the effects runtime as an add-on; its settings are changed from OptiShade's Glass cockpit page.",
+  "attribution": "Glass Cockpit DLSS Fix by IFreemz",
+  "attributionUrl": "https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix",
+  "upstream": {
+    "project": "Glass Cockpit DLSS Fix",
+    "author": "IFreemz",
+    "repository": "https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix.git",
+    "tag": "v1.1.0",
+    "commit": "2966813135c66c197fa09560a0d3a56e86606e93",
+    "tagObject": "0997999e9eaff1a65c739d067292a60c3b2bb7ea",
+    "licence": "GPL-3.0-only, with the author's permission to bundle and install the official unmodified releases with OptiShade (see NOTICE.md)"
+  },
+  "build": {
+    "status": "pinned-binary",
+    "outputs": [
+      "glass-cockpit-dlss-fix.addon64"
+    ],
+    "artifacts": [
+      {
+        "file": "glass-cockpit-dlss-fix.addon64",
+        "bits": 64,
+        "sha256": "411cfa6f51f8418860d85c8e9a6a10cfbc30b361d8c3115eb0c896dddfb31547",
+        "bytes": 1920512
+      }
+    ]
+  },
+  "distribution": "fetch-from-author",
+  "distributionNote": "Fetched from the author's official GitHub release on the user's PC when it is ticked for a game, checked against the pin below, and installed unmodified as OptiShade/glass-cockpit-dlss-fix.addon64. OptiShade keeps the attribution visible on its Glass cockpit page and in Settings > Credits.",
+  "releases": [
+    {
+      "version": "1.1.0",
+      "tag": "v1.1.0",
+      "published": "2026-11-07",
+      "addon": {
+        "name": "glass-cockpit-dlss-fix.addon64",
+        "url": "https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix/releases/download/v1.1.0/glass-cockpit-dlss-fix.addon64",
+        "bytes": 1920512,
+        "sha256": "411cfa6f51f8418860d85c8e9a6a10cfbc30b361d8c3115eb0c896dddfb31547"
+      }
+    }
+  ],
+  "optishadeChanges": [
+    {
+      "id": "unmodified",
+      "kind": "none",
+      "summary": "Official release binary, unchanged, verified by SHA-256."
+    }
+  ],
+  "source": "official-release-binary",
+  "integration": {
+    "game": "FlightSimulator2024.exe",
+    "needs": "OptiShade's effects runtime (Image Effects) in the game",
+    "installedAs": "OptiShade/glass-cockpit-dlss-fix.addon64",
+    "settingsFile": "OptiShade/glass-cockpit-dlss-fix.ini (written by the add-on; read again within a second of a change)",
+    "controlledBy": "OptiShade in-game menu, Glass cockpit page, through the add-on's settings file"
+  }
+}

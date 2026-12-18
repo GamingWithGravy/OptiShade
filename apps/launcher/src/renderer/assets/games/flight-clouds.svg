@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-label="Cool blue cloud layers with a distant mountain range">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#19334b"/><stop offset=".54" stop-color="#477d9a"/><stop offset="1" stop-color="#bfd7d5"/></linearGradient>
+    <linearGradient id="mist" x2="0" y2="1"><stop stop-color="#edf6f1" stop-opacity=".65"/><stop offset="1" stop-color="#a8c7cb" stop-opacity=".02"/></linearGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#sky)"/>
+  <path d="M0 297l96-68 81 51 112-112 109 94 99-49 92 79 112-125 122 96 74-28 63 46v259H0z" fill="#254659" opacity=".84"/>
+  <path d="M0 360l142-61 84 45 127-91 103 82 99-51 132 73 107-74 94 39 72-14v232H0z" fill="#1b3447"/>
+  <path d="M0 263c170-44 290-4 448-30 190-31 350-13 512-45v104c-194 28-333 14-508 40-155 22-312-5-452 27z" fill="url(#mist)"/>
+  <path d="M0 424c164-28 304-5 458-20 172-17 329-2 502-31v167H0z" fill="#122639" opacity=".62"/>
+  <path d="M429 215l58-13-18 20 123 9-116 11 14 18-67-21-70 10 30-18-52-16 71 4z" fill="#f0f7f1" opacity=".8"/>
+</svg>

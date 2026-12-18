@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "notes": "Match data for recognising mods already in a game folder. Owner ids are neutral categories; the app never displays the match text.",
+  "companionFiles": {
+    "reshade.ini": "effects-injector",
+    "reshade64.dll": "effects-injector",
+    "reshade32.dll": "effects-injector",
+    "optiscaler.ini": "upscaler-mod",
+    "optiscaler.dll": "upscaler-mod",
+    "nvngx.dll": "upscaler-mod",
+    "dxvk.conf": "translation-layer",
+    "specialk.ini": "overlay-mod",
+    "fs24nativetonemapper.addon64": "tone-mapper",
+    "msfs2024-camera-fx-off.addon64": "camera-mod",
+    "optishade.addon64": "optishade",
+    "optishade.addon32": "optishade"
+  },
+  "productStrings": [
+    {
+      "owner": "optishade",
+      "text": "OptiShade"
+    },
+    {
+      "owner": "upscaler-mod",
+      "text": "OptiScaler"
+    },
+    {
+      "owner": "effects-injector",
+      "text": "ReShade"
+    },
+    {
+      "owner": "framegen-mod",
+      "text": "RTXMFG"
+    },
+    {
+      "owner": "framegen-mod",
+      "text": "MFG Unlocker"
+    },
+    {
+      "owner": "overlay-mod",
+      "text": "Special K"
+    },
+    {
+      "owner": "translation-layer",
+      "text": "DXVK"
+    },
+    {
+      "owner": "plugin-loader",
+      "text": "Ultimate ASI Loader"
+    }
+  ],
+  "effectsConfigFile": "ReShade.ini"
+}

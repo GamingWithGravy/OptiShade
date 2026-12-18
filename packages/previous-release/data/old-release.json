@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "notes": "Match data for older OptiShade releases: the names they use on a PC and in a game folder. Only used to recognise and replace them; the app never displays upstream names from here.",
+  "app": {
+    "folderName": "OptiShade",
+    "dataFolderName": "OptiShade",
+    "exe": "OptiShade.exe",
+    "files": ["OptiShade.exe", "Uninstall.exe", "install-receipt.json"],
+    "backupSuffixes": [".previous", ".new", ".installer-previous", ".download", ".bak"],
+    "registryKey": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\OptiShade",
+    "startupKey": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+    "startupValue": "OptiShadeManager",
+    "gpuPreferenceKey": "HKCU\\Software\\Microsoft\\DirectX\\UserGpuPreferences",
+    "gpuPreferenceValue": "GpuPreference=2;",
+    "crashDumpsKey": "HKCU\\Software\\Microsoft\\Windows\\Windows Error Reporting\\LocalDumps",
+    "crashDumpsMarker": "OptiShadeManaged",
+    "shortcutName": "OptiShade.lnk",
+    "startMenuFolder": "OptiShade",
+    "helperImages": ["OptiMFG_Live.exe", "OptiMFG_LiveCtl.exe", "OptiMFG_Controller.exe", "FusionSetup.exe", "OptiShadeSensors.exe"]
+  },
+  "game": {
+    "dataDir": "OptiShadeData",
+    "loaderSource": "winmm.dll",
+    "looksDir": "Presets",
+    "regenerated": ["Cache/"],
+    "identity": "BuildIdentity.json",
+    "withoutReceipt": ["OptiScaler.ini", "OptiScaler.log", "ReShade64.dll", "ReShade32.dll", "nvngx.dll_dlssnr.dll", "OptiShadeLegacyNR.addon32", "OptiShadeLegacyNR.addon64", "glass-cockpit-dlss-fix.addon64"],
+    "withoutReceiptFolders": ["host64", "OptiScaler"],
+    "effectsConfig": ["ReShade.ini", "ReShade2.ini", "ReShade3.ini", "ReShadeVR.ini"],
+    "effectsConfigMarker": "OptiShadeData",
+    "leftovers": ["OptiScaler.ini.save-*.bak", "winmm.dll.optimfg-baseline-disabled"],
+    "frameGenerationLeftovers": ["RTX40MFG-Universal.status.json", "RTXMFG-Universal.status.json", "RTX40MFG-UI.ini", "RTXMFG-UI.ini", "RTX40MFG-UI-layout.ini", "RTXMFG-UI-layout.ini", "RTXMFG-*.log", "RTX40MFG-*.log", "RTXMFG-*.csv", "RTXMFG-Universal.json", "RTX40MFG-Universal.json", "OptiMFGTest-backend.json"],
+    "frameGenerationPlugin": "RTX40MFG.asi",
+    "emptyFolders": ["host64", "OptiScaler"]
+  }
+}

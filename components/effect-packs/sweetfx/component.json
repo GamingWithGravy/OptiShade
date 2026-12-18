@@ -1,0 +1,22 @@
+{
+  "id": "sweetfx",
+  "kind": "effect-pack",
+  "displayName": "SweetFX",
+  "role": "Classic colour and sharpening effects, bundled with OptiShade as in the current release.",
+  "distribution": "fetch-from-author",
+  "distributionNote": "Downloaded from the author's repository at the pinned commit when the pack is installed in a game, and every file checked against the hash recorded here. Not shipped in OptiShade's package.",
+  "upstream": {
+    "project": "SweetFX",
+    "repository": "https://github.com/CeeJayDK/SweetFX.git",
+    "branch": "master",
+    "commit": "93ddf39b357f5da534ed6d34ba4ec8cc7dcfa361",
+    "licence": "MIT (see licences/)"
+  },
+  "install": {
+    "shaders": "Shaders",
+    "textures": "Textures",
+    "exclude": [
+      "SweetFX/Template.fx"
+    ]
+  }
+}

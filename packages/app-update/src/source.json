@@ -1,0 +1,7 @@
+{
+  "note": "Where OptiShade looks for its own updates: the latest release of its public GitHub repository, its Setup (OptiShade-Setup-<version>.exe, the only file a release has) with GitHub's SHA-256 digest; the update is the zip at the end of Setup. An OptiShade-update-<version>.zip is still taken if a release has one. Update files the user picks still work. The old live app only takes assets named like 'Optishade <version> stable.exe', so it never picks these up.",
+  "repository": "https://github.com/GamingWithGravy/OptiShade",
+  "updateAsset": "^OptiShade-(?:Setup|update)-(\\d+\\.\\d+\\.\\d+)\\.(?:exe|zip)$",
+  "message": "https://raw.githubusercontent.com/GamingWithGravy/OptiShade/main/launcher-message.json",
+  "messageNote": "The message on the launcher's Home page: launcher-message.json at the top of the public repository. Edit it on GitHub to change what everyone sees the next time they open OptiShade, and keep this repository's copy the same, as each release replaces it."
+}

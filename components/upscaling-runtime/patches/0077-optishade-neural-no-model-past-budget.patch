@@ -1,0 +1,39 @@
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp
+@@ -1,5 +1,6 @@
+ #include "pch.h"
+ #include "DlssNr_Dx12_State.h"
++#include <misc/optishade_memory_guard.h>
+ 
+ bool DlssNr_Dx12::State::PrepareRunModels(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device,
+                                           const DlssNrFrameInfo& frame, const D3D12_RESOURCE_DESC& desc,
+@@ -37,6 +38,28 @@
+         nr.width != width || nr.height != height || nr.workWidth != workWidth || nr.workHeight != workHeight;
+     const bool placementChanged =
+         nr.width != 0 && (nr.beforeUpscale != frame.BeforeUpscale || nr.rayReconstruction != frame.RayReconstruction);
++
++    // OptiShade: when the memory guard has given back all it can and the game still has more graphics memory than
++    // Windows lets it have, no new model is made: a picture that would need one is left as the game made it. Each
++    // model is a few hundred MB; in VR every eye (and every inset of a foveated view) needs its own, and a 16 GB card
++    // that went on making them past its budget ended the game. Models already made keep working; it is tried again
++    // as soon as there is room.
++    {
++        const bool needsNew = resolutionChanged || placementChanged || nr.output == nullptr || !nr.models[0].HasFeature();
++        const int used = OptiShadeMemory::UsedMb(), budget = OptiShadeMemory::BudgetMb();
++        if (needsNew && OptiShadeMemory::GuardSpent() && budget > 0 && used > budget)
++        {
++            static ULONGLONG saidAt = 0;
++            if (const ULONGLONG now = GetTickCount64(); now - saidAt > 30000)
++            {
++                saidAt = now;
++                LOG_WARN("Neural rendering left a picture alone: no memory for another model ({} MB of the {} MB the "
++                         "game may have, {}x{}); it is made once there is room",
++                         used, budget, workWidth, workHeight);
++            }
++            return false;
++        }
++    }
+ 
+     // OptiShade: a tuning change (style, strength, detail, lighting, passes) is left to each model's Prepare, which
+     // waits until the settings have stayed the same for a moment and makes the model once, the one before working

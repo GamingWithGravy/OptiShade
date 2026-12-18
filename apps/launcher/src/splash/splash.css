@@ -1,0 +1,31 @@
+/* Start-up splash, in the launcher's studio style: the mark in a side strip, then the checklist. */
+html, body { height: 100%; margin: 0; }
+body { display: grid; grid-template-columns: 64px minmax(0, 1fr); overflow: hidden; border: 1px solid #3a2e4c; background: #16111e; color: #f7f2ff; font: 13px/1.5 "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-app-region: drag; }
+.side { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-top: 22px; background: #0b0910; border-right: 1px solid #3a2e4c; }
+.mark { width: 36px; height: 36px; border-radius: 11px 4px 11px 4px; animation: breathe 1.8s ease-in-out infinite; }
+.line { flex: 1; width: 2px; margin-bottom: 22px; border-radius: 2px; background: linear-gradient(180deg, #d683ff, #8a66ff 50%, transparent); opacity: .55; }
+.splash { display: flex; flex-direction: column; justify-content: center; padding: 0 34px 0 30px; box-sizing: border-box; animation: enter .4s cubic-bezier(.2, .8, .2, 1); }
+.kicker { display: flex; align-items: center; gap: 10px; margin: 0; font: 600 12.5px/1 "Bahnschrift", "Segoe UI", sans-serif; color: #d683ff; }
+.kicker::before { content: ""; width: 22px; height: 3px; border-radius: 3px; background: linear-gradient(100deg, #d683ff, #8a66ff 55%, #ff9a6e); }
+h1 { margin: 10px 0 18px; font: 700 30px/1 "Bahnschrift", "Segoe UI", sans-serif; letter-spacing: -.01em; }
+h1 span { background: linear-gradient(100deg, #d683ff, #8a66ff 55%, #ff9a6e); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.steps { width: 100%; margin: 0; padding: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 10px; padding: 7px 0; color: #bcaecd; }
+.steps li + li { border-top: 1px solid #ffffff0d; }
+.steps i { display: grid; width: 16px; height: 16px; place-items: center; border: 2px solid #3a2e4c; border-radius: 6px 2px 6px 2px; box-sizing: border-box; font-style: normal; font-size: 10px; font-weight: 900; }
+.steps b { font: 600 12px/1 "Bahnschrift", "Segoe UI", sans-serif; }
+.steps li.working { color: #f7f2ff; }
+.steps li.working i { border-color: #d683ff; border-right-color: transparent; border-radius: 99px; animation: spin .8s linear infinite; }
+.steps li.done i { border-color: #62ddb5; background: #62ddb5; color: #12251d; }
+.steps li.done i::after { content: "\2713"; }
+.steps li.done b { color: #62ddb5; }
+.steps li.note i { border-color: #bcaecd; color: #bcaecd; }
+.steps li.note i::after { content: "\2013"; }
+.steps li.note b { color: #bcaecd; }
+.steps li.problem i { border-color: #f2bc72; color: #f2bc72; }
+.steps li.problem i::after { content: "!"; }
+.steps li.problem b { color: #f2bc72; }
+@keyframes breathe { 50% { transform: scale(1.06); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes enter { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .mark, .splash, .steps li.working i { animation: none; } }

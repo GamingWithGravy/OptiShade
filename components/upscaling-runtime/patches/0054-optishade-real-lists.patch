@@ -1,0 +1,211 @@
+diff --git a/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp b/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
+--- a/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
++++ b/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
+@@ -1,6 +1,7 @@
+ #include "pch.h"
+ #include "DlssNr_GpuLifetime.h"
+ #include <Util.h>
++#include <misc/optishade_unwrap.h>
+ #include <algorithm>
+ #include <vector>
+ #include <map>
+@@ -15,8 +16,7 @@ namespace
+ {
+ template <typename T> T* Identity(T* object)
+ {
+-    T* real = nullptr;
+-    return object && Util::CheckForRealObject(__FUNCTION__, object, (IUnknown**) &real) ? real : object;
++    return OptiShadeReal(object); // OptiShade: under the effects runtime's wrapper as well
+ }
+ } // namespace
+ 
+diff --git a/OptiScaler/misc/optishade_unwrap.h b/OptiScaler/misc/optishade_unwrap.h
+--- a/OptiScaler/misc/optishade_unwrap.h
++++ b/OptiScaler/misc/optishade_unwrap.h
+@@ -1,6 +1,7 @@
+ #pragma once
+ 
+ #include <unknwn.h>
++#include <Util.h>
+ 
+ // OptiShade: the effects runtime hands games its own wrapper around a device or queue. XeFG makes
+ // its own queues, lists and fences and submits them itself, so it gets the object underneath.
+@@ -22,3 +23,13 @@ template <typename T> inline T* OptiShadeUnwrap(T* object)
+     }
+     return object;
+ }
++
++// The object the driver knows: under Streamline's proxy and the effects runtime's wrapper. Lists and queues are told apart
++// by it, since the same list can be submitted through the wrapper (a game) or underneath it (the neural feed).
++template <typename T> inline T* OptiShadeReal(T* object)
++{
++    IUnknown* inner = nullptr;
++    if (object != nullptr && Util::CheckForRealObject(__FUNCTION__, object, &inner) && inner != nullptr)
++        object = reinterpret_cast<T*>(inner);
++    return OptiShadeUnwrap(object);
++}
+diff --git a/OptiScaler/resource_tracking/ResTrack_dx12.cpp b/OptiScaler/resource_tracking/ResTrack_dx12.cpp
+--- a/OptiScaler/resource_tracking/ResTrack_dx12.cpp
++++ b/OptiScaler/resource_tracking/ResTrack_dx12.cpp
+@@ -7,6 +7,7 @@
+ #include <Config.h>
+ #include <State.h>
+ #include <Util.h>
++#include <misc/optishade_unwrap.h>
+ 
+ #include <menu/menu_overlay_dx.h>
+ 
+@@ -2611,9 +2612,8 @@ void ResTrack_Dx12::HookLateNrQueue(ID3D12Device* device)
+         if (SUCCEEDED(
+                 device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator, nullptr, IID_PPV_ARGS(&cmd))))
+         {
+-            ID3D12GraphicsCommandList* real = nullptr;
+-            if (!CheckForRealObject(__FUNCTION__, cmd, (IUnknown**) &real))
+-                real = cmd;
++            // OptiShade: the function every list goes through, wrapped by the effects runtime or not
++            ID3D12GraphicsCommandList* real = OptiShadeReal(cmd);
+             o_LateReset = (PFN_LateReset) (*(void***) real)[10];
+             DetourTransactionBegin();
+             DetourUpdateThread(GetCurrentThread());
+@@ -2643,9 +2643,7 @@ static void HookNrQueue(ID3D12Device* InDevice)
+ 
+     if (hr == S_OK)
+     {
+-        ID3D12CommandQueue* realQueue = nullptr;
+-        if (!Util::CheckForRealObject(__FUNCTION__, queue, (IUnknown**) &realQueue))
+-            realQueue = queue;
++        ID3D12CommandQueue* realQueue = OptiShadeReal(queue); // OptiShade
+ 
+         // Get the vtable pointer
+         PVOID* pVTable = *(PVOID**) realQueue;
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Enlarge.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Enlarge.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Enlarge.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Enlarge.cpp
+@@ -47,9 +47,7 @@ ID3D12Resource* DlssNr_Dx12::State::EnlargeMatchedResidual(ID3D12GraphicsCommand
+     // IFeature_Dx12 fills timingQueue from currentCommandQueue even for native games.
+     // Only independent bridge/presentation command lists supply an authoritative producer.
+     auto* queue = (frame.IndependentCommands || frame.FinishedPicture) ? timingQueue : nullptr;
+-    ID3D12CommandQueue* realQueue = nullptr;
+-    if (queue && Util::CheckForRealObject(__FUNCTION__, queue, (IUnknown**) &realQueue))
+-        queue = realQueue;
++    queue = OptiShadeReal(queue); // OptiShade
+     if (cmd->GetType() != D3D12_COMMAND_LIST_TYPE_DIRECT ||
+         (queue && queue->GetDesc().Type != D3D12_COMMAND_LIST_TYPE_DIRECT))
+         return say("Waiting for the NR direct command queue.");
+@@ -106,8 +104,7 @@ ID3D12Resource* DlssNr_Dx12::State::EnlargeMatchedResidual(ID3D12GraphicsCommand
+         if (!g.dlss->Init(device, cmd, info))
+             return say("Private DLSS SR: " + g.dlss->Error());
+         LOG_INFO("NR enlargement: private DLSS SR created at {}x{} -> {}x{}", w, h, g.outW, g.outH);
+-        ID3D12GraphicsCommandList* real = nullptr;
+-        g.creation = Util::CheckForRealObject(__FUNCTION__, cmd, (IUnknown**) &real) ? real : cmd;
++        g.creation = OptiShadeReal(cmd); // OptiShade
+         g.failed = false;
+         return say("Waiting for DLSS enlargement initialization submission.");
+     }
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_FinishedCompose.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_FinishedCompose.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_FinishedCompose.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_FinishedCompose.cpp
+@@ -13,9 +13,7 @@ auto DlssNr_Dx12::State::ApplyFinishedColor(ID3D12Resource* color, ID3D12Command
+     LateContext::ComPtr<ID3D12Device> currentDevice;
+     if (FAILED(queue->GetDevice(IID_PPV_ARGS(&currentDevice))) || currentDevice != late.device)
+         return false;
+-    ID3D12CommandQueue* realQueue = nullptr;
+-    if (!Util::CheckForRealObject(__FUNCTION__, queue, (IUnknown**) &realQueue))
+-        realQueue = queue;
++    ID3D12CommandQueue* realQueue = OptiShadeReal(queue); // OptiShade
+     const auto desc = color->GetDesc();
+     const bool pq = colorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+     const bool scrgb = colorSpace == DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_FinishedQueue.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_FinishedQueue.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_FinishedQueue.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_FinishedQueue.cpp
+@@ -13,8 +13,7 @@ auto DlssNr_Dx12::State::FinishedPictureResetCommandList(ID3D12CommandList* cmd)
+     for (auto& old : retiredEnlargers)
+         old->lifetime.ResetRecording(cmd);
+     CollectEnlargers();
+-    ID3D12CommandList* real = nullptr;
+-    auto* identity = Util::CheckForRealObject(__FUNCTION__, cmd, (IUnknown**) &real) ? real : cmd;
++    auto* identity = OptiShadeReal(cmd); // OptiShade
+     if (enlarger && !enlarger->submitted && enlarger->creation == identity)
+     {
+         enlarger->failed = true;
+@@ -87,12 +86,10 @@ auto DlssNr_Dx12::State::FinishedPictureSubmitted(ID3D12CommandQueue* queue, UIN
+     CollectEnlargers();
+     if (enlarger && !enlarger->submitted)
+     {
+-        ID3D12CommandQueue* real = nullptr;
+-        auto* identity = Util::CheckForRealObject(__FUNCTION__, queue, (IUnknown**) &real) ? real : queue;
++        auto* identity = OptiShadeReal(queue);
+         for (UINT i = 0; i < count; ++i)
+         {
+-            ID3D12CommandList* realList = nullptr;
+-            auto* list = Util::CheckForRealObject(__FUNCTION__, lists[i], (IUnknown**) &realList) ? realList : lists[i];
++            auto* list = OptiShadeReal(lists[i]);
+             if (list == enlarger->creation)
+             {
+                 enlarger->queue = identity;
+@@ -120,9 +117,7 @@ auto DlssNr_Dx12::State::FinishedPictureSubmitted(ID3D12CommandQueue* queue, UIN
+                     // Signal after ExecuteCommandLists, never when merely recording the copy.
+                     slot.submitted = true;
+                     late.producerQueue = queue;
+-                    ID3D12CommandQueue* realQueue = nullptr;
+-                    slot.producerQueue =
+-                        Util::CheckForRealObject(__FUNCTION__, queue, (IUnknown**) &realQueue) ? realQueue : queue;
++                    slot.producerQueue = OptiShadeReal(queue);
+                     if (FAILED(queue->Signal(slot.fence.Get(), slot.ready)))
+                     {
+                         // The copy already executed. Keep its unsignalled fence protecting
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Hold.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Hold.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Hold.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Hold.cpp
+@@ -80,10 +80,7 @@ auto DlssNr_Dx12::State::BeginInputHold(ID3D12GraphicsCommandList* cmd, NVSDK_NG
+         inputHold.outputDesc = output->GetDesc();
+         inputHold.route = route;
+         ++inputHold.generation;
+-        inputHold.captureCommands = cmd;
+-        ID3D12GraphicsCommandList* real = nullptr;
+-        if (Util::CheckForRealObject(__FUNCTION__, cmd, (IUnknown**) &real))
+-            inputHold.captureCommands = real;
++        inputHold.captureCommands = OptiShadeReal(cmd); // OptiShade
+         nr.heldActive = false;
+         ParkNrResource(nr.heldColor);
+     }
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Late.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Late.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Late.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Late.cpp
+@@ -113,10 +113,7 @@ auto DlssNr_Dx12::State::LateContext::Acquire(ID3D12GraphicsCommandList* cmd) ->
+ auto DlssNr_Dx12::State::LateContext::Arm(Slot& slot, ID3D12GraphicsCommandList* cmd) -> void
+ {
+     owner.lifetime.Record(cmd);
+-    slot.producer = cmd;
+-    ID3D12GraphicsCommandList* real = nullptr;
+-    if (Util::CheckForRealObject(__FUNCTION__, cmd, (IUnknown**) &real))
+-        slot.producer = real;
++    slot.producer = OptiShadeReal(cmd); // OptiShade
+     slot.serial = ++serial;
+     slot.ready = slot.done + 1;
+     slot.done = slot.ready;
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h
+@@ -1,4 +1,6 @@
+ #pragma once
++
++#include <misc/optishade_unwrap.h> // OptiShade
+ #include "DlssNr_Dx12_ModelState.h"
+ #include <dlssnr/DlssNr_Placement.h>
+ #include <dlssnr/DlssNr_FinishedReady.h>
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_GpuTime.h b/OptiScaler/shaders/dlssnr/DlssNr_GpuTime.h
+--- a/OptiScaler/shaders/dlssnr/DlssNr_GpuTime.h
++++ b/OptiScaler/shaders/dlssnr/DlssNr_GpuTime.h
+@@ -78,9 +78,7 @@ class DlssNrGpuTime
+             if (s.occupied)
+                 continue;
+             s.commands = cmd;
+-            ID3D12GraphicsCommandList* real = nullptr;
+-            if (Util::CheckForRealObject(__FUNCTION__, cmd, (IUnknown**) &real))
+-                s.commands = real;
++            s.commands = OptiShadeReal(cmd); // OptiShade
+             s.occupied = true;
+             s.ended = s.submitted = false;
+             s.sequence = ++sequence;

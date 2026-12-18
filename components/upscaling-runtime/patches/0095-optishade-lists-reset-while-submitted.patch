@@ -1,0 +1,137 @@
+diff --git a/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp b/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
+--- a/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
++++ b/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
+@@ -21,6 +21,14 @@
+ // OptiShade (from upstream d3299ce5): a submission notification has reached some tracker, so the ExecuteCommandLists hook
+ // is live and a recording that closes without one was really thrown away.
+ std::atomic_bool submissionsSeen { false };
++// OptiShade: lists between the start of a real ExecuteCommandLists and the end of its notification to every tracker.
++std::mutex submittingMutex;
++std::map<ID3D12CommandList*, unsigned> submitting;
++bool BeingSubmitted(ID3D12CommandList* commands)
++{
++    std::lock_guard lock(submittingMutex);
++    return submitting.contains(commands);
++}
+ } // namespace
+ 
+ struct GpuLifetime::Impl
+@@ -39,10 +47,18 @@
+     {
+         ID3D12CommandList* commands = nullptr; // identity only, never dereferenced
+         std::atomic_bool open { true };
++        // OptiShade: closed (reset or released) while its list was being submitted: it may already be on the GPU.
++        std::atomic_bool closedInSubmission { false };
+         bool signalFailed = false;
+         // Only the latest value on each queue is needed, including when the list is replayed.
+         std::map<std::shared_ptr<Timeline>, UINT64> completions;
+-        bool Complete() const { return !open && Finished(); }
++        bool Complete() const { return !open && !closedInSubmission && Finished(); }
++        void Close() // OptiShade
++        {
++            if (open && BeingSubmitted(commands))
++                closedInSubmission = true;
++            open = false;
++        }
+         bool Finished() const
+         {
+             return !signalFailed && std::all_of(completions.begin(), completions.end(),
+@@ -79,7 +95,7 @@
+             if (!remaining)
+             {
+                 if (auto use = recording.lock())
+-                    use->open = false;
++                    use->Close(); // OptiShade
+                 delete this;
+             }
+             return remaining;
+@@ -167,7 +183,7 @@
+                 std::lock_guard lock(impl->mutex);
+                 if (!use->completions.empty())
+                     return use->Finished() ? Recorded::Finished : Recorded::Submitted;
+-                if (use->signalFailed)
++                if (use->signalFailed || use->closedInSubmission) // OptiShade: closed while being submitted
+                     return Recorded::Submitted; // executed; the queue could not be signalled (device lost)
+                 if (!submissionsSeen)
+                     return Recorded::Untracked;
+@@ -186,7 +202,7 @@
+     {
+         const auto* commands = Identity(lists[i]);
+         for (const auto& use : impl->recordings)
+-            if (use->open && use->commands == commands &&
++            if ((use->open || use->closedInSubmission) && use->commands == commands && // OptiShade
+                 std::find(matched.begin(), matched.end(), use.get()) == matched.end())
+                 matched.push_back(use.get());
+     }
+@@ -206,6 +222,7 @@
+                 continue;
+             }
+             use->completions[timeline] = timeline->value;
++            use->closedInSubmission = false; // OptiShade: its fence now says when the GPU is done
+         }
+     }
+     Collect();
+@@ -216,9 +233,24 @@
+     commands = Identity(commands);
+     for (auto& use : impl->recordings)
+         if (use->commands == commands)
+-            use->open = false;
++            use->Close(); // OptiShade
+     Collect();
+ }
++void GpuLifetime::BeginSubmission(UINT count, ID3D12CommandList* const* lists) // OptiShade
++{
++    std::lock_guard lock(submittingMutex);
++    for (UINT i = 0; i < count; ++i)
++        if (lists[i])
++            ++submitting[Identity(lists[i])];
++}
++void GpuLifetime::EndSubmission(UINT count, ID3D12CommandList* const* lists) // OptiShade
++{
++    std::lock_guard lock(submittingMutex);
++    for (UINT i = 0; i < count; ++i)
++        if (lists[i])
++            if (const auto found = submitting.find(Identity(lists[i])); found != submitting.end() && !--found->second)
++                submitting.erase(found);
++}
+ void GpuLifetime::Retire(std::function<void()> destroy)
+ {
+     std::lock_guard lock(impl->mutex);
+diff --git a/OptiScaler/dlssnr/DlssNr_GpuLifetime.h b/OptiScaler/dlssnr/DlssNr_GpuLifetime.h
+--- a/OptiScaler/dlssnr/DlssNr_GpuLifetime.h
++++ b/OptiScaler/dlssnr/DlssNr_GpuLifetime.h
+@@ -40,6 +40,11 @@
+     // Only call after the real ExecuteCommandLists or a successful command-list Reset.
+     void Submitted(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList* const* lists);
+     void ResetRecording(ID3D12CommandList* commands);
++    // OptiShade: process-wide, around the real ExecuteCommandLists. A list reset or released while it is being
++    // submitted (another thread may reset it as soon as the real call returns, before Submitted() reaches this
++    // tracker) is not taken as thrown away: it waits for its own submission notification and the GPU after it.
++    static void BeginSubmission(UINT count, ID3D12CommandList* const* lists);
++    static void EndSubmission(UINT count, ID3D12CommandList* const* lists);
+     // Start tracking a replacement resource set. Older recordings still receive submit/reset
+     // notifications, but only recordings used again belong to the new generation.
+     void BeginGeneration();
+diff --git a/OptiScaler/resource_tracking/ResTrack_dx12.cpp b/OptiScaler/resource_tracking/ResTrack_dx12.cpp
+--- a/OptiScaler/resource_tracking/ResTrack_dx12.cpp
++++ b/OptiScaler/resource_tracking/ResTrack_dx12.cpp
+@@ -9,6 +9,7 @@
+ #include <Util.h>
+ #include <misc/optishade_unwrap.h>
+ #include <misc/optishade_view.h>
++#include <dlssnr/DlssNr_GpuLifetime.h> // OptiShade
+ 
+ #include <menu/menu_overlay_dx.h>
+ 
+@@ -739,8 +740,11 @@
+ static void STDMETHODCALLTYPE hkNrExecuteCommandLists(ID3D12CommandQueue* queue, UINT count,
+                                                       ID3D12CommandList* const* lists)
+ {
++    // OptiShade: a list reset by another thread the moment the real call returns is not taken as thrown away.
++    DlssNr::GpuLifetime::BeginSubmission(count, lists);
+     o_ExecuteCommandLists(queue, count, lists);
+     DlssNr::FinishedPictureSubmitted(queue, count, lists);
++    DlssNr::GpuLifetime::EndSubmission(count, lists);
+     OptiShadeView::MotionSubmitted(queue, count, lists); // OptiShade
+ }
+ 

@@ -1,0 +1,14 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -2806,8 +2806,8 @@
+             Warn("[DlssNr] Enabled is %s in OptiScaler.ini -- the neural pass is OFF and OptiScaler only upscales. Turn "
+                  "it on in OptiScaler's menu (Insert), or set Enabled=true in OptiScaler.ini and restart.",
+                  g_opti.nr_enabled == 0 ? "false (user-set)" : "auto (= false)");
+-            OptiIniDefault(&g_opti, "DlssNr", "Enabled", "true", "the neural pass is what this add-on exists for",
+-                           &Log, "feed");
++            // OptiShade: neural rendering is the player's choice (the menu, its key, or "Start with neural rendering
++            // on"), so the settings file is left as it is.
+         }
+         // ScanExposure exists in the forwarder build only; the direct-runtime build deletes the
+         // key from the file whenever it saves, so writing it there would be noise.

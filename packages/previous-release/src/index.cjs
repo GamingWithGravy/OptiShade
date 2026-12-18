@@ -1,0 +1,237 @@
+'use strict';
+
+// Older OptiShade releases on this PC: the old launcher (its program folder, data,
+// shortcuts, Apps & features entry and start-with-Windows setting) and every game it
+// was installed in. Finding reads only; replacing is done when the user has agreed to
+// the exact list.
+//
+// Nothing here can touch OptiShade 1.0's own folders: the old release's names differ,
+// and every path is checked against them before anything is removed.
+
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const registryDefault = require('@optishade/win-registry');
+const { steadyFs: steady } = require('@optishade/game-installer');
+const { planOldGame, replaceOldGame, recoverOldGames, readOldRecord } = require('./old-game.cjs');
+const { app: OLD } = require('../data/old-release.json');
+const { t } = require('@optishade/i18n');
+
+const TASKLIST = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tasklist.exe');
+
+async function kindOf(target) {
+  const stat = await fs.lstat(target).catch(() => null);
+  if (!stat) return null;
+  if (stat.isSymbolicLink()) return 'link';
+  return stat.isDirectory() ? 'folder' : 'file';
+}
+
+function insideOf(child, parent) {
+  const relative = path.relative(path.resolve(parent).toLowerCase(), path.resolve(child).toLowerCase());
+  return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+}
+
+const samePath = (a, b) => path.resolve(a).toLowerCase().replace(/[\\/]+$/, '') === path.resolve(b).toLowerCase().replace(/[\\/]+$/, '');
+
+// Running programs by image name (names only; tasklist reads nothing else).
+function runningImages() {
+  return new Promise((resolve) => {
+    execFile(TASKLIST, ['/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 10_000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
+      resolve(error ? [] : [...String(stdout).matchAll(/^"([^"]+)"/gm)].map((match) => match[1].toLowerCase()));
+    });
+  });
+}
+
+/**
+ * @param {{localAppData: string, desktopDir?: string|null, startMenuDir?: string|null, root: string, registry?: object, shell?: object|null, images?: Function}} options
+ *   root: OptiShade 1.0's data folder (copies, journals and the effects library are kept there)
+ */
+function createPreviousRelease({ localAppData, desktopDir = null, startMenuDir = null, root, registry = registryDefault, shell = null, images = runningImages, tempDir = require('node:os').tmpdir() }) {
+  const appDir = path.join(localAppData, 'Programs', OLD.folderName);
+  const dataDir = path.join(localAppData, OLD.dataFolderName);
+  const gamesDir = path.join(dataDir, 'Games');
+  const keptDir = path.join(root, 'Older OptiShade');
+  const journalDir = path.join(keptDir, 'journals');
+  const libraryDir = path.join(root, 'Effects Library');
+
+  /** The old release's install records: which games it was put in. */
+  async function records() {
+    const found = [];
+    for (const name of await fs.readdir(gamesDir).catch(() => [])) {
+      if (!/^[0-9a-f]{16}$/i.test(name)) continue;
+      const file = path.join(gamesDir, name, 'manifest.json');
+      const record = await readOldRecord(file);
+      if (record) found.push({ id: name, file, record, gameDir: path.resolve(record.Game) });
+    }
+    return found;
+  }
+
+  async function recordFor(gameDir) {
+    const matches = (await records()).filter((item) => samePath(item.gameDir, gameDir));
+    return matches.find((item) => item.record.Status !== 'Restored') || matches[0] || null;
+  }
+
+  /** The exact list for one game. */
+  async function planGame(gameDir) {
+    const record = await recordFor(gameDir);
+    return planOldGame({ gameDir, recordFile: record?.file || null });
+  }
+
+  async function shortcuts() {
+    const links = [
+      desktopDir && path.join(desktopDir, OLD.shortcutName),
+      startMenuDir && path.join(startMenuDir, OLD.startMenuFolder, OLD.shortcutName),
+      startMenuDir && path.join(startMenuDir, OLD.shortcutName),
+    ].filter(Boolean);
+    const found = [];
+    for (const link of links) {
+      if ((await kindOf(link)) !== 'file') continue;
+      let target = null;
+      try { target = shell?.readShortcutLink(link)?.target || null; } catch { /* not a shortcut */ }
+      // Only a shortcut that opens the old release.
+      if (target && insideOf(target, appDir)) found.push(link);
+    }
+    return found;
+  }
+
+  async function findApp() {
+    const exe = path.join(appDir, OLD.exe);
+    const hasExe = (await kindOf(exe)) === 'file';
+    const uninstall = await registry.queryValue(OLD.registryKey, 'UninstallString').catch(() => null);
+    const entry = Boolean(uninstall && insideOf(String(uninstall).replace(/^"([^"]*)".*$/, '$1'), appDir));
+    const startup = await registry.queryValue(OLD.startupKey, OLD.startupValue).catch(() => null);
+    const hasStartup = Boolean(startup && String(startup).toLowerCase().includes(appDir.toLowerCase()));
+    const links = await shortcuts();
+    const data = (await kindOf(dataDir)) === 'folder';
+    if (!hasExe && !entry && !hasStartup && !links.length && !data && (await kindOf(appDir)) !== 'folder') return null;
+    const receipt = await fs.readFile(path.join(appDir, 'install-receipt.json'), 'utf8').then((text) => JSON.parse(text.replace(/^\uFEFF/, ''))).catch(() => null);
+    return { dir: appDir, exe: hasExe ? exe : null, dataDir: data ? dataDir : null, entry, startup: hasStartup, shortcuts: links, version: [receipt?.Version, receipt?.version].find((value) => typeof value === 'string') || null };
+  }
+
+  /** What's on this PC. Reads only. */
+  async function find() {
+    const games = [];
+    for (const { id, gameDir, record, file } of await records()) {
+      const name = path.basename(gameDir);
+      const driveThere = Boolean(await kindOf(path.parse(gameDir).root));
+      if (!(await kindOf(gameDir))) {
+        if (!driveThere && record.Status !== 'Restored') games.push({ id, name, gameDir, state: 'drive-missing', plan: null });
+        continue;
+      }
+      const plan = await planOldGame({ gameDir, recordFile: file });
+      // Restored by its own uninstaller, with nothing left: nothing to do.
+      if (!plan.actions.length) continue;
+      games.push({ id, name, gameDir, state: 'found', plan });
+    }
+    const app = await findApp();
+    return { found: Boolean(app || games.length), app, games };
+  }
+
+  /** Programs of the old release that are open now and would be in the way. */
+  async function openPrograms() {
+    const open = new Set(await images());
+    const list = OLD.helperImages.filter((name) => open.has(name.toLowerCase()));
+    if (open.has(OLD.exe.toLowerCase()) && (await kindOf(path.join(appDir, OLD.exe))) === 'file') {
+      // OptiShade.exe is also 1.0's name: the old one's file can't be opened for writing while it runs.
+      try { await steady.checkWritable(path.join(appDir, OLD.exe)); } catch { list.unshift(OLD.exe); }
+    }
+    return list;
+  }
+
+  /** Replaces the old release in one game. Run planGame first and show it; the plan is made again here. */
+  async function replaceGame(gameDir, { expected = null } = {}) {
+    const record = await recordFor(gameDir);
+    const plan = await planOldGame({ gameDir, recordFile: record?.file || null });
+    if (!plan.found && !plan.actions.length) return { status: 'nothing' };
+    if (expected && expected !== listOf(plan)) return { status: 'changed', plan, error: t('Something in the game folder changed since the list was made. Check it again.') };
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const savedDir = path.join(keptDir, 'Game settings', `${path.basename(gameDir).replace(/[^\w .()-]/g, '') || 'game'} ${stamp}`);
+    const result = await replaceOldGame({ plan, recordFile: record?.file || null, savedDir, libraryDir, journalDir });
+    if (result.status === 'replaced' && plan.gpuPreference) {
+      // The Windows graphics preference the old release set for this game, only while it's still what it set.
+      const now = await registry.queryValue(OLD.gpuPreferenceKey, plan.gpuPreference).catch(() => null);
+      if (now === OLD.gpuPreferenceValue) await registry.deleteValue(OLD.gpuPreferenceKey, plan.gpuPreference).catch(() => {});
+    }
+    return { ...result, savedDir: result.saved ? savedDir : null };
+  }
+
+  /**
+   * Removes the old launcher itself. Its records of games that couldn't be replaced yet
+   * stay where they are, so those can still be replaced later.
+   */
+  async function removeApp() {
+    const open = await openPrograms();
+    if (open.length) return { status: 'open', open, error: t('Close the old OptiShade first ({programs}). Look for it in the tray by the clock.', { programs: open.join(', ') }) };
+    const left = [];
+    const app = await findApp();
+    if (!app) return { status: 'nothing', left };
+    for (const folder of [appDir, dataDir]) if ((await kindOf(folder)) === 'link') return { status: 'failed', left: [folder], error: t('{folder} is a linked folder, so it was left alone.', { folder }) };
+
+    const links = await shortcuts();
+    if (app.startup) await registry.deleteValue(OLD.startupKey, OLD.startupValue).catch(() => left.push(t('start with Windows')));
+    const gone = async (file) => steady.remove(file, { force: true }).catch(() => left.push(file));
+    // The program: only files it is known to have, so anything else keeps the folder.
+    for (const entry of await fs.readdir(appDir, { withFileTypes: true }).catch(() => [])) {
+      const name = entry.name.toLowerCase();
+      const own = OLD.files.some((file) => {
+        const base = file.toLowerCase();
+        return name === base || (name.startsWith(`${base}.`) && OLD.backupSuffixes.some((suffix) => name.startsWith(base + suffix)));
+      });
+      if (entry.isFile() && own) await gone(path.join(appDir, entry.name));
+    }
+    await fs.rmdir(appDir).catch(() => {});
+    if (app.entry && !left.length) await registry.deleteKey(OLD.registryKey).catch(() => left.push(t('Apps & features entry')));
+    for (const link of links) await gone(link);
+    // Crash dumps Windows was asked to keep for games: only settings the old release marked as its own, for this user.
+    const dumps = registry.queryTree ? await registry.queryTree(OLD.crashDumpsKey, { value: OLD.crashDumpsMarker }).catch(() => ({})) : {};
+    for (const [key, values] of Object.entries(dumps)) {
+      const own = key.replace(/^HKEY_CURRENT_USER/i, 'HKCU');
+      if (values[OLD.crashDumpsMarker.toLowerCase()] === undefined || !own.toLowerCase().startsWith(`${OLD.crashDumpsKey.toLowerCase()}\\`)) continue;
+      await registry.deleteKey(own).catch(() => left.push(t('crash dump setting for {program}', { program: path.win32.basename(own) })));
+    }
+    if (startMenuDir) await fs.rmdir(path.join(startMenuDir, OLD.startMenuFolder)).catch(() => {});
+    // What its installer and updater left in the temporary folder, by their own names only.
+    const tempName = (entry) => (entry.isDirectory() && /^OptiShade-installer-\d+$/i.test(entry.name)) || (entry.isFile() && /^OptiShade-launcher-[\w.-]+\.download$/i.test(entry.name));
+    for (const entry of await fs.readdir(tempDir, { withFileTypes: true }).catch(() => [])) {
+      if (!entry.isSymbolicLink() && tempName(entry)) await fs.rm(path.join(tempDir, entry.name), { recursive: true, force: true, maxRetries: 4, retryDelay: 250 }).catch(() => left.push(path.join(tempDir, entry.name)));
+    }
+
+    // Its data: records and backups are kept (a copy can't hurt); downloads and unpacked sessions go.
+    if ((await kindOf(dataDir)) === 'folder') {
+      const waiting = [];
+      for (const item of await records()) {
+        if (item.record.Status === 'Restored') continue;
+        const there = await kindOf(item.gameDir);
+        // Still to be replaced: its drive isn't connected, or it couldn't be changed this time.
+        if (there || !(await kindOf(path.parse(item.gameDir).root))) waiting.push(item.id);
+      }
+      for (const entry of await fs.readdir(dataDir, { withFileTypes: true }).catch(() => [])) {
+        const full = path.join(dataDir, entry.name);
+        if (entry.isSymbolicLink()) { left.push(full); continue; }
+        if (entry.name.toLowerCase() === 'games' && waiting.length) continue;
+        // Its records, its notes, and the only record of what it changed outside games: the NVIDIA profile values
+        // it set (DriverSettings) and the files it replaced for AtmosphereMod (Backups).
+        const keep = ['games', 'driversettings', 'backups'].includes(entry.name.toLowerCase()) || (entry.isFile() && /[.](json|log|txt)$/i.test(entry.name));
+        if (keep) await keepCopy(full, path.join(keptDir, 'Launcher data', entry.name)).catch(() => left.push(full));
+        if (!left.includes(full)) await fs.rm(full, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 }).catch(() => left.push(full));
+      }
+      await fs.rmdir(dataDir).catch(() => {});
+    }
+    return { status: left.length ? 'partly' : 'removed', left };
+  }
+
+  async function keepCopy(from, to) {
+    await fs.mkdir(path.dirname(to), { recursive: true });
+    await fs.rm(to, { recursive: true, force: true });
+    await fs.cp(from, to, { recursive: true, errorOnExist: false, verbatimSymlinks: true });
+  }
+
+  return { find, planGame, replaceGame, removeApp, openPrograms, recover: () => recoverOldGames(journalDir), listOf, keptDir };
+}
+
+/** A fingerprint of a plan's list: what the user saw is what is done. */
+function listOf(plan) {
+  return JSON.stringify(plan.actions.map((item) => [item.path, item.action]).sort());
+}
+
+module.exports = { createPreviousRelease, listOf };

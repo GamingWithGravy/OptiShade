@@ -1,0 +1,43 @@
+{
+  "formatId": "optishade-component-package",
+  "formatVersion": 1,
+  "manifest": {
+    "schemaVersion": 1,
+    "id": "core",
+    "version": "1.0.0",
+    "displayName": "OptiShade Core",
+    "architecture": "x64",
+    "channel": "stable",
+    "supportedGameIds": ["msfs24"],
+    "supportedBuilds": [
+      { "gameId": "msfs24", "buildIds": ["fixture-build-1"] }
+    ],
+    "dependencies": [],
+    "conflicts": [],
+    "provenance": {
+      "kind": "synthetic-fixture",
+      "sourceId": "local-demo-catalog",
+      "verified": true
+    },
+    "license": {
+      "status": "fixture-only",
+      "sourceId": "synthetic-package-note"
+    },
+    "files": [
+      {
+        "path": "OptiShade/Core/foundation.fixture",
+        "sha256": "98e7685bd6e48460129c1c79c7fba4b92c5ae71651b41b22e2f5cb18b62feba0",
+        "size": 45
+      }
+    ],
+    "routes": [
+      {
+        "id": "d3d12-primary",
+        "api": "d3d12",
+        "slot": "graphics-core",
+        "exclusive": true,
+        "filePaths": ["OptiShade/Core/foundation.fixture"]
+      }
+    ]
+  }
+}

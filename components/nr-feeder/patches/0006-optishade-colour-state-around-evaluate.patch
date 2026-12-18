@@ -1,0 +1,28 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -7006,6 +7006,15 @@
+ 
+                 BridgeDecodePrivate12();   // PQ -> linear, before DLSS sees anything
+ 
++                // OptiShade: ReShade parks Colour as its shader_resource, both shader states (0xC0); the evaluate
++                // takes a DLSS input as a non-pixel-shader resource (0x40) and leaves it so. Each side's barrier
++                // then started from a state the other hadn't left, twice a frame (the card's checks named it). The
++                // evaluate gets it as it wants it, and ReShade gets it back as it left it, on this same list.
++                const bool colourToDlss = BridgeColorIn() == g.tex12[SLOT_COLOR];
++                constexpr D3D12_RESOURCE_STATES kParked = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
++                if (colourToDlss)
++                    Barrier(g.tex12[SLOT_COLOR], kParked, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++
+                 NVSDK_NGX_D3D12_DLSS_Eval_Params ep = {};
+                 ep.Feature.pInColor  = BridgeColorIn();
+                 ep.Feature.pInOutput = BridgeColorOut();
+@@ -7034,6 +7043,8 @@
+                     // linear -> PQ on this same list, so it is submitted with the evaluate and
+                     // lands before the copy home that ReShade records next on the same queue.
+                     BridgeEncodePrivate12();
++                    if (colourToDlss)
++                        Barrier(g.tex12[SLOT_COLOR], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, kParked);
+                     submitted = EndCommands();
+                 }
+ 

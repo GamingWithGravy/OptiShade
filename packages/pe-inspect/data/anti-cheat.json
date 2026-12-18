@@ -1,0 +1,42 @@
+{
+  "reviewed": "2026-11-17",
+  "about": "Anti-cheat systems OptiShade recognises, the files that prove one is in a game folder, and games whose anti-cheat lives outside the game folder. Mods that load into a protected game can get an account banned, so OptiShade explains what it found and doesn't install where online anti-cheat runs.",
+  "providers": [
+    { "id": "eac", "name": "Easy Anti-Cheat", "folders": ["EasyAntiCheat", "EasyAntiCheat_EOS"], "files": ["start_protected_game.exe", "EasyAntiCheat_EOS_Setup.exe", "EasyAntiCheat_Setup.exe", "eac_launcher.exe", "EasyAntiCheat_x64.dll", "EasyAntiCheat_EOS.sys"] },
+    { "id": "battleye", "name": "BattlEye", "folders": ["BattlEye"], "files": ["BEService.exe", "BEService_x64.exe", "BEClient_x64.dll", "BEClient.dll"], "filePatterns": ["_BE\\.exe$"] },
+    { "id": "ea-javelin", "name": "EA Javelin Anticheat", "folders": ["EAAntiCheat"], "files": ["EAAntiCheat.Installer.exe", "EAAntiCheat.GameServiceLauncher.exe"] },
+    { "id": "gameguard", "name": "nProtect GameGuard", "folders": ["GameGuard"], "files": ["GameMon.des", "GameMon64.des", "GameGuard.des"] },
+    { "id": "xigncode", "name": "XIGNCODE3", "folders": ["XIGNCODE", "XIGNCODE3"], "files": ["x3.xem", "xhunter1.sys"] },
+    { "id": "ace", "name": "Anti-Cheat Expert (ACE)", "folders": ["AntiCheatExpert"], "files": ["ACE-Base.dll", "SGuard64.exe"] },
+    { "id": "mhyprot", "name": "mhyprot", "files": ["mhyprot2.sys", "mhyprot3.sys"] },
+    { "id": "nexon-gameguard", "name": "Nexon Game Security", "folders": ["NGS"], "files": ["BlackCipher64.aes"] },
+    { "id": "vanguard", "name": "Riot Vanguard", "outsideGameFolder": true },
+    { "id": "vac", "name": "Valve Anti-Cheat (VAC)", "outsideGameFolder": true },
+    { "id": "ricochet", "name": "RICOCHET Anti-Cheat", "outsideGameFolder": true }
+  ],
+  "games": [
+    { "name": "Counter-Strike 2", "steamAppId": "730", "exe": "cs2.exe", "provider": "vac" },
+    { "name": "Dota 2", "steamAppId": "570", "exe": "dota2.exe", "provider": "vac" },
+    { "name": "Team Fortress 2", "steamAppId": "440", "exe": "tf_win64.exe", "provider": "vac" },
+    { "name": "Valorant", "exe": "VALORANT-Win64-Shipping.exe", "provider": "vanguard" },
+    { "name": "League of Legends", "exe": "League of Legends.exe", "provider": "vanguard" },
+    { "name": "Call of Duty", "steamAppId": "1938090", "exe": "cod.exe", "provider": "ricochet" },
+    { "name": "Grand Theft Auto V Legacy", "steamAppId": "271590", "exe": "GTA5.exe", "provider": "battleye", "offlineArg": "-nobattleye", "offline": "Rockstar's -nobattleye launch option turns BattlEye off for Story Mode. GTA Online needs BattlEye, so it won't work while it's off." },
+    { "name": "Grand Theft Auto V Enhanced", "steamAppId": "3240220", "exe": "GTA5_Enhanced.exe", "provider": "battleye" },
+    { "name": "Apex Legends", "steamAppId": "1172470", "exe": "r5apex.exe", "provider": "ea-javelin" },
+    { "name": "ELDEN RING", "steamAppId": "1245620", "exe": "eldenring.exe", "provider": "eac", "offlineExe": "eldenring.exe", "launcher": "start_protected_game.exe", "offline": "Without start_protected_game.exe, ELDEN RING plays offline without Easy Anti-Cheat." },
+    { "name": "ELDEN RING NIGHTREIGN", "steamAppId": "2622380", "exe": "nightreign.exe", "provider": "eac", "offlineExe": "nightreign.exe", "launcher": "start_protected_game.exe", "offline": "Without start_protected_game.exe, NIGHTREIGN plays offline without Easy Anti-Cheat." },
+    { "name": "ARMORED CORE VI", "steamAppId": "1888160", "exe": "armoredcore6.exe", "provider": "eac", "offlineExe": "armoredcore6.exe", "launcher": "start_protected_game.exe", "offline": "Without start_protected_game.exe, ARMORED CORE VI plays offline without Easy Anti-Cheat." },
+    { "name": "Project CARS 2", "steamAppId": "378860", "provider": "eac", "offlineAside": ["EasyAntiCheat_x64.dll", "EasyAntiCheat_x86.dll"], "offline": "Project CARS 2 starts without Easy Anti-Cheat: only online races use it. With its two Easy Anti-Cheat files set aside, it plays offline.", "checked": "2026-12-18: neither pCARS2.exe nor pCARS2AVX.exe imports or names EasyAntiCheat, nor does any other file in the game folder." },
+    { "name": "Rust", "steamAppId": "252490", "exe": "RustClient.exe", "provider": "eac" },
+    { "name": "Dead by Daylight", "steamAppId": "381210", "provider": "eac" },
+    { "name": "PUBG: BATTLEGROUNDS", "steamAppId": "578080", "provider": "battleye" },
+    { "name": "Tom Clancy's Rainbow Six Siege", "steamAppId": "359550", "provider": "battleye" },
+    { "name": "Destiny 2", "steamAppId": "1085660", "provider": "battleye" },
+    { "name": "Battlefield 2042", "steamAppId": "1517290", "provider": "ea-javelin" },
+    { "name": "THE FINALS", "steamAppId": "2073850", "provider": "eac" },
+    { "name": "HELLDIVERS 2", "steamAppId": "553850", "provider": "gameguard" },
+    { "name": "Halo Infinite", "steamAppId": "1240440", "provider": "eac" },
+    { "name": "Marvel Rivals", "steamAppId": "2767030", "provider": "ace" }
+  ]
+}

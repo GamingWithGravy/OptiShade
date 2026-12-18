@@ -1,0 +1,50 @@
+diff --git a/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp b/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp
+--- a/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp
++++ b/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp
+@@ -322,6 +322,20 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_Init_with_ProjectID(
+ 
+ #pragma region NVSDK_NGX_D3D11_Shutdown
+ 
++// OptiShade: a fault while NVIDIA's library closes must not turn quitting the game into a crash
++static bool CloseDx11Driver(PFN_D3D11_Shutdown close)
++{
++    __try
++    {
++        close();
++        return true;
++    }
++    __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
++    {
++        return false;
++    }
++}
++
+ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_Shutdown()
+ {
+     if (State::Instance().isShuttingDown)
+@@ -336,7 +350,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_Shutdown()
+     if (Config::Instance()->DLSSEnabled.value_or_default() && NVNGXProxy::IsDx11Inited() &&
+         NVNGXProxy::D3D11_Shutdown() != nullptr)
+     {
+-        auto result = NVNGXProxy::D3D11_Shutdown()();
++        if (!CloseDx11Driver(NVNGXProxy::D3D11_Shutdown()))
++            LOG_WARN("NVIDIA's DLSS library faulted while closing");
+         NVNGXProxy::SetDx11Inited(false);
+     }
+ 
+@@ -361,13 +376,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_Shutdown1(ID3D11Device* InDevice)
+     State::Instance().currentFeature = nullptr;
+     Dx11Contexts.clear();
+ 
+-    if (Config::Instance()->DLSSEnabled.value_or_default() && NVNGXProxy::IsDx11Inited() &&
+-        NVNGXProxy::D3D11_Shutdown1() != nullptr)
+-    {
+-        auto result = NVNGXProxy::D3D11_Shutdown1()(InDevice);
+-        NVNGXProxy::SetDx11Inited(false);
+-    }
+-
++    // OptiShade: the driver's Shutdown1 faults in DirectX 11 (DCS crashed every time it quit). Its Shutdown, which the call
++    // below makes, closes the same things.
+     return NVSDK_NGX_D3D11_Shutdown();
+ }
+ 

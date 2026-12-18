@@ -1,0 +1,44 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+index 6f416ef..a4492e0 100644
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -8843,7 +8843,7 @@ static void PanelRefresh()
+     static bool live = false;
+     if (g_panel_env.opti_nr && strcmp(checked, o.path) != 0) { strcpy_s(checked, o.path); live = OptiFileHasLiteral(o.path, OPTI_LIVE_LITERAL); }
+     g_panel_env.opti_live = g_panel_env.opti_nr && live;
+-    _snprintf_s(g_panel_env.opti_ini, sizeof(g_panel_env.opti_ini), _TRUNCATE, "%s" OPTI_INI, o.dir);
++    _snprintf_s(g_panel_env.opti_ini, sizeof(g_panel_env.opti_ini), _TRUNCATE, "%s" OPTI_SETTINGS, o.dir);
+ }
+ #include "feed_panel_mv.h"   // the menu's motion-vector notice: what it asks ReShade and what its buttons do
+ static void PanelSetup()
+diff --git a/src/feed_opti.h b/src/feed_opti.h
+index 96906ab..c41c3e9 100644
+--- a/src/feed_opti.h
++++ b/src/feed_opti.h
+@@ -81,6 +81,8 @@
+ 
+ #define OPTI_LABEL      "OptiScaler DLSS-NR"
+ #define OPTI_INI        "OptiScaler.ini"
++// OptiShade: the engine reads its settings from OptiShade\Fusion.ini beside the game EXE.
++#define OPTI_SETTINGS   "OptiShade\\Fusion.ini"
+ #define OPTI_NR_LITERAL "nvngx_dlssnr.dll"       // the model's file name: in every DLSS-NR build, in no upstream OptiScaler
+ #define OPTI_FORWARDER  "nvngx.dll_dlssnr.dll"   // the forwarder build's caller-gate shim; a build that names it loads it
+ #define OPTI_LIVE_LITERAL "DLSS-NR live settings" // in a build that re-reads [DlssNr] from its ini while running (fork branch feat/nr-live-settings)
+@@ -228,7 +230,7 @@ static inline int OptiIniBool(const char *ini, const char *section, const char *
+ static inline void OptiReadIni(OptiInfo *o)
+ {
+     char ini[MAX_PATH];
+-    _snprintf_s(ini, sizeof(ini), _TRUNCATE, "%s" OPTI_INI, o->dir);
++    _snprintf_s(ini, sizeof(ini), _TRUNCATE, "%s" OPTI_SETTINGS, o->dir);
+     o->nr_enabled         = OptiIniBool(ini, "DlssNr", "Enabled");
+     o->scan_exposure      = OptiIniBool(ini, "DlssNr", "ScanExposure");
+     o->run_before_sr      = OptiIniBool(ini, "DlssNr", "RunBeforeSR");
+@@ -287,7 +289,7 @@ static inline bool OptiIniDefault(const OptiInfo *o, const char *section, const
+                                   const char *why, void (*log)(const char *, ...), const char *tag)
+ {
+     char ini[MAX_PATH], v[32] = {};
+-    _snprintf_s(ini, sizeof(ini), _TRUNCATE, "%s" OPTI_INI, o->dir);
++    _snprintf_s(ini, sizeof(ini), _TRUNCATE, "%s" OPTI_SETTINGS, o->dir);
+     if (GetFileAttributesA(ini) == INVALID_FILE_ATTRIBUTES)
+     {
+         log("[%s] OptiScaler.ini is not beside %s -- nothing to set [%s] %s in; OptiScaler will write its own at exit",

@@ -1,0 +1,13 @@
+diff --git a/source/runtime_update_check.cpp b/source/runtime_update_check.cpp
+--- a/source/runtime_update_check.cpp
++++ b/source/runtime_update_check.cpp
+@@ -22,7 +22,8 @@ unsigned int reshade::runtime::s_latest_version[3] = {};
+ 
+ void reshade::runtime::check_for_update()
+ {
+-#if defined(NDEBUG) && !defined(RESHADE_TEST_APPLICATION)
++	// OptiShade: never goes online from inside a game
++#if 0
+ 	if (s_latest_version[0] != 0)
+ 		return;
+ 

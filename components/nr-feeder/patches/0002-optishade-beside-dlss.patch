@@ -1,0 +1,99 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -1634,6 +1634,7 @@ struct Feed
+ };
+ 
+ static Feed g;
++static ID3D12Device *g_dev12_real = nullptr;   // OptiShade: the real device, where g.dev12 is a wrapper around it
+ 
+ // ---------------------------------------------------------------------------
+ // Helpers
+@@ -2123,8 +2124,16 @@ static UINT64 EndCommands()
+         FeedFail("command list would not close");
+         return 0;
+     }
+-    ID3D12CommandList *lists[] = { g.list };
++    // OptiShade: the queue is the real one where the list is wrapped, so the list has to be
++    static constexpr GUID real_object = { 0x7f2c9a11, 0x3b4e, 0x4d6a, { 0x81, 0x2f, 0x5e, 0x9c, 0xd3, 0x7a, 0x1b, 0x42 } };
++    ID3D12CommandList *real_list = nullptr;
++    IUnknown *real_queue = nullptr;
++    if (FAILED(g.queue->QueryInterface(real_object, reinterpret_cast<void **>(&real_queue)))) real_queue = nullptr;
++    if (real_queue != nullptr) real_queue->Release();   // a wrapped queue takes the wrapped list as it is
++    else if (FAILED(g.list->QueryInterface(real_object, reinterpret_cast<void **>(&real_list)))) real_list = nullptr;
++    ID3D12CommandList *lists[] = { real_list != nullptr ? real_list : g.list };
+     g.queue->ExecuteCommandLists(1, lists);
++    if (real_list != nullptr) real_list->Release();
+     CK("ExecuteCommandLists");
+     const UINT64 v = ++g.fence_value;
+     g.queue->Signal(g.fence12, v);
+@@ -5311,6 +5320,8 @@ static void ShutdownSession()
+     for (int i = 0; i < Feed::kFrames; ++i) SafeRelease(g.alloc[i]);
+     GuideProbeShutdown();
+     SafeRelease(g.queue);
++    if (g_dev12_real != nullptr) g.dev12 = nullptr;
++    SafeRelease(g_dev12_real);
+     SafeRelease(g.dev12);
+     SafeRelease(g_dfc_device_proxy);
+     g.session_ready = false;
+@@ -5415,7 +5426,8 @@ static bool InitSession12(reshade::api::effect_runtime *rt)
+     if (FeedFindNativeDlss(native, MAX_PATH))
+     {
+         Log("[feed] this game has DLSS of its own: %ls is loaded, and it is not this add-on's copy (#130)", native);
+-        if (!g_cfg.native_dlss_ok)
++        // OptiShade: Fusion Engine leaves the feed alone while the game uses its own DLSS, and the other way round.
++        if (!g_cfg.native_dlss_ok && !g_opti.nr_fork)
+         {
+             Log("[feed] not opening a second DLSS contract on the game's device: the neural consumer hooks the game's "
+                 "own DLSS directly -- turn DLSS (or DLAA / Ray Reconstruction) on in the game's settings and remove "
+@@ -5424,7 +5436,7 @@ static bool InitSession12(reshade::api::effect_runtime *rt)
+                         "and let the DLSS 5 add-on use it; the feed is for games without DLSS. The game renders normally.");
+             return false;
+         }
+-        Log("[feed] native_dlss_ok=1: opening the session anyway");
++        Log("[feed] opening the session anyway: one path works at a time");
+     }
+ 
+     reshade::api::device *dev_api = rt->get_device();
+@@ -5438,7 +5450,22 @@ static bool InitSession12(reshade::api::effect_runtime *rt)
+         return false;
+     }
+ 
+-    dev->AddRef();
++    // OptiShade: NVIDIA's model only takes one kind of device and lists. In a game that opens it itself that is Image
++    // Effects' wrapper, as the game has it.
++    {
++        using Wrapped = int (*)();
++        using Wrap = ID3D12Device *(*)(ID3D12Device *);
++        const HMODULE fusion = g_opti.module[0] ? GetModuleHandleA(g_opti.module) : nullptr;
++        const HMODULE effects = GetModuleHandleW(L"OptiShadeEffects64.dll");
++        const auto wrapped = reinterpret_cast<Wrapped>(fusion ? GetProcAddress(fusion, "OptiShadeFeedWrapped") : nullptr);
++        const auto wrap = reinterpret_cast<Wrap>(effects ? GetProcAddress(effects, "OptiShadeWrappedDevice") : nullptr);
++        ID3D12Device *const proxy = wrapped != nullptr && wrap != nullptr && wrapped() != 0 ? wrap(dev) : nullptr;
++        Log("[feed] %s", proxy != nullptr ? "on the device as the game has it" : "on the real device");
++        // Its life is the game's: only the real one is held.
++        dev->AddRef();
++        g_dev12_real = proxy != nullptr ? dev : nullptr;
++        if (proxy != nullptr) dev = proxy;
++    }
+     g.dev12 = dev;
+     g.dev12_owned = false;
+     queue->AddRef();
+@@ -6845,7 +6872,7 @@ static void FeedFrame12(reshade::api::effect_runtime *rt, reshade::api::command_
+     }
+ 
+     auto *native_dev = reinterpret_cast<ID3D12Device *>(dev_api->get_native());
+-    if (g.session_ready && !g.dev12_owned && g.dev12 != nullptr && g.dev12 != native_dev)
++    if (g.session_ready && !g.dev12_owned && g.dev12 != nullptr && (g_dev12_real != nullptr ? g_dev12_real : g.dev12) != native_dev)
+     {
+         Log("[feed] the game recreated its D3D12 device; rebuilding the session");
+         ShutdownSession();
+@@ -8969,7 +8996,7 @@ static void OnDestroyDevice(reshade::api::device *dev)
+         ShutdownSession();
+     }
+     else if (g.session_ready && !g.dev12_owned && g.dev12 != nullptr &&
+-             reinterpret_cast<ID3D12Device *>(dev->get_native()) == g.dev12)
++             reinterpret_cast<ID3D12Device *>(dev->get_native()) == (g_dev12_real != nullptr ? g_dev12_real : g.dev12))
+     {
+         Log("[feed] the game's D3D12 device is being destroyed; shutting the session down");
+         g_ngx_dying = true;

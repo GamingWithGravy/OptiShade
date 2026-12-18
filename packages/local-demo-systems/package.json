@@ -1,0 +1,15 @@
+{
+  "name": "@optishade/local-demo-systems",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "exports": {
+    ".": "./src/index.cjs",
+    "./catalog": "./src/catalog.cjs"
+  },
+  "dependencies": {
+    "@optishade/fusion-engine": "1.0.0"
+  },
+  "description": "Local-only component lifecycle and support demo using an in-memory fixture store."
+}

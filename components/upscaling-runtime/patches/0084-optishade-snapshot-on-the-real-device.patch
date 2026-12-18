@@ -1,0 +1,81 @@
+diff --git a/OptiScaler/misc/optishade_snapshot.cpp b/OptiScaler/misc/optishade_snapshot.cpp
+--- a/OptiScaler/misc/optishade_snapshot.cpp
++++ b/OptiScaler/misc/optishade_snapshot.cpp
+@@ -6,6 +6,7 @@
+ #include <Util.h>
+ #include <framegen/IFGFeature.h>
+ #include <dlssnr/DlssNr_Status.h>
++#include <misc/optishade_unwrap.h>
+ 
+ #include <wincodec.h>
+ #include <wrl/client.h>
+@@ -230,13 +231,24 @@
+         return finish("failed");
+ 
+     ComPtr<IDXGISwapChain3> chain;
+-    ComPtr<ID3D12Resource> picture;
++    ComPtr<ID3D12Resource> wrapped;
+     if (FAILED(swapchain->QueryInterface(IID_PPV_ARGS(&chain))) ||
+-        FAILED(chain->GetBuffer(chain->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&picture))))
+-        return finish("failed");
+-    ComPtr<ID3D12Device> device;
+-    if (FAILED(picture->GetDevice(IID_PPV_ARGS(&device))))
+-        return finish("failed");
++        FAILED(chain->GetBuffer(chain->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&wrapped))))
++        return finish("failed");
++    // OptiShade: everything the copy is made of is the driver's own object, as the queue is. The queue can be the
++    // frame generation's real one while the picture comes through the effects runtime's wrapper: a list made on the
++    // wrapper's device and run on the real queue crashed the game (XeSS frame generation with neural rendering,
++    // X-Plane 12). The picture and the queue must be on one device; otherwise no snapshot, the game goes on.
++    ID3D12CommandQueue* realQueue = OptiShadeReal(queue);
++    ID3D12Resource* picture = OptiShadeReal(wrapped.Get());
++    ComPtr<ID3D12Device> device, pictureDevice;
++    if (FAILED(realQueue->GetDevice(IID_PPV_ARGS(&device))) || FAILED(picture->GetDevice(IID_PPV_ARGS(&pictureDevice))))
++        return finish("failed");
++    if (OptiShadeReal(device.Get()) != OptiShadeReal(pictureDevice.Get()))
++    {
++        LOG_WARN("OptiShade snapshot: the picture and the queue are on different devices, nothing is copied");
++        return finish("failed");
++    }
+ 
+     const D3D12_RESOURCE_DESC desc = picture->GetDesc();
+     D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint {};
+@@ -255,7 +267,7 @@
+     buffer.SampleDesc.Count = 1;
+     buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+     ComPtr<ID3D12Resource> readback;
+-    const D3D12_COMMAND_LIST_TYPE type = queue->GetDesc().Type;
++    const D3D12_COMMAND_LIST_TYPE type = realQueue->GetDesc().Type;
+     ComPtr<ID3D12CommandAllocator> allocator;
+     ComPtr<ID3D12GraphicsCommandList> list;
+     ComPtr<ID3D12Fence> fence;
+@@ -268,7 +280,7 @@
+     // The picture is in the present state here, as neural rendering leaves it.
+     D3D12_RESOURCE_BARRIER barrier {};
+     barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+-    barrier.Transition.pResource = picture.Get();
++    barrier.Transition.pResource = picture;
+     barrier.Transition.Subresource = 0;
+     barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
+     barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
+@@ -277,7 +289,7 @@
+     to.pResource = readback.Get();
+     to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+     to.PlacedFootprint = footprint;
+-    from.pResource = picture.Get();
++    from.pResource = picture;
+     from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+     from.SubresourceIndex = 0;
+     list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+@@ -286,9 +298,9 @@
+     if (FAILED(list->Close()))
+         return finish("failed");
+     ID3D12CommandList* lists[] = { list.Get() };
+-    queue->ExecuteCommandLists(1, lists);
++    realQueue->ExecuteCommandLists(1, lists);
+     const HANDLE done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+-    if (done == nullptr || FAILED(queue->Signal(fence.Get(), 1)) || FAILED(fence->SetEventOnCompletion(1, done)) ||
++    if (done == nullptr || FAILED(realQueue->Signal(fence.Get(), 1)) || FAILED(fence->SetEventOnCompletion(1, done)) ||
+         WaitForSingleObject(done, 2000) != WAIT_OBJECT_0)
+     {
+         if (done)

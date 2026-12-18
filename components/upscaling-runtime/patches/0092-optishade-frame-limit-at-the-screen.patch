@@ -1,0 +1,26 @@
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -149,6 +149,11 @@
+         return put(out, capacity, config->DlssNrSkinProtection.value_or_default() ? "1" : "0");
+     if (k == "nr.passes")
+         return put(out, capacity, std::to_string(config->DlssNrPasses.value_or_default()));
++    // OptiShade: the frame rate limit (frames shown), and the player's own one in the settings file.
++    if (k == "fl.limit")
++        return put(out, capacity, fmt(config->FramerateLimit.value_or_default()));
++    if (k == "fl.own")
++        return put(out, capacity, fmt(config->FramerateLimit.value_for_config_or(0.0f)));
+     if (k == "nr.scale")
+         return put(out, capacity, fmt(config->DlssNrWorkingScale.value_or_default()));
+     // The power guard, and the DLSS step before the model in games without DLSS.
+@@ -395,6 +400,10 @@
+     // What part of the picture's width and height the model works at: the picture itself stays whole.
+     else if (k == "nr.scale")
+         config->DlssNrWorkingScale = clampf(f, 0.5f, 1.0f);
++    // OptiShade: a limit at the screen's refresh rate for this session only, never written to the settings file (the
++    // menu sets it at every start); 0 goes back to the player's own.
++    else if (k == "fl.screen")
++        config->FramerateLimit.set_volatile_value(f > 0.0f ? clampf(f, 20.0f, 1000.0f) : config->FramerateLimit.value_for_config_or(0.0f));
+     else if (k == "nr.coolTarget")
+         config->DlssNrCoolTarget = i <= 0 ? 0 : std::clamp(i, 30, 100);
+     else if (k == "nr.coolFirst")

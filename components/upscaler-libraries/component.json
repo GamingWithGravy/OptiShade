@@ -1,0 +1,162 @@
+{
+  "id": "upscaler-libraries",
+  "displayName": "Upscaling and frame generation libraries",
+  "role": "Intel's XeSS (upscaling, frame generation, low latency), AMD's FidelityFX (FSR upscaling and frame generation, DirectX 12 and Vulkan) and Microsoft's DirectX 12 Agility SDK runtime files that Fusion Engine uses. Fusion Engine installs only; read from OptiShade/Upscalers and OptiShade/D3D12.",
+  "label": "XeSS 3.0.2, FidelityFX 2.4.0 and DirectX 12 Agility SDK 1.615.1",
+  "version": "xess-3.0.2_ffx-2.4.0_agility-1.615.1",
+  "upstream": {
+    "project": "Intel XeSS SDK",
+    "author": "Intel Corporation",
+    "repository": "https://github.com/intel/xess.git",
+    "tag": "v3.0.2",
+    "commit": "8fe81bdbbaf00b3c1b733fd0d830c333dc84e6f0",
+    "licence": "Intel Simplified Software License (redistribution of the unmodified binaries with the notice), and AMD's FidelityFX SDK licence for AMD's files (see licences/); Microsoft's DirectX 12 Agility SDK licence for D3D12Core.dll"
+  },
+  "build": {
+    "status": "pinned-binary",
+    "outputs": [],
+    "artifacts": []
+  },
+  "distribution": "fetch-from-vendor",
+  "distributionNote": "Downloaded from the vendors' official GitHub release and repository on the user's PC when a Fusion Engine install needs them, every file checked against the hash below, used unmodified. Never shipped in OptiShade's package.",
+  "sources": [
+    {
+      "id": "xess",
+      "vendor": "Intel",
+      "what": "XeSS",
+      "repository": "https://github.com/intel/xess.git",
+      "tag": "v3.0.2",
+      "commit": "8fe81bdbbaf00b3c1b733fd0d830c333dc84e6f0",
+      "archive": {
+        "url": "https://github.com/intel/xess/releases/download/v3.0.2/XeSS_SDK_3.0.2.zip",
+        "bytes": 76839749,
+        "sha256": "88b8a373f30e33f3558a77a93e634f11b8132fc3047ea1a8edeead32b8471990"
+      },
+      "files": [
+        {
+          "name": "libxess.dll",
+          "entry": "bin/libxess.dll",
+          "use": "XeSS upscaling (DirectX 12, Vulkan)",
+          "bytes": 77795704,
+          "sha256": "251659dd84a3e84de67c886a4186e01f3eca49b00641906fe38bb6b807e5d5b7"
+        },
+        {
+          "name": "libxess_dx11.dll",
+          "entry": "bin/libxess_dx11.dll",
+          "use": "XeSS upscaling (DirectX 11)",
+          "bytes": 156016,
+          "sha256": "c7cfe86f0c9d94e4fb3696d3cd5035e2bbb6a8b1b0572f8b7395a4cdfd0c625e"
+        },
+        {
+          "name": "libxess_fg.dll",
+          "entry": "bin/libxess_fg.dll",
+          "use": "XeSS frame generation",
+          "bytes": 22957432,
+          "sha256": "ec5e0c65e075570c6ede72618bb666d0be0c2e10b2ea9762c0fe8cb8e375ab27"
+        },
+        {
+          "name": "libxell.dll",
+          "entry": "bin/libxell.dll",
+          "use": "XeSS low latency (needed by its frame generation)",
+          "bytes": 415368,
+          "sha256": "d2030dcd694fda8f2ec7e044b13e6db8f0b56d4ba9113a5efad334e3f3ded8c7"
+        }
+      ]
+    },
+    {
+      "id": "fidelityfx",
+      "vendor": "AMD",
+      "what": "FidelityFX (FSR)",
+      "repository": "https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK.git",
+      "tag": "v2.4.0",
+      "commit": "7539ae8b6568ad29ed78a753404351daf3b5cca7",
+      "files": [
+        {
+          "name": "amd_fidelityfx_loader_dx12.dll",
+          "entry": "Kits/FidelityFX/signedbin/amd_fidelityfx_loader_dx12.dll",
+          "use": "FSR loader (DirectX 12)",
+          "bytes": 39184,
+          "sha256": "e2191d3c0828be45eb8affd4e3ec0378f2293adc345b772a7170edcf3b021ecb"
+        },
+        {
+          "name": "amd_fidelityfx_upscaler_dx12.dll",
+          "entry": "Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_dx12.dll",
+          "use": "FSR upscaling (DirectX 12)",
+          "bytes": 57664272,
+          "sha256": "aad4fccccb29084a655f9a4f9f613bd22c8c03fb4a0f8840148cc6543b4ccace"
+        },
+        {
+          "name": "amd_fidelityfx_framegeneration_dx12.dll",
+          "entry": "Kits/FidelityFX/signedbin/amd_fidelityfx_framegeneration_dx12.dll",
+          "use": "FSR frame generation (DirectX 12)",
+          "bytes": 29679376,
+          "sha256": "e6843252f58b0341a0d80f6a20bc0d840643ee95bc48c22cac08745344577bb6"
+        },
+        {
+          "name": "amd_fidelityfx_denoiser_dx12.dll",
+          "entry": "Kits/FidelityFX/signedbin/amd_fidelityfx_denoiser_dx12.dll",
+          "use": "FSR ray regeneration (DirectX 12)",
+          "bytes": 8993552,
+          "sha256": "4ca5182d5c8a855441e0c82673716e4776f9afcfadfdb4225d2fc6113b0f853c"
+        },
+        {
+          "name": "amd_fidelityfx_radiancecache_dx12.dll",
+          "entry": "Kits/FidelityFX/signedbin/amd_fidelityfx_radiancecache_dx12.dll",
+          "use": "FSR radiance caching (DirectX 12)",
+          "bytes": 800528,
+          "sha256": "c87394ebf928e681cd66bea3a3a90e9ce43d0b8682fc8a404ba4512b38d88f50"
+        },
+        {
+          "name": "amd_fidelityfx_loader_vk.dll",
+          "entry": "Kits/FidelityFX/signedbin/amd_fidelityfx_loader_vk.dll",
+          "use": "FSR loader (Vulkan)",
+          "bytes": 39184,
+          "sha256": "38a56a01fb3565c0757d9f5c1e4e69de4b65e5f2e5769b323b200dc1f142bab9"
+        },
+        {
+          "name": "amd_fidelityfx_upscaler_vk.dll",
+          "entry": "Kits/FidelityFX/signedbin/amd_fidelityfx_upscaler_vk.dll",
+          "use": "FSR upscaling (Vulkan)",
+          "bytes": 36135696,
+          "sha256": "4a7e895af6e0b615d40a84d59eb8c2b1054ad91cdd0c739567940270d51bdab7"
+        },
+        {
+          "name": "amd_fidelityfx_framegeneration_vk.dll",
+          "entry": "Kits/FidelityFX/signedbin/amd_fidelityfx_framegeneration_vk.dll",
+          "use": "FSR frame generation (Vulkan)",
+          "bytes": 36806928,
+          "sha256": "d002dabff8c5e71eaa715fc99438cd4dc81230262a7897b16bc402efec3498b4"
+        }
+      ]
+    },
+    {
+      "id": "agility",
+      "vendor": "Microsoft",
+      "what": "DirectX 12 Agility SDK",
+      "repository": "https://www.nuget.org/packages/Microsoft.Direct3D.D3D12/1.615.1",
+      "tag": "v1.615.1",
+      "archive": {
+        "url": "https://api.nuget.org/v3-flatcontainer/microsoft.direct3d.d3d12/1.615.1/microsoft.direct3d.d3d12.1.615.1.nupkg",
+        "bytes": 22366973,
+        "sha256": "20b67ae94eda93b9e1712362647d4c7b7d3b2d9150fded15950294d81611f17d"
+      },
+      "files": [
+        {
+          "name": "D3D12Core.dll",
+          "entry": "build/native/bin/x64/D3D12Core.dll",
+          "folder": "D3D12",
+          "use": "DirectX 12 Agility SDK 1.615 (FSR 4 on AMD cards)",
+          "bytes": 3351064,
+          "sha256": "07d286c306f8117321422affd9e6388c12d0fb4be1c7fc689d9e899324feeb24"
+        }
+      ]
+    }
+  ],
+  "optishadeChanges": [
+    {
+      "id": "unmodified",
+      "kind": "none",
+      "summary": "Official vendor files, unchanged, verified by SHA-256."
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+diff --git a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+index 5f2e1d90..4ceaef4a 100644
+--- a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+@@ -56,6 +56,12 @@ bool DLSSFeatureDx12::InitDLSS(ID3D12GraphicsCommandList* InCommandList, NVSDK_N
+         if (nvResult != NVSDK_NGX_Result_Success)
+         {
+             LOG_ERROR("_CreateFeature result: {0:X}", (unsigned int) nvResult);
++            // OptiShade: which DLSS files NVIDIA was pointed at, so a failure can be traced.
++            LOG_ERROR("DLSS module: {}", wstring_to_string(NVNGXProxy::NVNGXModule_Path()));
++            if (State::Instance().NVNGX_DLSS_Path.has_value())
++                LOG_ERROR("nvngx_dlss.dll: {}", wstring_to_string(State::Instance().NVNGX_DLSS_Path.value()));
++            for (const auto& item : State::Instance().NVNGX_FeatureInfo_Paths)
++                LOG_ERROR("DLSS search path: {}", wstring_to_string(item));
+             return false;
+         }
+         else
+diff --git a/OptiScaler/proxies/NVNGX_Proxy.h b/OptiScaler/proxies/NVNGX_Proxy.h
+index 81d17a50..91e1c124 100644
+--- a/OptiScaler/proxies/NVNGX_Proxy.h
++++ b/OptiScaler/proxies/NVNGX_Proxy.h
+@@ -427,6 +427,9 @@ class NVNGXProxy
+         std::string logMessage(message);
+         if (_traceFeatureCreation)
+             LOG_INFO("NGX private feature creation [{}]: {}", (UINT) sourceComponent, logMessage);
++        // OptiShade: NVIDIA's own errors and warnings are kept (the log keeps warnings and up).
++        else if (logMessage.find("rror") != std::string::npos || logMessage.find("ail") != std::string::npos || logMessage.find("arn") != std::string::npos)
++            LOG_WARN("NVSDK Feature {}: {}", (UINT) sourceComponent, logMessage);
+         else
+             LOG_DEBUG("NVSDK Feature {}: {}", (UINT) sourceComponent, logMessage);
+     }

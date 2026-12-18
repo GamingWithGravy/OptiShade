@@ -1,0 +1,137 @@
+diff --git a/OptiScaler/misc/optishade_view.cpp b/OptiScaler/misc/optishade_view.cpp
+--- a/OptiScaler/misc/optishade_view.cpp
++++ b/OptiScaler/misc/optishade_view.cpp
+@@ -6,6 +6,7 @@
+ #include <atomic>
+ #include <fstream>
+ #include <iterator>
++#include <mutex>
+ #include <string>
+ 
+ namespace
+@@ -66,6 +67,41 @@ bool OptiShadeView::Vr()
+     return true;
+ }
+ 
++namespace
++{
++constexpr size_t KEPT = 64;
++std::mutex stampLock;
++OptiShadeView::Stamp stamps[KEPT] = {};
++uint64_t stampCount = 0;
++} // namespace
++
++void OptiShadeView::Add(Stamp stamp)
++{
++    LARGE_INTEGER now = {};
++    QueryPerformanceCounter(&now);
++    stamp.time = now.QuadPart;
++    stamp.thread = GetCurrentThreadId();
++    std::scoped_lock guard(stampLock);
++    stamp.number = ++stampCount;
++    stamps[(stamp.number - 1) % KEPT] = stamp;
++}
++
++// Those after `after`, the oldest first; how many there were.
++extern "C" __declspec(dllexport) uint32_t __cdecl OptiShadeViewStamps(uint32_t size, uint64_t after,
++                                                                      OptiShadeView::Stamp* out, uint32_t capacity)
++{
++    if (size != sizeof(OptiShadeView::Stamp) || out == nullptr)
++        return 0;
++    std::scoped_lock guard(stampLock);
++    uint64_t first = after + 1;
++    if (stampCount > KEPT && first < stampCount - KEPT + 1)
++        first = stampCount - KEPT + 1;
++    uint32_t count = 0;
++    for (; first <= stampCount && count < capacity; ++first)
++        out[count++] = stamps[(first - 1) % KEPT];
++    return count;
++}
++
+ OptiShadeView::Kind OptiShadeView::Of(uint32_t width, uint32_t height)
+ {
+     const auto& state = State::Instance();
+diff --git a/OptiScaler/misc/optishade_view.h b/OptiScaler/misc/optishade_view.h
+--- a/OptiScaler/misc/optishade_view.h
++++ b/OptiScaler/misc/optishade_view.h
+@@ -27,4 +27,27 @@ constexpr Kind Classify(bool vr, uint32_t width, uint32_t height, uint32_t scree
+ bool Vr();
+ 
+ Kind Of(uint32_t width, uint32_t height);
++
++// What each picture is made of, noted in VR only. Facts for OptiShade's headset part, which reads them in this process
++// (OptiShadeViewStamps). Addresses tell pictures apart and are never followed. Nothing here changes a picture.
++struct Texture
++{
++    uint64_t address;
++    uint32_t width, height, layers, format, flags, samples;
++};
++struct Stamp
++{
++    uint64_t number; // counts up, from 1
++    int64_t time;    // QueryPerformanceCounter
++    uint32_t upscaler, thread;
++    uint32_t width, height;             // the finished picture
++    uint32_t renderWidth, renderHeight; // the game's own
++    uint32_t creation;                  // the game's flags
++    uint32_t reset, neural;
++    float jitterX, jitterY, motionX, motionY;
++    uint32_t interop;
++    Texture output, depth, motion;
++};
++static_assert(sizeof(Stamp) == 168);
++void Add(Stamp stamp);
+ } // namespace OptiShadeView
+diff --git a/OptiScaler/upscalers/IFeature_Dx12.cpp b/OptiScaler/upscalers/IFeature_Dx12.cpp
+--- a/OptiScaler/upscalers/IFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/IFeature_Dx12.cpp
+@@ -6,6 +6,19 @@
+ #include "IFeature_Dx12.h"
+ #include "State.h"
+ #include <dlssnr/DlssNr_Pipeline_Dx12.h>
++#include <misc/optishade_view.h>
++
++namespace
++{
++OptiShadeView::Texture Describe(ID3D12Resource* resource)
++{
++    if (resource == nullptr)
++        return {};
++    const auto desc = resource->GetDesc();
++    return { reinterpret_cast<uint64_t>(resource), static_cast<uint32_t>(desc.Width), desc.Height, desc.DepthOrArraySize,
++             static_cast<uint32_t>(desc.Format), static_cast<uint32_t>(desc.Flags), desc.SampleDesc.Count };
++}
++} // namespace
+ 
+ namespace
+ {
+@@ -174,6 +187,29 @@ bool IFeature_Dx12::Evaluate(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX
+ 
+     RestoreUpscalerResources_Dx12 restoreResources(InParameters);
+ 
++    // OptiShade: in VR, what this picture is made of, for the headset part
++    if (OptiShadeView::Vr())
++    {
++        OptiShadeView::Stamp stamp = {};
++        stamp.upscaler = Handle() != nullptr ? Handle()->Id : 0;
++        stamp.width = TargetWidth();
++        stamp.height = TargetHeight();
++        stamp.renderWidth = RenderWidth();
++        stamp.renderHeight = RenderHeight();
++        stamp.creation = static_cast<uint32_t>(GetFeatureFlags());
++        InParameters->Get(NVSDK_NGX_Parameter_Reset, &stamp.reset);
++        InParameters->Get(NVSDK_NGX_Parameter_Jitter_Offset_X, &stamp.jitterX);
++        InParameters->Get(NVSDK_NGX_Parameter_Jitter_Offset_Y, &stamp.jitterY);
++        InParameters->Get(NVSDK_NGX_Parameter_MV_Scale_X, &stamp.motionX);
++        InParameters->Get(NVSDK_NGX_Parameter_MV_Scale_Y, &stamp.motionY);
++        stamp.neural = NeuralRendering && Config::Instance()->DlssNrEnabled.value_or_default() ? 1u : 0u;
++        stamp.interop = interop ? 1u : 0u;
++        stamp.output = Describe(paramOutput);
++        stamp.depth = Describe(paramDepth);
++        stamp.motion = Describe(paramMotion);
++        OptiShadeView::Add(stamp);
++    }
++
+     const bool rayReconstruction = sourceRayReconstruction || upscaler == Upscaler::DLSSD;
+     // Specialized schedules own the two seams but keep the same per-feature shader/history lifetime.
+     const bool specializedNr =

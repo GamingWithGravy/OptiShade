@@ -1,0 +1,104 @@
+diff --git a/OptiScaler/hooks/DxgiFactory_Hooks.cpp b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+--- a/OptiScaler/hooks/DxgiFactory_Hooks.cpp
++++ b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+@@ -26,6 +26,30 @@
+ #include <magic_enum.hpp>
+ #endif
+ 
++// OptiShade: a second window of the game with a picture of its own (a tool or debug window moved out of the game's, a
++// second display): its swap chain is left as Windows made it. Frame generation, neural rendering, the menu and the frame
++// limit belong to the game's own picture; following the other window made them draw into the wrong window's pictures.
++static HWND s_gameWindow = nullptr;
++bool OptiShadeSecondWindow(HWND hWnd, UINT width, UINT height)
++{
++    // Fusion Engine's own hidden window is never the game's.
++    if (hWnd == nullptr || hWnd == g_hiddenSwapchainWindow)
++        return false;
++    const HWND game = s_gameWindow;
++    RECT was {};
++    const bool other = game != nullptr && game != hWnd && IsWindow(game) && hWnd != Util::GetProcessWindow() &&
++                       GetClientRect(game, &was) &&
++                       (UINT64) width * height < (UINT64) (was.right - was.left) * (UINT64) (was.bottom - was.top);
++    if (other)
++    {
++        LOG_WARN("A second window of the game ({:X}, {}x{}) gets a picture of its own: it is left as it is",
++                 (size_t) hWnd, width, height);
++        return true;
++    }
++    s_gameWindow = hWnd;
++    return false;
++}
++
+ static bool IsTearingSupported(IDXGIFactory* factory)
+ {
+     if (factory == nullptr)
+@@ -450,7 +474,8 @@ HRESULT DxgiFactoryHooks::CreateSwapChain(IDXGIFactory* realFactory, IUnknown* p
+     DXGI_SWAP_CHAIN_DESC localDesc = *pDesc;
+     const bool sizeToWindow = ResolveWindowSizedSwapchain(localDesc);
+ 
+-    if (localDesc.BufferDesc.Height < 100 || localDesc.BufferDesc.Width < 100)
++    if (localDesc.BufferDesc.Height < 100 || localDesc.BufferDesc.Width < 100 ||
++        OptiShadeSecondWindow(localDesc.OutputWindow, localDesc.BufferDesc.Width, localDesc.BufferDesc.Height))
+     {
+         LOG_WARN("Overlay call! Width: {}, Height: {}, Format: {}, Count: {}, Hwnd: {:X}, Windowed: {}",
+                  pDesc->BufferDesc.Width, pDesc->BufferDesc.Height, (UINT) pDesc->BufferDesc.Format, pDesc->BufferCount,
+@@ -853,7 +878,7 @@ HRESULT DxgiFactoryHooks::CreateSwapChainForHwnd(IDXGIFactory2* realFactory, IUn
+         return result;
+     }
+ 
+-    if (pDesc->Height < 100 || pDesc->Width < 100)
++    if (pDesc->Height < 100 || pDesc->Width < 100 || OptiShadeSecondWindow(hWnd, pDesc->Width, pDesc->Height))
+     {
+         LOG_WARN("Overlay call! Width: {}, Height: {}", pDesc->Width, pDesc->Height);
+         HRESULT result;
+@@ -1421,7 +1446,8 @@ HRESULT DxgiFactoryHooks::DLSSGCreateSwapChain(IDXGIFactory* realFactory, IUnkno
+     DXGI_SWAP_CHAIN_DESC localDesc = *pDesc;
+     ResolveWindowSizedSwapchain(localDesc);
+ 
+-    if (localDesc.BufferDesc.Height < 100 || localDesc.BufferDesc.Width < 100)
++    if (localDesc.BufferDesc.Height < 100 || localDesc.BufferDesc.Width < 100 ||
++        OptiShadeSecondWindow(localDesc.OutputWindow, localDesc.BufferDesc.Width, localDesc.BufferDesc.Height))
+     {
+         LOG_WARN("Overlay call! Width: {}, Height: {}", pDesc->BufferDesc.Width, pDesc->BufferDesc.Height);
+ 
+@@ -1712,7 +1738,7 @@ HRESULT DxgiFactoryHooks::DLSSGCreateSwapChainForHwnd(IDXGIFactory2* realFactory
+         return result;
+     }
+ 
+-    if (pDesc->Height < 100 || pDesc->Width < 100)
++    if (pDesc->Height < 100 || pDesc->Width < 100 || OptiShadeSecondWindow(hWnd, pDesc->Width, pDesc->Height))
+     {
+         LOG_WARN("Overlay call! Width: {}, Height: {}", pDesc->Width, pDesc->Height);
+         HRESULT result;
+diff --git a/OptiScaler/hooks/DxgiFactory_WrappedCalls.cpp b/OptiScaler/hooks/DxgiFactory_WrappedCalls.cpp
+--- a/OptiScaler/hooks/DxgiFactory_WrappedCalls.cpp
++++ b/OptiScaler/hooks/DxgiFactory_WrappedCalls.cpp
+@@ -23,6 +23,9 @@
+ #endif
+ #include <misc/IdentifyGpu.h>
+ 
++// OptiShade: DxgiFactory_Hooks.cpp
++bool OptiShadeSecondWindow(HWND hWnd, UINT width, UINT height);
++
+ static bool ShouldCreateDx11wDx12Swapchain()
+ {
+     return State::Instance().activeFgInput == FGInput::Upscaler && State::Instance().activeFgOutput != FGOutput::NoFG &&
+@@ -110,7 +113,8 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChain(IDXGIFactory* realFactory, Wrap
+         return res;
+     }
+ 
+-    if (pDesc->BufferDesc.Height < 100 || pDesc->BufferDesc.Width < 100)
++    if (pDesc->BufferDesc.Height < 100 || pDesc->BufferDesc.Width < 100 ||
++        OptiShadeSecondWindow(pDesc->OutputWindow, pDesc->BufferDesc.Width, pDesc->BufferDesc.Height))
+     {
+         LOG_WARN("Overlay call!");
+ 
+@@ -478,7 +482,7 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChainForHwnd(IDXGIFactory2* realFacto
+         return result;
+     }
+ 
+-    if (pDesc->Height < 100 || pDesc->Width < 100)
++    if (pDesc->Height < 100 || pDesc->Width < 100 || OptiShadeSecondWindow(hWnd, pDesc->Width, pDesc->Height))
+     {
+         LOG_WARN("Overlay call!");
+         HRESULT result;

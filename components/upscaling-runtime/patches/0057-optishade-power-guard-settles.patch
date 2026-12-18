@@ -1,0 +1,27 @@
+diff --git a/OptiScaler/misc/optishade_power_control.h b/OptiScaler/misc/optishade_power_control.h
+--- a/OptiScaler/misc/optishade_power_control.h
++++ b/OptiScaler/misc/optishade_power_control.h
+@@ -183,9 +183,10 @@ class Control
+                 int to = Next(step, 1, in.passes);
+                 if (smooth > target * 1.2f && to < LAST)
+                     to = Next(to, 1, in.passes);
+-                // Just raised and over again: longer before the next try.
+-                if (raised && sinceStep < 40.0f)
+-                    patience = std::min(300.0f, std::max(patience, 15.0f) * 2.0f);
++                // Raised and over again soon after: each time longer before the next try, so a scene that keeps
++                // changing doesn't make the model again and again.
++                if (raised && sinceStep < 120.0f)
++                    patience = std::min(600.0f, std::max(patience, 60.0f) * 2.0f);
+                 Take(to, in);
+                 if (keeps && cap <= 0.0f)
+                     cap = std::max(20.0f, kept);
+@@ -218,7 +219,8 @@ class Control
+             const float ofTheFull = keeps && kept > 0.0f ? std::min(1.0f, kept / in.fps) : 1.0f;
+             const float then = REST + (smooth - REST) * ofTheFull + (drop[step] > 0.0f ? drop[step] : in.limit * 0.12f);
+             room = then < target * 0.97f ? room + 1.0f : 0.0f;
+-            if (room >= 5.0f && sinceStep >= std::max(8.0f, patience))
++            // Making the model larger makes it again (a hitch): only with room for a while, and not straight after a change.
++            if (room >= 15.0f && sinceStep >= std::max(60.0f, patience))
+             {
+                 Take(Next(step, -1, in.passes), in);
+                 raised = true;

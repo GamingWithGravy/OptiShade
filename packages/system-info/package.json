@@ -1,0 +1,9 @@
+{
+  "name": "@optishade/system-info",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Read-only facts about this PC that decide which OptiShade features can work (graphics cards).",
+  "dependencies": { "@optishade/win-registry": "1.0.0" }
+}

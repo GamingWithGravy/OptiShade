@@ -1,0 +1,11 @@
+{
+  "name": "@optishade/app-setup",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Installs and removes the OptiShade app itself: verified file copy, shortcuts, the Apps & features entry, and removal of only OptiShade's own files.",
+  "dependencies": {
+    "@optishade/i18n": "1.0.0"
+  }
+}

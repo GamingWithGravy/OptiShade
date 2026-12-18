@@ -1,0 +1,70 @@
+diff --git a/OptiScaler/misc/optishade_view.cpp b/OptiScaler/misc/optishade_view.cpp
+--- a/OptiScaler/misc/optishade_view.cpp
++++ b/OptiScaler/misc/optishade_view.cpp
+@@ -119,6 +119,7 @@
+ ID3D12Device* motionDevice = nullptr;
+ uint64_t motionValue = 0;
+ bool motionStuckSaid = false;
++std::atomic<int> motionPending { 0 }; // copies recorded whose list isn't seen going to the card yet
+ // Copies of another size are let go a while later: the headset part may still be reading one.
+ std::vector<std::pair<Microsoft::WRL::ComPtr<ID3D12Resource>, ULONGLONG>> motionRetired;
+ 
+@@ -176,6 +177,11 @@
+     }
+     const ULONGLONG now = GetTickCount64();
+     std::erase_if(motionRetired, [now](const auto& item) { return now - item.second > 3000; });
++    // OptiShade: a copy whose list isn't seen going to the card (frames switched off, VR left before the game
++    // submitted it) is stepped past, never waited for: the next slot is used. All of them waiting: nothing is copied.
++    size_t tries = 0;
++    while (motions[nextMotion].list != nullptr && !motions[nextMotion].submitted && tries++ < MOTIONS)
++        nextMotion = (nextMotion + 1) % MOTIONS;
+     KeptMotion& m = motions[nextMotion];
+     if (m.list != nullptr && !m.submitted)
+     {
+@@ -217,12 +223,14 @@
+     m.queue.Reset();
+     m.value = 0;
+     m.submitted = false;
++    ++motionPending;
+     nextMotion = (nextMotion + 1) % MOTIONS;
+ }
+ 
+ void OptiShadeView::MotionSubmitted(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList* const* lists)
+ {
+-    if (!motionWanted.load(std::memory_order_relaxed) || queue == nullptr || lists == nullptr || count == 0)
++    // Followed while any copy waits for its list, asked for or not any more, so none is left waiting for good.
++    if (motionPending.load(std::memory_order_relaxed) <= 0 || queue == nullptr || lists == nullptr || count == 0)
+         return;
+     std::scoped_lock guard(motionLock);
+     if (!motionFence)
+@@ -236,6 +244,7 @@
+                     m.submitted = true;
+                     m.queue = queue;
+                     any = true;
++                    --motionPending;
+                     break;
+                 }
+     if (!any)
+@@ -250,6 +259,22 @@
+ // The headset part asks for the eyes' motion while it makes frames of its own, and stops asking when it doesn't.
+ extern "C" __declspec(dllexport) int __cdecl OptiShadeViewWantMotion(int on)
+ {
++    // Asked again: copies still waiting for a list from before are given up. Their pictures are let go a while later,
++    // as a list the game never submitted may still name them.
++    if (on != 0 && !motionWanted.load())
++    {
++        std::scoped_lock guard(motionLock);
++        const ULONGLONG now = GetTickCount64();
++        for (auto& m : motions)
++            if (m.list != nullptr && !m.submitted)
++            {
++                if (m.copy)
++                    motionRetired.emplace_back(std::move(m.copy), now);
++                m = {};
++            }
++        motionPending = 0;
++        motionStuckSaid = false;
++    }
+     motionWanted = on != 0;
+     return 1;
+ }

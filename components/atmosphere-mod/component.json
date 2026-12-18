@@ -1,0 +1,53 @@
+{
+  "id": "atmosphere-mod",
+  "displayName": "AtmosphereMod by tomwhoca",
+  "role": "Physically based haze, sky and cloud lighting for Microsoft Flight Simulator 2024. An effects runtime add-on that swaps the sim's shaders in memory; the patched shaders are made on the user's PC from their own copy of the game.",
+  "attribution": "AtmosphereMod by tomwhoca",
+  "attributionUrl": "https://github.com/tomwhoca/AtmosphereMod",
+  "upstream": {
+    "project": "AtmosphereMod",
+    "author": "tomwhoca",
+    "repository": "https://github.com/tomwhoca/AtmosphereMod.git",
+    "tag": "v0.7.3",
+    "commit": "04a487f13c5ef84f3e0cd3066d450d248b3a188f",
+    "licence": "AtmosphereMod Freeware Licence 1.0 (all rights reserved except as granted); OptiShade installs it with the author's permission, and the author's README documents OptiShade 1.0 fetching the release and installing it"
+  },
+  "build": {
+    "status": "pinned-binary",
+    "outputs": ["AtmosphereMod.addon64"],
+    "artifacts": [
+      { "file": "AtmosphereMod.addon64", "bits": 64, "sha256": "05f96ca43339cee9f55551560e2a69c4ac3a27e345812b5b3a6d964fa758d384" }
+    ]
+  },
+  "distribution": "fetch-from-author",
+  "distributionNote": "The official release zip is downloaded from the author's GitHub release on the user's PC when it is ticked for a game, checked against the pin below and unpacked into OptiShade's data folder. Nothing of it is shipped in OptiShade's package, and none of its files are changed.",
+  "releases": [
+    {
+      "version": "0.7.3",
+      "tag": "v0.7.3",
+      "published": "2026-11-13",
+      "zip": {
+        "name": "AtmosphereMod-0.7.3.zip",
+        "url": "https://github.com/tomwhoca/AtmosphereMod/releases/download/v0.7.3/AtmosphereMod-0.7.3.zip",
+        "bytes": 21909125,
+        "sha256": "266b358eb546b99340c6b25a0c3c5c784dfc348d0f6d42630daa34fa3aed0eb0"
+      },
+      "folder": "AtmosphereMod-0.7.3",
+      "addon": { "name": "AtmosphereMod.addon64", "sha256": "05f96ca43339cee9f55551560e2a69c4ac3a27e345812b5b3a6d964fa758d384" }
+    }
+  ],
+  "integration": {
+    "game": "FlightSimulator2024.exe",
+    "needs": "OptiShade's effects runtime (Image Effects) in the game",
+    "installedAs": "OptiShade/AtmosphereMod.addon64",
+    "settings": "[ATMOSPHEREMOD] section of OptiShade/OptiShadeEffects.ini (DataPath, TunablesPath, InjectRootSignature, InjectGraphicsRootSignature, RegisterSpace), read by the add-on through the effects runtime",
+    "shaderPatching": "The release's own tools are run unmodified on the user's PC: its bundled Python runs extract_pak.py on the sim's shader pack and patch_dxil.patch_all with the release's own DirectX Shader Compiler, writing the patched shaders to %LOCALAPPDATA%\\AtmosphereMod, the same data folder the author's installer uses. OptiShade doesn't run the author's install.py: that also checks the compiler's signatures with PowerShell, and puts the add-on and settings beside the game EXE, where OptiShade 1.0's effects runtime doesn't read them.",
+    "efbApp": "The release's EFB app (atmospheremod-weather) is copied into the sim's Community folder, after the user sees and confirms it, and removed again with the last OptiShade install that has AtmosphereMod",
+    "hotkeys": "The add-on's own: Ctrl+Shift+F9 switches the mod, Ctrl+Shift+F10 reloads tunables.ini"
+  },
+  "optishadeChanges": [
+    { "id": "unmodified", "kind": "none", "summary": "Official release files, unchanged, verified by SHA-256." },
+    { "id": "optishade-layout", "kind": "configuration", "summary": "Add-on placed in the OptiShade folder and its settings written to OptiShadeEffects.ini, where OptiShade 1.0's effects runtime loads add-ons and reads settings." }
+  ],
+  "source": "official-release-binary"
+}

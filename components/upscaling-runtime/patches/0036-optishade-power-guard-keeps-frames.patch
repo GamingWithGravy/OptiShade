@@ -1,0 +1,3211 @@
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -1,814 +1,815 @@
+-﻿#pragma once
+-
+-#include "SysUtils.h"
+-#include "State.h"
+-
+-#include <optional>
+-#include <filesystem>
+-
+-enum HasDefaultValue
+-{
+-    WithDefault,
+-    NoDefault,
+-    SoftDefault // Change always gets saved to the config
+-};
+-
+-template <class T, HasDefaultValue defaultState = WithDefault> class CustomOptional : public std::optional<T>
+-{
+-  private:
+-    T _defaultValue;
+-    std::optional<T> _configIni;
+-    bool _volatile;
+-
+-  public:
+-    CustomOptional(T defaultValue)
+-        requires(defaultState != NoDefault)
+-        : std::optional<T>(), _defaultValue(std::move(defaultValue)), _configIni(std::nullopt), _volatile(false)
+-    {
+-    }
+-
+-    CustomOptional()
+-        requires(defaultState == NoDefault)
+-        : std::optional<T>(), _defaultValue(T {}), _configIni(std::nullopt), _volatile(false)
+-    {
+-    }
+-
+-    // Prevents a change from being saved to ini
+-    constexpr void set_volatile_value(const T& value)
+-    {
+-        if (!_volatile)
+-        { // make sure the previously set value is saved
+-            if (this->has_value())
+-                _configIni = this->value();
+-            else
+-                _configIni = std::nullopt;
+-        }
+-        _volatile = true;
+-        std::optional<T>::operator=(value);
+-    }
+-
+-    // Use this when first setting a CustomOptional
+-    constexpr void set_from_config(const std::optional<T>& opt)
+-    {
+-        if (!this->has_value())
+-        {
+-            _configIni = opt;
+-            std::optional<T>::operator=(opt);
+-        }
+-    }
+-
+-    constexpr CustomOptional& operator=(const T& value)
+-    {
+-        _volatile = false;
+-        std::optional<T>::operator=(value);
+-        return *this;
+-    }
+-
+-    constexpr CustomOptional& operator=(T&& value)
+-    {
+-        _volatile = false;
+-        std::optional<T>::operator=(std::move(value));
+-        return *this;
+-    }
+-
+-    constexpr CustomOptional& operator=(const std::optional<T>& opt)
+-    {
+-        _volatile = false;
+-        std::optional<T>::operator=(opt);
+-        return *this;
+-    }
+-
+-    constexpr CustomOptional& operator=(std::optional<T>&& opt)
+-    {
+-        _volatile = false;
+-        std::optional<T>::operator=(std::move(opt));
+-        return *this;
+-    }
+-
+-    // Needed for string literals for some reason
+-    constexpr CustomOptional& operator=(const char* value)
+-        requires std::same_as<T, std::string>
+-    {
+-        _volatile = false;
+-        std::optional<T>::operator=(T(value));
+-        return *this;
+-    }
+-
+-    constexpr T value_or_default() const&
+-        requires(defaultState != NoDefault)
+-    {
+-        return this->has_value() ? this->value() : _defaultValue;
+-    }
+-
+-    constexpr T value_or_default() &&
+-        requires(defaultState != NoDefault) {
+-            return this->has_value() ? std::move(this->value()) : std::move(_defaultValue);
+-        }
+-
+-        constexpr std::optional<T> value_for_config()
+-            requires(defaultState == WithDefault)
+-    {
+-        if (_volatile)
+-        {
+-            if (_configIni != _defaultValue)
+-                return _configIni;
+-
+-            return std::nullopt;
+-        }
+-
+-        if (!this->has_value() || *this == _defaultValue)
+-            return std::nullopt;
+-
+-        return this->value();
+-    }
+-
+-    constexpr std::optional<T> value_for_config()
+-        requires(defaultState != WithDefault)
+-    {
+-        if (_volatile)
+-            return _configIni;
+-
+-        if (this->has_value())
+-            return this->value();
+-
+-        return std::nullopt;
+-    }
+-
+-    constexpr T value_for_config_or(T other)
+-    {
+-        auto option = value_for_config();
+-
+-        if (option.has_value())
+-            return option.value();
+-        else
+-            return other;
+-    }
+-};
+-
+-constexpr inline int UnboundKey = -1;
+-constexpr uint32_t NV_PRESET_LATEST = 0x00FFFFFF;
+-
+-enum FpsOverlayPos : uint32_t
+-{
+-    FpsOverlayPos_TopLeft,
+-    FpsOverlayPos_TopRight,
+-    FpsOverlayPos_BottomLeft,
+-    FpsOverlayPos_BottomRight,
+-    FpsOverlayPos_COUNT,
+-};
+-
+-enum FpsOverlay : uint32_t
+-{
+-    FpsOverlay_JustFPS,
+-    FpsOverlay_Simple,
+-    FpsOverlay_Detailed,
+-    FpsOverlay_DetailedGraph,
+-    FpsOverlay_Full,
+-    FpsOverlay_FullGraph,
+-    FpsOverlay_ReflexTimings,
+-    FpsOverlay_COUNT,
+-};
+-
+-// Output scaling downscaler
+-enum class Scaler : uint32_t
+-{
+-    FSR1 = 0,
+-    Bicubic = 1,
+-    CatmullRom = 2,
+-    Lanczos2 = 3,
+-    Lanczos3 = 4,
+-    Kaiser2 = 5,
+-    Kaiser3 = 6,
+-    Magic = 7,
+-    Count
+-};
+-
+-enum class ForceReflex : uint32_t
+-{
+-    InGame,
+-    ForceDisable,
+-    ForceEnable,
+-    Count
+-};
+-
+-enum class LFXMode : uint32_t
+-{
+-    Conservative,
+-    Aggressive,
+-    ReflexIDs,
+-    Count
+-};
+-
+-enum class LowLatencyInput : uint32_t
+-{
+-    None,
+-    Auto,
+-    AntiLag2,
+-    Reflex,
+-    XeLL,
+-    UeLowLatency,
+-    _
+-};
+-
+-enum class LowLatencyMode : uint32_t
+-{
+-    None,
+-    Auto,
+-    LatencyFlex,
+-    AntiLag2,
+-    XeLL,
+-    AntiLagVk,
+-    Reflex
+-};
+-
+-class Config
+-{
+-  public:
+-    Config();
+-
+-    // Init flags
+-    CustomOptional<bool, NoDefault> DepthInverted;
+-    CustomOptional<bool, NoDefault> AutoExposure;
+-    CustomOptional<bool, NoDefault> HDR;
+-    CustomOptional<bool, NoDefault> JitterCancellation;
+-    CustomOptional<bool, NoDefault> DisplayResolution;
+-    CustomOptional<bool, NoDefault> DisableReactiveMask;
+-    CustomOptional<float> DlssReactiveMaskBias { 0.45f };
+-
+-    // Logging
+-    CustomOptional<bool> LogToFile { false };
+-    CustomOptional<bool> LogToConsole { false };
+-    CustomOptional<bool> LogToDebug { false };
+-    CustomOptional<bool> LogToNGX { false };
+-    CustomOptional<bool> OpenConsole { false };
+-    CustomOptional<bool> DebugWait { false }; // not in ini
+-    CustomOptional<int> LogLevel { 0 };
+-    CustomOptional<std::wstring> LogFileName { L"OptiScaler.log" };
+-    CustomOptional<bool> LogSingleFile { true };
+-    CustomOptional<bool> LogAsync { false };
+-    CustomOptional<int> LogAsyncThreads { 4 };
+-
+-    // XeSS
+-    CustomOptional<bool> BuildPipelines { true };
+-    CustomOptional<int32_t> NetworkModel { 0 };
+-    CustomOptional<bool> CreateHeaps { true };
+-
+-    // DLSS Neural Rendering
+-    // NR is opt-in. Placement defaults to the upscaler output.
+-    CustomOptional<bool> DlssNrEnabled { false };
+-    CustomOptional<bool> DlssNrRunBeforeSr { false };
+-    CustomOptional<bool> DlssNrFinishedPicture { false };
+-    // Fit the scene-to-finished HDR response for early residuals.
+-    CustomOptional<bool> DlssNrHdrTransfer { false };
+-    // Generate before SR, privately upscale the edit, then compose after SR.
+-    CustomOptional<bool> DlssNrDeferredDlss { false };
+-    // Private carrier: 0 DLSS, 1 FSR 2.2, 2 FidelityFX runtime, 3 XeSS.
+-    CustomOptional<int> DlssNrPrivateUpscaler { 0 };
+-    // Legacy alias for the deferred path when RunBeforeSR is enabled.
+-    CustomOptional<bool> DlssNrResidualAcrossRr { false };
+-    // RR history blend before private upscaling, clamped to 0.01..1.
+-    CustomOptional<float> DlssNrResidualAcrossRrBlend { 0.08f };
+-    CustomOptional<int> DlssNrToggleKey { UnboundKey };
+-    CustomOptional<uint32_t> DlssNrPreset { 0 };
+-    CustomOptional<float> DlssNrIntensity { 1.0f };
+-    // 0 Standard, 1 Natural, 2 Cinematic.
+-    CustomOptional<uint32_t> DlssNrStyle { 0 };
+-    CustomOptional<float> DlssNrLocalStructure { 1.0f };
+-    CustomOptional<float> DlssNrLocalTone { 1.0f };
+-    // -1 follows the model's LocalStructure setting.
+-    CustomOptional<float> DlssNrSkinStructure { -1.0f };
+-    CustomOptional<bool> DlssNrAutoMask { true };
+-    // Optional final-composition filter, independent of the model's semantic mask.
+-    CustomOptional<bool> DlssNrSkinProtection { false };
+-    CustomOptional<float> DlssNrSkinDetail { 1.0f };
+-    CustomOptional<float> DlssNrSkinColour { 1.0f };
+-    CustomOptional<float> DlssNrEnvironmentDetail { 1.0f };
+-    CustomOptional<float> DlssNrEnvironmentColour { 1.0f };
+-    CustomOptional<bool> DlssNrShowSkinMask { false };
+-    CustomOptional<bool> DlssNrUnlockPasses { false };
+-    // Passes 2..30 inherit pass 1, except LocalTone defaults to zero.
+-    struct NrPassOverrides
+-    {
+-        CustomOptional<uint32_t, NoDefault> preset, style;
+-        CustomOptional<float, NoDefault> intensity, structure, tone, skin;
+-        CustomOptional<bool, NoDefault> autoMask;
+-    };
+-    NrPassOverrides DlssNrPassOverrides[29]; // Existing Pass2..Pass30 INI keys remain unchanged.
+-
+-    // Composition strengths are separate from model creation settings.
+-    CustomOptional<float> DlssNrTransferStrength { 1.0f };
+-    CustomOptional<float> DlssNrColourStrength { 1.0f };
+-
+-    // 0 soft knee; 1/2 Neutwo compose/replace; 3/4 hybrid compose/replace.
+-    CustomOptional<uint32_t> DlssNrReversibleMode { 0 };
+-
+-    // Hide the edit while leaving NR running for held-frame comparisons.
+-    CustomOptional<bool> DlssNrApplyModel { true };
+-
+-    // Freeze NR input for tuning. See dlssnr/design/frame-hold.md.
+-    CustomOptional<bool> DlssNrHoldFrame { false };
+-
+-    // Maximum pixel brightening/darkening ratio.
+-    CustomOptional<float> DlssNrMaxRatio { 2.0f };
+-
+-    // Reduced output: 0 classic, 1/2 matched residual spatial/DLSS, 3/4 lighting + colour spatial/DLSS.
+-    CustomOptional<uint32_t> DlssNrTransfer { 1 };
+-
+-    // 0 normal, 1 model input, 2 model answer, 3 amplified edit.
+-    CustomOptional<uint32_t> DlssNrDebugView { 0 };
+-
+-    // 0 off, 1 side by side, 2 wipe.
+-    CustomOptional<uint32_t> DlssNrCompare { 0 };
+-    CustomOptional<float> DlssNrCompareSplit { 0.5f };
+-
+-    // Side by side: 1 fit, 2 fill/crop.
+-    CustomOptional<float> DlssNrCompareZoom { 1.0f };
+-
+-    CustomOptional<bool> DlssNrCompareSwap { false };
+-
+-    CustomOptional<bool> DlssNrCompareTags { false };
+-    CustomOptional<float> DlssNrTagScale { 1.5f };
+-
+-    // Model width/height scale; composition remains at the input size.
+-    CustomOptional<float> DlssNrWorkingScale { 1.0f };
+-    // OptiShade: games without DLSS. Run DLSS (as anti-aliasing) on the finished picture before the model, or not.
+-    CustomOptional<bool> DlssNrFeedSmoothing { false };
+-    // OptiShade, the power guard: percent of the card's own power limit (0 off), what gives way first (0 the model's
+-    // resolution, 1 the frame rate only), and the frame rate it never goes below.
+-    CustomOptional<int> DlssNrCoolTarget { 75 };
+-    CustomOptional<int> DlssNrCoolFirst { 0 };
+-    CustomOptional<float> DlssNrCoolMinFps { 30.0f };
+-
+-    CustomOptional<bool> DlssNrSpatialCompression { false };
+-    CustomOptional<float> DlssNrSpatialCenterX { 80.0f };
+-    CustomOptional<float> DlssNrSpatialCenterY { 80.0f };
+-    CustomOptional<float> DlssNrSpatialWorkX { 90.0f };
+-    CustomOptional<float> DlssNrSpatialWorkY { 90.0f };
+-    CustomOptional<float> DlssNrSpatialOffsetX { 0.0f };
+-    CustomOptional<float> DlssNrSpatialOffsetY { 0.0f };
+-    CustomOptional<float> DlssNrSpatialShiftX { 0.0f };
+-    CustomOptional<float> DlssNrSpatialShiftY { 0.0f };
+-    CustomOptional<bool> DlssNrSpatialShowCenter { false };
+-    CustomOptional<bool> DlssNrSpatialShowWork { false };
+-
+-    // Independent downsampling filter for NR model scales above 100%.
+-    CustomOptional<Scaler> DlssNrScalingDownscaler { Scaler::Lanczos3 };
+-
+-    // Sequential layers with independent histories; up to 30 when unlocked.
+-    CustomOptional<uint32_t> DlssNrPasses { 1 };
+-
+-    // Manual white-point divisor for the HDR-to-model encode.
+-    CustomOptional<float> DlssNrWhitePointScale { 1.0f };
+-    CustomOptional<float> DlssNrReplaceDetailStrength { 0.0f };
+-    CustomOptional<float> DlssNrResidualConfidenceSensitivity { 0.0f };
+-    CustomOptional<uint32_t> DlssNrWhitePointSource { 0u };
+-    CustomOptional<float> DlssNrWhitePointTrim { 1.0f };
+-    CustomOptional<float> DlssNrAutoExposureTrim { 5.0f };
+-    CustomOptional<float> DlssNrAutoExposureHighlightProtection { 0.0f };
+-    CustomOptional<std::string> DlssNrExposureTrimAnchors { "" };
+-    CustomOptional<std::string> DlssNrAutoExposureTrimAnchors { "" };
+-
+-    // --- end DLSS 5 Neural Rendering -------------------------------------------------------------
+-
+-    // DLSS
+-    CustomOptional<bool> DLSSEnabled { true };
+-    CustomOptional<bool> RenderPresetOverride { false };
+-    CustomOptional<uint32_t> RenderPresetForAll { 0 };
+-    CustomOptional<uint32_t> RenderPresetDLAA { 0 };
+-    CustomOptional<uint32_t> RenderPresetUltraQuality { 0 };
+-    CustomOptional<uint32_t> RenderPresetQuality { 0 };
+-    CustomOptional<uint32_t> RenderPresetBalanced { 0 };
+-    CustomOptional<uint32_t> RenderPresetPerformance { 0 };
+-    CustomOptional<uint32_t> RenderPresetUltraPerformance { 0 };
+-
+-    // DLSSD
+-    CustomOptional<bool> DLSSDRenderPresetOverride { false };
+-    CustomOptional<uint32_t> DLSSDRenderPresetForAll { 0 };
+-    CustomOptional<uint32_t> DLSSDRenderPresetDLAA { 0 };
+-    CustomOptional<uint32_t> DLSSDRenderPresetUltraQuality { 0 };
+-    CustomOptional<uint32_t> DLSSDRenderPresetQuality { 0 };
+-    CustomOptional<uint32_t> DLSSDRenderPresetBalanced { 0 };
+-    CustomOptional<uint32_t> DLSSDRenderPresetPerformance { 0 };
+-    CustomOptional<uint32_t> DLSSDRenderPresetUltraPerformance { 0 };
+-
+-    // Nukems
+-    CustomOptional<bool> NvngxFGMakeDepthCopy { false };
+-
+-    // Libraries
+-    CustomOptional<std::wstring, NoDefault> MainDllPath;
+-    CustomOptional<std::wstring, NoDefault> FfxDx12Path;
+-    CustomOptional<std::wstring, NoDefault> FfxDx12SRPath;
+-    CustomOptional<std::wstring, NoDefault> FfxDx12FGPath;
+-    CustomOptional<std::wstring, NoDefault> FfxDx12RRPath;
+-    CustomOptional<std::wstring, NoDefault> FfxDx12RCPath;
+-    CustomOptional<std::wstring, NoDefault> FfxVkPath;
+-    CustomOptional<std::wstring, NoDefault> XeSSLibrary;
+-    CustomOptional<std::wstring, NoDefault> XeFGLibrary;
+-    CustomOptional<std::wstring, NoDefault> XeLLLibrary;
+-    CustomOptional<std::wstring, NoDefault> XeSSDx11Library;
+-    CustomOptional<std::wstring, NoDefault> NvngxPath;
+-    CustomOptional<std::wstring, NoDefault> NVNGX_DLSS_Library;
+-    CustomOptional<std::wstring, NoDefault> DLSSFeaturePath;
+-    CustomOptional<std::wstring, NoDefault> NvapiDllPath;
+-
+-    // Sharpness
+-    CustomOptional<SharpenShader> SharpnessShader { SharpenShader::RCAS };
+-    CustomOptional<bool> OverrideSharpness { false };
+-    CustomOptional<float> Sharpness { 0.4f };
+-
+-    // RCAS
+-    CustomOptional<bool> RcasEnabled { false };
+-    CustomOptional<bool> ContrastEnabled { false };
+-    CustomOptional<float> Contrast { -0.3f };
+-
+-    // DA Sharpening
+-    CustomOptional<float, NoDefault> DADepthScale;
+-    CustomOptional<float, NoDefault> DADepthBias;
+-    CustomOptional<bool, NoDefault> DAClampOutput;
+-
+-    // MAS
+-    CustomOptional<bool> MotionSharpnessEnabled { false };
+-    CustomOptional<bool> MotionSharpnessDebug { false };
+-    CustomOptional<float> MotionSharpness { 0.2f };
+-    CustomOptional<float> MotionThreshold { 0.0f };
+-    CustomOptional<float> MotionScaleLimit { 10.0f };
+-
+-    // Magnifier
+-    CustomOptional<bool> MagnifierEnabled { false };
+-    CustomOptional<float> MagnifierSize { 15.f }; // % of screen Height
+-    CustomOptional<int> MagnifierZoomFactor { 4 };
+-    CustomOptional<float> MagnifierBorderSize { 0.3f };   // % of screen Height
+-    CustomOptional<float> MagnifierCursorOffsetX { 0.f }; // Pixels
+-    CustomOptional<float> MagnifierCursorOffsetY { 0.f }; // Pixels
+-    CustomOptional<float, NoDefault> MagnifierStaticPosX; // % of screen Width, static pos enabled if both are defined
+-    CustomOptional<float, NoDefault> MagnifierStaticPosY; // % of screen Height
+-
+-    // Menu
+-    CustomOptional<float, NoDefault> MenuScale;
+-    CustomOptional<bool> OverlayMenu { true };
+-    CustomOptional<bool> ShortcutKeyRequireCtrl { false };
+-    CustomOptional<bool> ShortcutKeyRequireAlt { false };
+-    CustomOptional<int> ShortcutKey { VK_INSERT };
+-    CustomOptional<bool> ExtendedLimits { false };
+-    CustomOptional<bool> ShowFps { false };
+-    /// 0 Top Left, 1 Top Right, 2 Bottom Left, 3 Bottom Right
+-    CustomOptional<FpsOverlayPos> FpsOverlayPosition { FpsOverlayPos_TopLeft };
+-    /// 0 Only FPS, 1 +Avg FPS & Upscaler info 2 +Frame Time,
+-    /// 3 +Upscaler Time, 4 +Frame Time Graph, 5 +Upscaler Time Graph
+-    /// 6 +Reflex timings
+-    CustomOptional<FpsOverlay> FpsOverlayType { FpsOverlay_JustFPS };
+-    CustomOptional<int> FpsShortcutKey { VK_PRIOR };
+-    CustomOptional<int> FpsCycleShortcutKey { VK_NEXT };
+-    CustomOptional<bool> FpsOverlayHorizontal { false };
+-    CustomOptional<float> FpsOverlayAlpha { 0.4f };
+-    CustomOptional<float, NoDefault> FpsScale; // No value means same as MenuScale
+-    CustomOptional<bool> UseHQFont { true };
+-    CustomOptional<bool> DisableSplash { false };
+-    CustomOptional<float> FontSize { 14.0f };
+-    CustomOptional<std::wstring, NoDefault> TTFFontPath;
+-    CustomOptional<int> FGShortcutKey { VK_END };
+-    CustomOptional<bool> LightTheme { false };
+-    CustomOptional<bool> OverlaysUseTheme { false };
+-    CustomOptional<float> MenuAccentColorR { 0.00f };
+-    CustomOptional<float> MenuAccentColorG { 0.40f };
+-    CustomOptional<float> MenuAccentColorB { 0.77f };
+-    CustomOptional<float> MenuBGColorR { 0.0f };
+-    CustomOptional<float> MenuBGColorG { 0.0f };
+-    CustomOptional<float> MenuBGColorB { 0.0f };
+-    CustomOptional<float> MenuBGColorA { 0.99f };
+-
+-    // Hooks
+-    CustomOptional<bool> HookOriginalNvngxOnly { false };
+-    CustomOptional<bool> EarlyHooking { false };
+-    CustomOptional<bool> UseNtdllHooks { true };
+-
+-    // Upscale Ratio Override
+-    CustomOptional<bool> UpscaleRatioOverrideEnabled { false };
+-    CustomOptional<float> UpscaleRatioOverrideValue { 1.3f };
+-
+-    // DRS
+-    CustomOptional<bool> DrsMinOverrideEnabled { false };
+-    CustomOptional<bool> DrsMaxOverrideEnabled { false };
+-
+-    // Quality Overrides
+-    CustomOptional<bool> QualityRatioOverrideEnabled { false };
+-    CustomOptional<float> QualityRatio_DLAA { 1.0f };
+-    CustomOptional<float> QualityRatio_UltraQuality { 1.3f };
+-    CustomOptional<float> QualityRatio_Quality { 1.5f };
+-    CustomOptional<float> QualityRatio_Balanced { 1.7f };
+-    CustomOptional<float> QualityRatio_Performance { 2.0f };
+-    CustomOptional<float> QualityRatio_UltraPerformance { 3.0f };
+-
+-    // ProcessFilter
+-    CustomOptional<std::wstring, NoDefault> TargetProcess;
+-    CustomOptional<std::wstring> ProcessExclusionList = {
+-        L"crashpad_handler.exe|crashreport.exe|crashreporter.exe|crs-handler.exe|crs-uploader.exe|crs-video.exe|"
+-        L"unitycrashhandler64.exe|idtechlauncher.exe|cefviewwing.exe|ace-setup64.exe|ace-service64.exe|"
+-        L"qtwebengineprocess.exe|platformprocess.exe|bugsplathd64.exe|bssndrpt64.exe|pspcsdkappmgr.exe|pspcsdkcore.exe|"
+-        L"pspcsdkstttts.exe|pspcsdktelemetry.exe|pspcsdkui.exe|pspcsdkupdatechecker.exe|pspcsdkvoicechat.exe|"
+-        L"pspcsdkwebview.exe|windhawk.exe|vscodium.exe|crash_reporter.exe|steamerrorreporter64.exe|crashreportclient."
+-        L"exe|edcefcrashpadprocess.exe|edcefrenderprocess.exe"
+-    };
+-
+-    // Hotfixes
+-    CustomOptional<bool> CheckForUpdate { false };
+-    CustomOptional<bool, SoftDefault> DisableOverlays { false };
+-
+-    CustomOptional<bool> SimulateWaitableObject { false };
+-
+-    CustomOptional<float, NoDefault> MipmapBiasOverride; // disabled by default
+-    CustomOptional<bool> MipmapBiasFixedOverride { false };
+-    CustomOptional<bool> MipmapBiasScaleOverride { false };
+-    CustomOptional<bool> MipmapBiasOverrideAll { false };
+-
+-    CustomOptional<int, NoDefault> AnisotropyOverride; // disabled by default
+-    CustomOptional<bool> OverrideShaderSampler { true };
+-    CustomOptional<bool> AnisotropyModifyComp { true };
+-    CustomOptional<bool> AnisotropyModifyMinMax { true };
+-    CustomOptional<bool> AnisotropySkipPointFilter { true };
+-
+-    CustomOptional<int, NoDefault> RoundInternalResolution; // disabled by default
+-
+-    CustomOptional<int, NoDefault> SkipFirstFrames; // disabled by default
+-    CustomOptional<bool> RestoreComputeSignature { false };
+-    CustomOptional<bool> RestoreGraphicSignature { false };
+-    CustomOptional<bool> ExtendedStateRestore { false };
+-
+-    CustomOptional<bool> UsePrecompiledShaders { true };
+-
+-    CustomOptional<bool> UseGenericAppIdWithDlss { false };
+-    CustomOptional<bool> PreferDedicatedGpu { true };
+-    CustomOptional<bool> PreferFirstDedicatedGpu { false };
+-
+-    CustomOptional<int32_t, NoDefault> ColorResourceBarrier;    // disabled by default
+-    CustomOptional<int32_t, NoDefault> MVResourceBarrier;       // disabled by default
+-    CustomOptional<int32_t, NoDefault> DepthResourceBarrier;    // disabled by default
+-    CustomOptional<int32_t, NoDefault> ExposureResourceBarrier; // disabled by default
+-    CustomOptional<int32_t, NoDefault> MaskResourceBarrier;     // disabled by default
+-    CustomOptional<int32_t, NoDefault> OutputResourceBarrier;   // disabled by default
+-
+-    CustomOptional<bool> CreateD3D12DeviceForLuma { false };
+-
+-    // Upscalers
+-    CustomOptional<Upscaler, SoftDefault> Dx11Upscaler { Upscaler::FSR22 };
+-    CustomOptional<Upscaler, SoftDefault> Dx12Upscaler { Upscaler::XeSS };
+-    CustomOptional<Upscaler, SoftDefault> VulkanUpscaler { Upscaler::FSR22 };
+-
+-    // Output Scaling
+-    CustomOptional<bool> OutputScalingEnabled { false };
+-    CustomOptional<float> OutputScalingMultiplier { 1.5f };
+-    CustomOptional<Scaler> OutputScalingDownscaler { Scaler::FSR1 };
+-
+-    // FSR
+-    CustomOptional<bool> FsrDebugView { false };
+-    CustomOptional<int> FfxUpscalerIndex { 0 };
+-    CustomOptional<int> FfxFGIndex { 0 };
+-    CustomOptional<bool> FsrUseMaskForTransparency { true };
+-    CustomOptional<bool> FsrNonLinearColorSpace { false };
+-    CustomOptional<bool> FsrNonLinearSRGB { false };
+-    CustomOptional<bool> FsrNonLinearPQ { false };
+-    CustomOptional<bool> FsrAgilitySDKUpgrade { false };
+-
+-    // These default values will be overwritten at upscaler init time with optimized values
+-    CustomOptional<float> FsrVelocity { 1.0f };
+-    CustomOptional<float> FsrReactiveScale { 1.0f };
+-    CustomOptional<float> FsrShadingScale { 1.0f };
+-    CustomOptional<float> FsrAccAddPerFrame { 0.333f };
+-    CustomOptional<float> FsrMinDisOccAcc { -0.333f };
+-
+-    // FSR4
+-    CustomOptional<FSR4Support> Fsr4ForceModel { FSR4Support::None };
+-    CustomOptional<uint32_t, NoDefault> Fsr4Preset;
+-    CustomOptional<bool> Fsr4EnableWatermark { false };
+-    CustomOptional<bool> Fsr4DoNotLoadAmdxc64 { false };
+-
+-    // FSR Common
+-    CustomOptional<float> FsrVerticalFov { 60.0f };
+-    CustomOptional<float> FsrHorizontalFov { 0.0f }; // off by default
+-    CustomOptional<float> FsrCameraNear { 0.1f };
+-    CustomOptional<float> FsrCameraFar { 100000.0f };
+-    CustomOptional<bool> FsrUseFsrInputValues { true };
+-
+-    // dx11wdx12
+-    CustomOptional<bool> Dx11DelayedInit { false };
+-    CustomOptional<bool> DontUseNTShared { true };
+-
+-    // vulkanwdx12
+-    CustomOptional<bool> VulkanUseCopyForInputs { false };
+-    CustomOptional<bool> VulkanUseCopyForOutput { false };
+-
+-    // NVAPI Override
+-    CustomOptional<bool> DisableFlipMetering { false };
+-
+-    // Spoofing
+-    CustomOptional<bool, SoftDefault> DxgiSpoofing { true };
+-    CustomOptional<bool> DxgiFactoryWrapping { false };
+-    CustomOptional<bool> StreamlineSpoofing { true };
+-    CustomOptional<std::string, NoDefault> DxgiBlacklist; // disabled by default
+-    CustomOptional<int, NoDefault> DxgiVRAM;              // disabled by default
+-    CustomOptional<bool> VulkanSpoofing { false };
+-    CustomOptional<bool> VulkanExtensionSpoofing { false };
+-    CustomOptional<int, NoDefault> VulkanVRAM; // disabled by default
+-    CustomOptional<bool> SpoofHAGS { false };
+-    CustomOptional<bool> SpoofFeatureLevel { false };
+-    CustomOptional<uint32_t> SpoofedVendorId { VendorId::Nvidia };
+-    CustomOptional<uint32_t> SpoofedDeviceId { 0x2684 };
+-    CustomOptional<uint32_t, NoDefault> TargetVendorId;
+-    CustomOptional<uint32_t, NoDefault> TargetDeviceId;
+-    CustomOptional<std::wstring> SpoofedGPUName { L"NVIDIA GeForce RTX 4090" };
+-    CustomOptional<bool> UESpoofIntelAtomics64 { false };
+-    CustomOptional<bool> SpoofRegistry { false };
+-    CustomOptional<bool> SpoofUser32 { false };
+-    CustomOptional<std::wstring> SpoofedDriver { L"32.0.15.9155" };
+-
+-    // Plugins
+-    CustomOptional<std::wstring, NoDefault> PluginPath;
+-    CustomOptional<bool> LoadSpecialK { false };
+-    CustomOptional<bool> LoadReShade { false };
+-    CustomOptional<bool> LoadCustomAmdxc64OnRdna2 { false };
+-    CustomOptional<bool> LoadAsiPlugins { false };
+-    CustomOptional<int> LateAsiPluginsDelay { 30 };
+-
+-    // Frame Generation
+-    CustomOptional<FGInput> FGInput { FGInput::NoFG };
+-    CustomOptional<FGOutput> FGOutput { FGOutput::NoFG };
+-    CustomOptional<FGNvngxReplacement> FGNvngxReplacement { FGNvngxReplacement::Nukems };
+-    CustomOptional<bool> FGDrawUIOverFG { false };
+-    CustomOptional<bool> FGUIPremultipliedAlpha { true };
+-    CustomOptional<bool> FGDisableHudless { false };
+-    CustomOptional<bool> FGDisableUI { false };
+-    CustomOptional<bool> FGSkipReset { false };
+-    CustomOptional<int> FGAllowedFrameAhead { 1 };
+-    CustomOptional<bool> FGDepthValidNow { false };
+-    CustomOptional<bool> FGVelocityValidNow { false };
+-    CustomOptional<bool> FGHudlessValidNow { false };
+-    CustomOptional<bool> FGOnlyAcceptFirstHudless { false };
+-    CustomOptional<bool> FGPreserveSwapChain { true };
+-    CustomOptional<bool> FGSkipResizeBuffers { false };
+-    CustomOptional<bool> FGModifyBufferState { false };
+-    CustomOptional<bool> FGModifySCIndex { false };
+-    CustomOptional<float> FGHudCutoff { 0.0f };
+-    CustomOptional<FrameTimeSource> FTInput { FrameTimeSource::Input };
+-
+-    // OptiFG
+-    CustomOptional<bool> FGEnabled { false };
+-    CustomOptional<bool> FGVulkanPresent { false }; // OptiShade: frame generation in Vulkan games, through DX12
+-    CustomOptional<bool> FGUseMutexForSwapchain { true };
+-    CustomOptional<bool> FGMakeMVCopy { true };
+-    CustomOptional<bool> FGMakeDepthCopy { true };
+-    CustomOptional<bool> FGResourceFlip { false };
+-    CustomOptional<bool> FGResourceFlipOffset { false };
+-    CustomOptional<bool> FGAlwaysCaptureFSRFGSwapchain { false };
+-
+-    CustomOptional<int, NoDefault> FGRectLeft;
+-    CustomOptional<int, NoDefault> FGRectTop;
+-    CustomOptional<int, NoDefault> FGRectWidth;
+-    CustomOptional<int, NoDefault> FGRectHeight;
+-
+-    // OptiFG - Hudfix
+-    CustomOptional<bool> FGDisableHUDFix { false };
+-    CustomOptional<bool> FGHUDFix { false };
+-    CustomOptional<int> FGHUDLimit { 1 };
+-    CustomOptional<bool> FGHUDFixExtended { false };
+-    CustomOptional<bool> FGImmediateCapture { false };
+-    CustomOptional<bool> FGHudfixPersistentBindings { true };
+-    CustomOptional<bool> FGDontUseSwapchainBuffers { false };
+-    CustomOptional<bool> FGRelaxedResolutionCheck { false };
+-    CustomOptional<bool> FGHudfixDisableRTV { false };
+-    CustomOptional<bool> FGHudfixDisableSRV { false };
+-    CustomOptional<bool> FGHudfixDisableUAV { false };
+-    CustomOptional<bool> FGHudfixDisableOM { false };
+-    CustomOptional<bool> FGHudfixDisableDispatch { false };
+-    CustomOptional<bool> FGHudfixDisableDI { false };
+-    CustomOptional<bool> FGHudfixDisableDII { false };
+-    CustomOptional<bool> FGHudfixDisableSCR { true };
+-    CustomOptional<bool> FGHudfixDisableSGR { true };
+-
+-    // OptiFG - Resource Tracking
+-    CustomOptional<bool> FGAlwaysTrackHeaps { false };
+-    CustomOptional<bool> FGResourceBlocking { false };
+-    CustomOptional<bool> FGUseShards { false };
+-
+-    // OptiFG - DLSS-D Depth scale
+-    CustomOptional<bool> FGEnableDepthScale { false };
+-    CustomOptional<float> FGDepthScaleMax { 10000.0f };
+-
+-    // FSR-FG
+-    CustomOptional<bool> FGDebugView { false };
+-    CustomOptional<bool> FGDebugResetLines { false };
+-    CustomOptional<bool> FGDebugTearLines { false };
+-    CustomOptional<bool> FGDebugPacingLines { false };
+-    CustomOptional<bool> FGAsync { false };
+-    CustomOptional<bool> FGFramePacingTuning { true };
+-    CustomOptional<float> FGFPTSafetyMarginInMs { 0.01f };
+-    CustomOptional<float> FGFPTVarianceFactor { 0.3f };
+-    CustomOptional<bool> FGFPTAllowHybridSpin { false };
+-    CustomOptional<int> FGFPTHybridSpinTime { 2 };
+-    CustomOptional<bool> FGFPTAllowWaitForSingleObjectOnFence { false };
+-
+-    CustomOptional<bool> FSRFGSkipConfigForHudless { false };
+-    CustomOptional<bool> FSRFGSkipDispatchForHudless { false };
+-    CustomOptional<bool> FSRFGEnableWatermark { false };
+-
+-    // XeFG
+-    CustomOptional<bool> FGXeFGIgnoreInitChecks { false };
+-    CustomOptional<int> FGXeFGInterpolationCount { 1 };
+-    CustomOptional<bool> FGXeFGUIComposition { false };
+-    CustomOptional<bool> FGXeFGDepthInverted { true };
+-    CustomOptional<bool> FGXeFGJitteredMV { false };
+-    CustomOptional<bool> FGXeFGHighResMV { false };
+-    CustomOptional<bool> FGXeFGDebugView { false };
+-    CustomOptional<bool> FGXeFGForceBorderless { false };
+-
+-    // DLSSG
+-#if defined(OPTISCALER_RTX40_MFG)
+-    CustomOptional<bool> FGDLSSGAdaMfgUnlock { false };           // RTX 40 only; restart required
+-    CustomOptional<std::string, NoDefault> FGDLSSGAdaTemporalFix; // Auto / Retarget / Ptx
+-    CustomOptional<bool> FGDLSSGAdaFlipMeteringPatch { false };   // pin sl.dlss_g to software frame pacing
+-#endif
+-    CustomOptional<int> FGDLSSGInterpolationCount { 1 }; // For Opti's own SL instance
+-    CustomOptional<bool> FGDLSSGUseGamesReflexMarkers { true };
+-    CustomOptional<int, NoDefault>
+-        FGDLSSGOverrideInterpolationCount; // For overriding game's value sent to SL, could be Nvngx FG, could be noFG
+-                                           // but someone just uses real DLSSG
+-    CustomOptional<bool> FGDLSSGOverrideForceDMFG { false };   // Overrides game's DLSSG mode to Dynamic
+-    CustomOptional<bool> FGDLSSGForceDMFG { false };           // Overrides Opti's DLSSG mode to Dynamic
+-    CustomOptional<float> FGDLSSGFramerateTargetDMFG { 0.0f }; // 0.0 means auto-detects the display refresh rate
+-
+-    // As per
+-    // https://github.com/artur-graniszewski/dlss-enabler-main/blob/a92464d468eb0d91ae17befa66c6bf6229f20b9f/Utils/DlssgProxy.cpp#L1033
+-    CustomOptional<uint32_t> NvngxFGDispatchFlags { 0x10000000 }; // IGNORE_UI_TEXTURE
+-    CustomOptional<bool> NvngxFGShowDebug { false };
+-    CustomOptional<bool> NvngxFGDisableHudless { false };
+-
+-    // fakenvapi
+-    CustomOptional<bool> UseFakenvapi { true };
+-    CustomOptional<bool> ForceXeLL { false };
+-    CustomOptional<bool> FN_ForceLatencyFlex { false };
+-    CustomOptional<LFXMode> FN_LatencyFlexMode { LFXMode::Conservative };
+-    CustomOptional<ForceReflex> FN_ForceReflex { ForceReflex::InGame };
+-    CustomOptional<LowLatencyInput> LowLatencyInput { LowLatencyInput::Auto }; // TODO: no reading/saving to config
+-    CustomOptional<LowLatencyMode> LowLatencyOutput { LowLatencyMode::Auto };
+-
+-    // Inputs
+-    CustomOptional<bool> EnableDlssInputs { true };
+-    CustomOptional<bool> EnableXeSSInputs { true };
+-    CustomOptional<bool> UseFsr2Inputs { true };
+-    CustomOptional<bool> UseFsr2Dx11Inputs { false };
+-    CustomOptional<bool> UseFsr2VulkanInputs { false };
+-    CustomOptional<bool> Fsr2Pattern { false };
+-    CustomOptional<bool> UseFsr3Inputs { true };
+-    CustomOptional<bool> Fsr3Pattern { false };
+-    CustomOptional<bool> UseFfxInputs { true };
+-    CustomOptional<bool> EnableHotSwapping { false };
+-    CustomOptional<bool> EnableFsr2Inputs { true };
+-    CustomOptional<bool> EnableFsr3Inputs { true };
+-    CustomOptional<bool> EnableFfxInputs { true };
+-
+-    // Framerate
+-    CustomOptional<float> FramerateLimit { 0.0f };
+-
+-    // HDR
+-    CustomOptional<bool> ForceHDR { false };
+-    CustomOptional<bool> UseHDR10 { false };
+-    CustomOptional<bool> SkipColorSpace { false };
+-
+-    // V-Sync
+-    CustomOptional<bool> OverrideVsync { false };
+-    CustomOptional<bool, NoDefault> ForceVsync;
+-    CustomOptional<UINT> VsyncInterval { 0 };
+-
+-    // Old configs for compat reasons
+-    CustomOptional<bool, NoDefault> _DONTUSE_Fsr4ForceEnableInt8;
+-
+-    bool LoadFromPath(const wchar_t* InPath);
+-    bool SaveIni(std::filesystem::path destination = {});
+-    bool SaveProfile(const std::wstring& name);
+-    bool LoadProfile(const std::wstring& name);
+-    std::vector<std::string> ListProfiles();
+-    bool SaveXeFG();
+-
+-    void CheckUpscalerFiles();
+-
+-    std::vector<std::string> GetConfigLog();
+-
+-    static Config* Instance();
+-
+-  private:
+-    inline static Config* _config;
+-    inline static std::vector<std::string> _log;
+-
+-    std::filesystem::path absoluteFileName;
+-    std::wstring fileName = L"OptiShade\\Fusion.ini";
+-
+-    bool Reload(std::filesystem::path iniPath);
+-
+-    std::optional<std::string> readString(std::string section, std::string key, bool lowercase = false);
+-    std::optional<std::wstring> readWString(std::string section, std::string key, bool lowercase = false);
+-    std::optional<float> readFloat(std::string section, std::string key);
+-    std::optional<int> readInt(std::string section, std::string key);
+-    std::optional<uint32_t> readUInt(std::string section, std::string key);
+-    std::optional<bool> readBool(std::string section, std::string key);
+-
+-    template <typename Enum> std::optional<Enum> readEnum(std::string section, std::string key);
+-};
++﻿#pragma once
++
++#include "SysUtils.h"
++#include "State.h"
++
++#include <optional>
++#include <filesystem>
++
++enum HasDefaultValue
++{
++    WithDefault,
++    NoDefault,
++    SoftDefault // Change always gets saved to the config
++};
++
++template <class T, HasDefaultValue defaultState = WithDefault> class CustomOptional : public std::optional<T>
++{
++  private:
++    T _defaultValue;
++    std::optional<T> _configIni;
++    bool _volatile;
++
++  public:
++    CustomOptional(T defaultValue)
++        requires(defaultState != NoDefault)
++        : std::optional<T>(), _defaultValue(std::move(defaultValue)), _configIni(std::nullopt), _volatile(false)
++    {
++    }
++
++    CustomOptional()
++        requires(defaultState == NoDefault)
++        : std::optional<T>(), _defaultValue(T {}), _configIni(std::nullopt), _volatile(false)
++    {
++    }
++
++    // Prevents a change from being saved to ini
++    constexpr void set_volatile_value(const T& value)
++    {
++        if (!_volatile)
++        { // make sure the previously set value is saved
++            if (this->has_value())
++                _configIni = this->value();
++            else
++                _configIni = std::nullopt;
++        }
++        _volatile = true;
++        std::optional<T>::operator=(value);
++    }
++
++    // Use this when first setting a CustomOptional
++    constexpr void set_from_config(const std::optional<T>& opt)
++    {
++        if (!this->has_value())
++        {
++            _configIni = opt;
++            std::optional<T>::operator=(opt);
++        }
++    }
++
++    constexpr CustomOptional& operator=(const T& value)
++    {
++        _volatile = false;
++        std::optional<T>::operator=(value);
++        return *this;
++    }
++
++    constexpr CustomOptional& operator=(T&& value)
++    {
++        _volatile = false;
++        std::optional<T>::operator=(std::move(value));
++        return *this;
++    }
++
++    constexpr CustomOptional& operator=(const std::optional<T>& opt)
++    {
++        _volatile = false;
++        std::optional<T>::operator=(opt);
++        return *this;
++    }
++
++    constexpr CustomOptional& operator=(std::optional<T>&& opt)
++    {
++        _volatile = false;
++        std::optional<T>::operator=(std::move(opt));
++        return *this;
++    }
++
++    // Needed for string literals for some reason
++    constexpr CustomOptional& operator=(const char* value)
++        requires std::same_as<T, std::string>
++    {
++        _volatile = false;
++        std::optional<T>::operator=(T(value));
++        return *this;
++    }
++
++    constexpr T value_or_default() const&
++        requires(defaultState != NoDefault)
++    {
++        return this->has_value() ? this->value() : _defaultValue;
++    }
++
++    constexpr T value_or_default() &&
++        requires(defaultState != NoDefault) {
++            return this->has_value() ? std::move(this->value()) : std::move(_defaultValue);
++        }
++
++        constexpr std::optional<T> value_for_config()
++            requires(defaultState == WithDefault)
++    {
++        if (_volatile)
++        {
++            if (_configIni != _defaultValue)
++                return _configIni;
++
++            return std::nullopt;
++        }
++
++        if (!this->has_value() || *this == _defaultValue)
++            return std::nullopt;
++
++        return this->value();
++    }
++
++    constexpr std::optional<T> value_for_config()
++        requires(defaultState != WithDefault)
++    {
++        if (_volatile)
++            return _configIni;
++
++        if (this->has_value())
++            return this->value();
++
++        return std::nullopt;
++    }
++
++    constexpr T value_for_config_or(T other)
++    {
++        auto option = value_for_config();
++
++        if (option.has_value())
++            return option.value();
++        else
++            return other;
++    }
++};
++
++constexpr inline int UnboundKey = -1;
++constexpr uint32_t NV_PRESET_LATEST = 0x00FFFFFF;
++
++enum FpsOverlayPos : uint32_t
++{
++    FpsOverlayPos_TopLeft,
++    FpsOverlayPos_TopRight,
++    FpsOverlayPos_BottomLeft,
++    FpsOverlayPos_BottomRight,
++    FpsOverlayPos_COUNT,
++};
++
++enum FpsOverlay : uint32_t
++{
++    FpsOverlay_JustFPS,
++    FpsOverlay_Simple,
++    FpsOverlay_Detailed,
++    FpsOverlay_DetailedGraph,
++    FpsOverlay_Full,
++    FpsOverlay_FullGraph,
++    FpsOverlay_ReflexTimings,
++    FpsOverlay_COUNT,
++};
++
++// Output scaling downscaler
++enum class Scaler : uint32_t
++{
++    FSR1 = 0,
++    Bicubic = 1,
++    CatmullRom = 2,
++    Lanczos2 = 3,
++    Lanczos3 = 4,
++    Kaiser2 = 5,
++    Kaiser3 = 6,
++    Magic = 7,
++    Count
++};
++
++enum class ForceReflex : uint32_t
++{
++    InGame,
++    ForceDisable,
++    ForceEnable,
++    Count
++};
++
++enum class LFXMode : uint32_t
++{
++    Conservative,
++    Aggressive,
++    ReflexIDs,
++    Count
++};
++
++enum class LowLatencyInput : uint32_t
++{
++    None,
++    Auto,
++    AntiLag2,
++    Reflex,
++    XeLL,
++    UeLowLatency,
++    _
++};
++
++enum class LowLatencyMode : uint32_t
++{
++    None,
++    Auto,
++    LatencyFlex,
++    AntiLag2,
++    XeLL,
++    AntiLagVk,
++    Reflex
++};
++
++class Config
++{
++  public:
++    Config();
++
++    // Init flags
++    CustomOptional<bool, NoDefault> DepthInverted;
++    CustomOptional<bool, NoDefault> AutoExposure;
++    CustomOptional<bool, NoDefault> HDR;
++    CustomOptional<bool, NoDefault> JitterCancellation;
++    CustomOptional<bool, NoDefault> DisplayResolution;
++    CustomOptional<bool, NoDefault> DisableReactiveMask;
++    CustomOptional<float> DlssReactiveMaskBias { 0.45f };
++
++    // Logging
++    CustomOptional<bool> LogToFile { false };
++    CustomOptional<bool> LogToConsole { false };
++    CustomOptional<bool> LogToDebug { false };
++    CustomOptional<bool> LogToNGX { false };
++    CustomOptional<bool> OpenConsole { false };
++    CustomOptional<bool> DebugWait { false }; // not in ini
++    CustomOptional<int> LogLevel { 0 };
++    CustomOptional<std::wstring> LogFileName { L"OptiScaler.log" };
++    CustomOptional<bool> LogSingleFile { true };
++    CustomOptional<bool> LogAsync { false };
++    CustomOptional<int> LogAsyncThreads { 4 };
++
++    // XeSS
++    CustomOptional<bool> BuildPipelines { true };
++    CustomOptional<int32_t> NetworkModel { 0 };
++    CustomOptional<bool> CreateHeaps { true };
++
++    // DLSS Neural Rendering
++    // NR is opt-in. Placement defaults to the upscaler output.
++    CustomOptional<bool> DlssNrEnabled { false };
++    CustomOptional<bool> DlssNrRunBeforeSr { false };
++    CustomOptional<bool> DlssNrFinishedPicture { false };
++    // Fit the scene-to-finished HDR response for early residuals.
++    CustomOptional<bool> DlssNrHdrTransfer { false };
++    // Generate before SR, privately upscale the edit, then compose after SR.
++    CustomOptional<bool> DlssNrDeferredDlss { false };
++    // Private carrier: 0 DLSS, 1 FSR 2.2, 2 FidelityFX runtime, 3 XeSS.
++    CustomOptional<int> DlssNrPrivateUpscaler { 0 };
++    // Legacy alias for the deferred path when RunBeforeSR is enabled.
++    CustomOptional<bool> DlssNrResidualAcrossRr { false };
++    // RR history blend before private upscaling, clamped to 0.01..1.
++    CustomOptional<float> DlssNrResidualAcrossRrBlend { 0.08f };
++    CustomOptional<int> DlssNrToggleKey { UnboundKey };
++    CustomOptional<uint32_t> DlssNrPreset { 0 };
++    CustomOptional<float> DlssNrIntensity { 1.0f };
++    // 0 Standard, 1 Natural, 2 Cinematic.
++    CustomOptional<uint32_t> DlssNrStyle { 0 };
++    CustomOptional<float> DlssNrLocalStructure { 1.0f };
++    CustomOptional<float> DlssNrLocalTone { 1.0f };
++    // -1 follows the model's LocalStructure setting.
++    CustomOptional<float> DlssNrSkinStructure { -1.0f };
++    CustomOptional<bool> DlssNrAutoMask { true };
++    // Optional final-composition filter, independent of the model's semantic mask.
++    CustomOptional<bool> DlssNrSkinProtection { false };
++    CustomOptional<float> DlssNrSkinDetail { 1.0f };
++    CustomOptional<float> DlssNrSkinColour { 1.0f };
++    CustomOptional<float> DlssNrEnvironmentDetail { 1.0f };
++    CustomOptional<float> DlssNrEnvironmentColour { 1.0f };
++    CustomOptional<bool> DlssNrShowSkinMask { false };
++    CustomOptional<bool> DlssNrUnlockPasses { false };
++    // Passes 2..30 inherit pass 1, except LocalTone defaults to zero.
++    struct NrPassOverrides
++    {
++        CustomOptional<uint32_t, NoDefault> preset, style;
++        CustomOptional<float, NoDefault> intensity, structure, tone, skin;
++        CustomOptional<bool, NoDefault> autoMask;
++    };
++    NrPassOverrides DlssNrPassOverrides[29]; // Existing Pass2..Pass30 INI keys remain unchanged.
++
++    // Composition strengths are separate from model creation settings.
++    CustomOptional<float> DlssNrTransferStrength { 1.0f };
++    CustomOptional<float> DlssNrColourStrength { 1.0f };
++
++    // 0 soft knee; 1/2 Neutwo compose/replace; 3/4 hybrid compose/replace.
++    CustomOptional<uint32_t> DlssNrReversibleMode { 0 };
++
++    // Hide the edit while leaving NR running for held-frame comparisons.
++    CustomOptional<bool> DlssNrApplyModel { true };
++
++    // Freeze NR input for tuning. See dlssnr/design/frame-hold.md.
++    CustomOptional<bool> DlssNrHoldFrame { false };
++
++    // Maximum pixel brightening/darkening ratio.
++    CustomOptional<float> DlssNrMaxRatio { 2.0f };
++
++    // Reduced output: 0 classic, 1/2 matched residual spatial/DLSS, 3/4 lighting + colour spatial/DLSS.
++    CustomOptional<uint32_t> DlssNrTransfer { 1 };
++
++    // 0 normal, 1 model input, 2 model answer, 3 amplified edit.
++    CustomOptional<uint32_t> DlssNrDebugView { 0 };
++
++    // 0 off, 1 side by side, 2 wipe.
++    CustomOptional<uint32_t> DlssNrCompare { 0 };
++    CustomOptional<float> DlssNrCompareSplit { 0.5f };
++
++    // Side by side: 1 fit, 2 fill/crop.
++    CustomOptional<float> DlssNrCompareZoom { 1.0f };
++
++    CustomOptional<bool> DlssNrCompareSwap { false };
++
++    CustomOptional<bool> DlssNrCompareTags { false };
++    CustomOptional<float> DlssNrTagScale { 1.5f };
++
++    // Model width/height scale; composition remains at the input size.
++    CustomOptional<float> DlssNrWorkingScale { 1.0f };
++    // OptiShade: games without DLSS. Run DLSS (as anti-aliasing) on the finished picture before the model, or not.
++    CustomOptional<bool> DlssNrFeedSmoothing { false };
++    // OptiShade, the power guard: percent of the card's own power limit (0 off), what gives way first (0 the model's
++    // resolution, 1 the frame rate only), and the frame rate it never goes below.
++    CustomOptional<int> DlssNrCoolTarget { 75 };
++    // 2: only the model's resolution. 0: that first, then the frame rate. 1: only the frame rate.
++    CustomOptional<int> DlssNrCoolFirst { 2 };
++    CustomOptional<float> DlssNrCoolMinFps { 30.0f };
++
++    CustomOptional<bool> DlssNrSpatialCompression { false };
++    CustomOptional<float> DlssNrSpatialCenterX { 80.0f };
++    CustomOptional<float> DlssNrSpatialCenterY { 80.0f };
++    CustomOptional<float> DlssNrSpatialWorkX { 90.0f };
++    CustomOptional<float> DlssNrSpatialWorkY { 90.0f };
++    CustomOptional<float> DlssNrSpatialOffsetX { 0.0f };
++    CustomOptional<float> DlssNrSpatialOffsetY { 0.0f };
++    CustomOptional<float> DlssNrSpatialShiftX { 0.0f };
++    CustomOptional<float> DlssNrSpatialShiftY { 0.0f };
++    CustomOptional<bool> DlssNrSpatialShowCenter { false };
++    CustomOptional<bool> DlssNrSpatialShowWork { false };
++
++    // Independent downsampling filter for NR model scales above 100%.
++    CustomOptional<Scaler> DlssNrScalingDownscaler { Scaler::Lanczos3 };
++
++    // Sequential layers with independent histories; up to 30 when unlocked.
++    CustomOptional<uint32_t> DlssNrPasses { 1 };
++
++    // Manual white-point divisor for the HDR-to-model encode.
++    CustomOptional<float> DlssNrWhitePointScale { 1.0f };
++    CustomOptional<float> DlssNrReplaceDetailStrength { 0.0f };
++    CustomOptional<float> DlssNrResidualConfidenceSensitivity { 0.0f };
++    CustomOptional<uint32_t> DlssNrWhitePointSource { 0u };
++    CustomOptional<float> DlssNrWhitePointTrim { 1.0f };
++    CustomOptional<float> DlssNrAutoExposureTrim { 5.0f };
++    CustomOptional<float> DlssNrAutoExposureHighlightProtection { 0.0f };
++    CustomOptional<std::string> DlssNrExposureTrimAnchors { "" };
++    CustomOptional<std::string> DlssNrAutoExposureTrimAnchors { "" };
++
++    // --- end DLSS 5 Neural Rendering -------------------------------------------------------------
++
++    // DLSS
++    CustomOptional<bool> DLSSEnabled { true };
++    CustomOptional<bool> RenderPresetOverride { false };
++    CustomOptional<uint32_t> RenderPresetForAll { 0 };
++    CustomOptional<uint32_t> RenderPresetDLAA { 0 };
++    CustomOptional<uint32_t> RenderPresetUltraQuality { 0 };
++    CustomOptional<uint32_t> RenderPresetQuality { 0 };
++    CustomOptional<uint32_t> RenderPresetBalanced { 0 };
++    CustomOptional<uint32_t> RenderPresetPerformance { 0 };
++    CustomOptional<uint32_t> RenderPresetUltraPerformance { 0 };
++
++    // DLSSD
++    CustomOptional<bool> DLSSDRenderPresetOverride { false };
++    CustomOptional<uint32_t> DLSSDRenderPresetForAll { 0 };
++    CustomOptional<uint32_t> DLSSDRenderPresetDLAA { 0 };
++    CustomOptional<uint32_t> DLSSDRenderPresetUltraQuality { 0 };
++    CustomOptional<uint32_t> DLSSDRenderPresetQuality { 0 };
++    CustomOptional<uint32_t> DLSSDRenderPresetBalanced { 0 };
++    CustomOptional<uint32_t> DLSSDRenderPresetPerformance { 0 };
++    CustomOptional<uint32_t> DLSSDRenderPresetUltraPerformance { 0 };
++
++    // Nukems
++    CustomOptional<bool> NvngxFGMakeDepthCopy { false };
++
++    // Libraries
++    CustomOptional<std::wstring, NoDefault> MainDllPath;
++    CustomOptional<std::wstring, NoDefault> FfxDx12Path;
++    CustomOptional<std::wstring, NoDefault> FfxDx12SRPath;
++    CustomOptional<std::wstring, NoDefault> FfxDx12FGPath;
++    CustomOptional<std::wstring, NoDefault> FfxDx12RRPath;
++    CustomOptional<std::wstring, NoDefault> FfxDx12RCPath;
++    CustomOptional<std::wstring, NoDefault> FfxVkPath;
++    CustomOptional<std::wstring, NoDefault> XeSSLibrary;
++    CustomOptional<std::wstring, NoDefault> XeFGLibrary;
++    CustomOptional<std::wstring, NoDefault> XeLLLibrary;
++    CustomOptional<std::wstring, NoDefault> XeSSDx11Library;
++    CustomOptional<std::wstring, NoDefault> NvngxPath;
++    CustomOptional<std::wstring, NoDefault> NVNGX_DLSS_Library;
++    CustomOptional<std::wstring, NoDefault> DLSSFeaturePath;
++    CustomOptional<std::wstring, NoDefault> NvapiDllPath;
++
++    // Sharpness
++    CustomOptional<SharpenShader> SharpnessShader { SharpenShader::RCAS };
++    CustomOptional<bool> OverrideSharpness { false };
++    CustomOptional<float> Sharpness { 0.4f };
++
++    // RCAS
++    CustomOptional<bool> RcasEnabled { false };
++    CustomOptional<bool> ContrastEnabled { false };
++    CustomOptional<float> Contrast { -0.3f };
++
++    // DA Sharpening
++    CustomOptional<float, NoDefault> DADepthScale;
++    CustomOptional<float, NoDefault> DADepthBias;
++    CustomOptional<bool, NoDefault> DAClampOutput;
++
++    // MAS
++    CustomOptional<bool> MotionSharpnessEnabled { false };
++    CustomOptional<bool> MotionSharpnessDebug { false };
++    CustomOptional<float> MotionSharpness { 0.2f };
++    CustomOptional<float> MotionThreshold { 0.0f };
++    CustomOptional<float> MotionScaleLimit { 10.0f };
++
++    // Magnifier
++    CustomOptional<bool> MagnifierEnabled { false };
++    CustomOptional<float> MagnifierSize { 15.f }; // % of screen Height
++    CustomOptional<int> MagnifierZoomFactor { 4 };
++    CustomOptional<float> MagnifierBorderSize { 0.3f };   // % of screen Height
++    CustomOptional<float> MagnifierCursorOffsetX { 0.f }; // Pixels
++    CustomOptional<float> MagnifierCursorOffsetY { 0.f }; // Pixels
++    CustomOptional<float, NoDefault> MagnifierStaticPosX; // % of screen Width, static pos enabled if both are defined
++    CustomOptional<float, NoDefault> MagnifierStaticPosY; // % of screen Height
++
++    // Menu
++    CustomOptional<float, NoDefault> MenuScale;
++    CustomOptional<bool> OverlayMenu { true };
++    CustomOptional<bool> ShortcutKeyRequireCtrl { false };
++    CustomOptional<bool> ShortcutKeyRequireAlt { false };
++    CustomOptional<int> ShortcutKey { VK_INSERT };
++    CustomOptional<bool> ExtendedLimits { false };
++    CustomOptional<bool> ShowFps { false };
++    /// 0 Top Left, 1 Top Right, 2 Bottom Left, 3 Bottom Right
++    CustomOptional<FpsOverlayPos> FpsOverlayPosition { FpsOverlayPos_TopLeft };
++    /// 0 Only FPS, 1 +Avg FPS & Upscaler info 2 +Frame Time,
++    /// 3 +Upscaler Time, 4 +Frame Time Graph, 5 +Upscaler Time Graph
++    /// 6 +Reflex timings
++    CustomOptional<FpsOverlay> FpsOverlayType { FpsOverlay_JustFPS };
++    CustomOptional<int> FpsShortcutKey { VK_PRIOR };
++    CustomOptional<int> FpsCycleShortcutKey { VK_NEXT };
++    CustomOptional<bool> FpsOverlayHorizontal { false };
++    CustomOptional<float> FpsOverlayAlpha { 0.4f };
++    CustomOptional<float, NoDefault> FpsScale; // No value means same as MenuScale
++    CustomOptional<bool> UseHQFont { true };
++    CustomOptional<bool> DisableSplash { false };
++    CustomOptional<float> FontSize { 14.0f };
++    CustomOptional<std::wstring, NoDefault> TTFFontPath;
++    CustomOptional<int> FGShortcutKey { VK_END };
++    CustomOptional<bool> LightTheme { false };
++    CustomOptional<bool> OverlaysUseTheme { false };
++    CustomOptional<float> MenuAccentColorR { 0.00f };
++    CustomOptional<float> MenuAccentColorG { 0.40f };
++    CustomOptional<float> MenuAccentColorB { 0.77f };
++    CustomOptional<float> MenuBGColorR { 0.0f };
++    CustomOptional<float> MenuBGColorG { 0.0f };
++    CustomOptional<float> MenuBGColorB { 0.0f };
++    CustomOptional<float> MenuBGColorA { 0.99f };
++
++    // Hooks
++    CustomOptional<bool> HookOriginalNvngxOnly { false };
++    CustomOptional<bool> EarlyHooking { false };
++    CustomOptional<bool> UseNtdllHooks { true };
++
++    // Upscale Ratio Override
++    CustomOptional<bool> UpscaleRatioOverrideEnabled { false };
++    CustomOptional<float> UpscaleRatioOverrideValue { 1.3f };
++
++    // DRS
++    CustomOptional<bool> DrsMinOverrideEnabled { false };
++    CustomOptional<bool> DrsMaxOverrideEnabled { false };
++
++    // Quality Overrides
++    CustomOptional<bool> QualityRatioOverrideEnabled { false };
++    CustomOptional<float> QualityRatio_DLAA { 1.0f };
++    CustomOptional<float> QualityRatio_UltraQuality { 1.3f };
++    CustomOptional<float> QualityRatio_Quality { 1.5f };
++    CustomOptional<float> QualityRatio_Balanced { 1.7f };
++    CustomOptional<float> QualityRatio_Performance { 2.0f };
++    CustomOptional<float> QualityRatio_UltraPerformance { 3.0f };
++
++    // ProcessFilter
++    CustomOptional<std::wstring, NoDefault> TargetProcess;
++    CustomOptional<std::wstring> ProcessExclusionList = {
++        L"crashpad_handler.exe|crashreport.exe|crashreporter.exe|crs-handler.exe|crs-uploader.exe|crs-video.exe|"
++        L"unitycrashhandler64.exe|idtechlauncher.exe|cefviewwing.exe|ace-setup64.exe|ace-service64.exe|"
++        L"qtwebengineprocess.exe|platformprocess.exe|bugsplathd64.exe|bssndrpt64.exe|pspcsdkappmgr.exe|pspcsdkcore.exe|"
++        L"pspcsdkstttts.exe|pspcsdktelemetry.exe|pspcsdkui.exe|pspcsdkupdatechecker.exe|pspcsdkvoicechat.exe|"
++        L"pspcsdkwebview.exe|windhawk.exe|vscodium.exe|crash_reporter.exe|steamerrorreporter64.exe|crashreportclient."
++        L"exe|edcefcrashpadprocess.exe|edcefrenderprocess.exe"
++    };
++
++    // Hotfixes
++    CustomOptional<bool> CheckForUpdate { false };
++    CustomOptional<bool, SoftDefault> DisableOverlays { false };
++
++    CustomOptional<bool> SimulateWaitableObject { false };
++
++    CustomOptional<float, NoDefault> MipmapBiasOverride; // disabled by default
++    CustomOptional<bool> MipmapBiasFixedOverride { false };
++    CustomOptional<bool> MipmapBiasScaleOverride { false };
++    CustomOptional<bool> MipmapBiasOverrideAll { false };
++
++    CustomOptional<int, NoDefault> AnisotropyOverride; // disabled by default
++    CustomOptional<bool> OverrideShaderSampler { true };
++    CustomOptional<bool> AnisotropyModifyComp { true };
++    CustomOptional<bool> AnisotropyModifyMinMax { true };
++    CustomOptional<bool> AnisotropySkipPointFilter { true };
++
++    CustomOptional<int, NoDefault> RoundInternalResolution; // disabled by default
++
++    CustomOptional<int, NoDefault> SkipFirstFrames; // disabled by default
++    CustomOptional<bool> RestoreComputeSignature { false };
++    CustomOptional<bool> RestoreGraphicSignature { false };
++    CustomOptional<bool> ExtendedStateRestore { false };
++
++    CustomOptional<bool> UsePrecompiledShaders { true };
++
++    CustomOptional<bool> UseGenericAppIdWithDlss { false };
++    CustomOptional<bool> PreferDedicatedGpu { true };
++    CustomOptional<bool> PreferFirstDedicatedGpu { false };
++
++    CustomOptional<int32_t, NoDefault> ColorResourceBarrier;    // disabled by default
++    CustomOptional<int32_t, NoDefault> MVResourceBarrier;       // disabled by default
++    CustomOptional<int32_t, NoDefault> DepthResourceBarrier;    // disabled by default
++    CustomOptional<int32_t, NoDefault> ExposureResourceBarrier; // disabled by default
++    CustomOptional<int32_t, NoDefault> MaskResourceBarrier;     // disabled by default
++    CustomOptional<int32_t, NoDefault> OutputResourceBarrier;   // disabled by default
++
++    CustomOptional<bool> CreateD3D12DeviceForLuma { false };
++
++    // Upscalers
++    CustomOptional<Upscaler, SoftDefault> Dx11Upscaler { Upscaler::FSR22 };
++    CustomOptional<Upscaler, SoftDefault> Dx12Upscaler { Upscaler::XeSS };
++    CustomOptional<Upscaler, SoftDefault> VulkanUpscaler { Upscaler::FSR22 };
++
++    // Output Scaling
++    CustomOptional<bool> OutputScalingEnabled { false };
++    CustomOptional<float> OutputScalingMultiplier { 1.5f };
++    CustomOptional<Scaler> OutputScalingDownscaler { Scaler::FSR1 };
++
++    // FSR
++    CustomOptional<bool> FsrDebugView { false };
++    CustomOptional<int> FfxUpscalerIndex { 0 };
++    CustomOptional<int> FfxFGIndex { 0 };
++    CustomOptional<bool> FsrUseMaskForTransparency { true };
++    CustomOptional<bool> FsrNonLinearColorSpace { false };
++    CustomOptional<bool> FsrNonLinearSRGB { false };
++    CustomOptional<bool> FsrNonLinearPQ { false };
++    CustomOptional<bool> FsrAgilitySDKUpgrade { false };
++
++    // These default values will be overwritten at upscaler init time with optimized values
++    CustomOptional<float> FsrVelocity { 1.0f };
++    CustomOptional<float> FsrReactiveScale { 1.0f };
++    CustomOptional<float> FsrShadingScale { 1.0f };
++    CustomOptional<float> FsrAccAddPerFrame { 0.333f };
++    CustomOptional<float> FsrMinDisOccAcc { -0.333f };
++
++    // FSR4
++    CustomOptional<FSR4Support> Fsr4ForceModel { FSR4Support::None };
++    CustomOptional<uint32_t, NoDefault> Fsr4Preset;
++    CustomOptional<bool> Fsr4EnableWatermark { false };
++    CustomOptional<bool> Fsr4DoNotLoadAmdxc64 { false };
++
++    // FSR Common
++    CustomOptional<float> FsrVerticalFov { 60.0f };
++    CustomOptional<float> FsrHorizontalFov { 0.0f }; // off by default
++    CustomOptional<float> FsrCameraNear { 0.1f };
++    CustomOptional<float> FsrCameraFar { 100000.0f };
++    CustomOptional<bool> FsrUseFsrInputValues { true };
++
++    // dx11wdx12
++    CustomOptional<bool> Dx11DelayedInit { false };
++    CustomOptional<bool> DontUseNTShared { true };
++
++    // vulkanwdx12
++    CustomOptional<bool> VulkanUseCopyForInputs { false };
++    CustomOptional<bool> VulkanUseCopyForOutput { false };
++
++    // NVAPI Override
++    CustomOptional<bool> DisableFlipMetering { false };
++
++    // Spoofing
++    CustomOptional<bool, SoftDefault> DxgiSpoofing { true };
++    CustomOptional<bool> DxgiFactoryWrapping { false };
++    CustomOptional<bool> StreamlineSpoofing { true };
++    CustomOptional<std::string, NoDefault> DxgiBlacklist; // disabled by default
++    CustomOptional<int, NoDefault> DxgiVRAM;              // disabled by default
++    CustomOptional<bool> VulkanSpoofing { false };
++    CustomOptional<bool> VulkanExtensionSpoofing { false };
++    CustomOptional<int, NoDefault> VulkanVRAM; // disabled by default
++    CustomOptional<bool> SpoofHAGS { false };
++    CustomOptional<bool> SpoofFeatureLevel { false };
++    CustomOptional<uint32_t> SpoofedVendorId { VendorId::Nvidia };
++    CustomOptional<uint32_t> SpoofedDeviceId { 0x2684 };
++    CustomOptional<uint32_t, NoDefault> TargetVendorId;
++    CustomOptional<uint32_t, NoDefault> TargetDeviceId;
++    CustomOptional<std::wstring> SpoofedGPUName { L"NVIDIA GeForce RTX 4090" };
++    CustomOptional<bool> UESpoofIntelAtomics64 { false };
++    CustomOptional<bool> SpoofRegistry { false };
++    CustomOptional<bool> SpoofUser32 { false };
++    CustomOptional<std::wstring> SpoofedDriver { L"32.0.15.9155" };
++
++    // Plugins
++    CustomOptional<std::wstring, NoDefault> PluginPath;
++    CustomOptional<bool> LoadSpecialK { false };
++    CustomOptional<bool> LoadReShade { false };
++    CustomOptional<bool> LoadCustomAmdxc64OnRdna2 { false };
++    CustomOptional<bool> LoadAsiPlugins { false };
++    CustomOptional<int> LateAsiPluginsDelay { 30 };
++
++    // Frame Generation
++    CustomOptional<FGInput> FGInput { FGInput::NoFG };
++    CustomOptional<FGOutput> FGOutput { FGOutput::NoFG };
++    CustomOptional<FGNvngxReplacement> FGNvngxReplacement { FGNvngxReplacement::Nukems };
++    CustomOptional<bool> FGDrawUIOverFG { false };
++    CustomOptional<bool> FGUIPremultipliedAlpha { true };
++    CustomOptional<bool> FGDisableHudless { false };
++    CustomOptional<bool> FGDisableUI { false };
++    CustomOptional<bool> FGSkipReset { false };
++    CustomOptional<int> FGAllowedFrameAhead { 1 };
++    CustomOptional<bool> FGDepthValidNow { false };
++    CustomOptional<bool> FGVelocityValidNow { false };
++    CustomOptional<bool> FGHudlessValidNow { false };
++    CustomOptional<bool> FGOnlyAcceptFirstHudless { false };
++    CustomOptional<bool> FGPreserveSwapChain { true };
++    CustomOptional<bool> FGSkipResizeBuffers { false };
++    CustomOptional<bool> FGModifyBufferState { false };
++    CustomOptional<bool> FGModifySCIndex { false };
++    CustomOptional<float> FGHudCutoff { 0.0f };
++    CustomOptional<FrameTimeSource> FTInput { FrameTimeSource::Input };
++
++    // OptiFG
++    CustomOptional<bool> FGEnabled { false };
++    CustomOptional<bool> FGVulkanPresent { false }; // OptiShade: frame generation in Vulkan games, through DX12
++    CustomOptional<bool> FGUseMutexForSwapchain { true };
++    CustomOptional<bool> FGMakeMVCopy { true };
++    CustomOptional<bool> FGMakeDepthCopy { true };
++    CustomOptional<bool> FGResourceFlip { false };
++    CustomOptional<bool> FGResourceFlipOffset { false };
++    CustomOptional<bool> FGAlwaysCaptureFSRFGSwapchain { false };
++
++    CustomOptional<int, NoDefault> FGRectLeft;
++    CustomOptional<int, NoDefault> FGRectTop;
++    CustomOptional<int, NoDefault> FGRectWidth;
++    CustomOptional<int, NoDefault> FGRectHeight;
++
++    // OptiFG - Hudfix
++    CustomOptional<bool> FGDisableHUDFix { false };
++    CustomOptional<bool> FGHUDFix { false };
++    CustomOptional<int> FGHUDLimit { 1 };
++    CustomOptional<bool> FGHUDFixExtended { false };
++    CustomOptional<bool> FGImmediateCapture { false };
++    CustomOptional<bool> FGHudfixPersistentBindings { true };
++    CustomOptional<bool> FGDontUseSwapchainBuffers { false };
++    CustomOptional<bool> FGRelaxedResolutionCheck { false };
++    CustomOptional<bool> FGHudfixDisableRTV { false };
++    CustomOptional<bool> FGHudfixDisableSRV { false };
++    CustomOptional<bool> FGHudfixDisableUAV { false };
++    CustomOptional<bool> FGHudfixDisableOM { false };
++    CustomOptional<bool> FGHudfixDisableDispatch { false };
++    CustomOptional<bool> FGHudfixDisableDI { false };
++    CustomOptional<bool> FGHudfixDisableDII { false };
++    CustomOptional<bool> FGHudfixDisableSCR { true };
++    CustomOptional<bool> FGHudfixDisableSGR { true };
++
++    // OptiFG - Resource Tracking
++    CustomOptional<bool> FGAlwaysTrackHeaps { false };
++    CustomOptional<bool> FGResourceBlocking { false };
++    CustomOptional<bool> FGUseShards { false };
++
++    // OptiFG - DLSS-D Depth scale
++    CustomOptional<bool> FGEnableDepthScale { false };
++    CustomOptional<float> FGDepthScaleMax { 10000.0f };
++
++    // FSR-FG
++    CustomOptional<bool> FGDebugView { false };
++    CustomOptional<bool> FGDebugResetLines { false };
++    CustomOptional<bool> FGDebugTearLines { false };
++    CustomOptional<bool> FGDebugPacingLines { false };
++    CustomOptional<bool> FGAsync { false };
++    CustomOptional<bool> FGFramePacingTuning { true };
++    CustomOptional<float> FGFPTSafetyMarginInMs { 0.01f };
++    CustomOptional<float> FGFPTVarianceFactor { 0.3f };
++    CustomOptional<bool> FGFPTAllowHybridSpin { false };
++    CustomOptional<int> FGFPTHybridSpinTime { 2 };
++    CustomOptional<bool> FGFPTAllowWaitForSingleObjectOnFence { false };
++
++    CustomOptional<bool> FSRFGSkipConfigForHudless { false };
++    CustomOptional<bool> FSRFGSkipDispatchForHudless { false };
++    CustomOptional<bool> FSRFGEnableWatermark { false };
++
++    // XeFG
++    CustomOptional<bool> FGXeFGIgnoreInitChecks { false };
++    CustomOptional<int> FGXeFGInterpolationCount { 1 };
++    CustomOptional<bool> FGXeFGUIComposition { false };
++    CustomOptional<bool> FGXeFGDepthInverted { true };
++    CustomOptional<bool> FGXeFGJitteredMV { false };
++    CustomOptional<bool> FGXeFGHighResMV { false };
++    CustomOptional<bool> FGXeFGDebugView { false };
++    CustomOptional<bool> FGXeFGForceBorderless { false };
++
++    // DLSSG
++#if defined(OPTISCALER_RTX40_MFG)
++    CustomOptional<bool> FGDLSSGAdaMfgUnlock { false };           // RTX 40 only; restart required
++    CustomOptional<std::string, NoDefault> FGDLSSGAdaTemporalFix; // Auto / Retarget / Ptx
++    CustomOptional<bool> FGDLSSGAdaFlipMeteringPatch { false };   // pin sl.dlss_g to software frame pacing
++#endif
++    CustomOptional<int> FGDLSSGInterpolationCount { 1 }; // For Opti's own SL instance
++    CustomOptional<bool> FGDLSSGUseGamesReflexMarkers { true };
++    CustomOptional<int, NoDefault>
++        FGDLSSGOverrideInterpolationCount; // For overriding game's value sent to SL, could be Nvngx FG, could be noFG
++                                           // but someone just uses real DLSSG
++    CustomOptional<bool> FGDLSSGOverrideForceDMFG { false };   // Overrides game's DLSSG mode to Dynamic
++    CustomOptional<bool> FGDLSSGForceDMFG { false };           // Overrides Opti's DLSSG mode to Dynamic
++    CustomOptional<float> FGDLSSGFramerateTargetDMFG { 0.0f }; // 0.0 means auto-detects the display refresh rate
++
++    // As per
++    // https://github.com/artur-graniszewski/dlss-enabler-main/blob/a92464d468eb0d91ae17befa66c6bf6229f20b9f/Utils/DlssgProxy.cpp#L1033
++    CustomOptional<uint32_t> NvngxFGDispatchFlags { 0x10000000 }; // IGNORE_UI_TEXTURE
++    CustomOptional<bool> NvngxFGShowDebug { false };
++    CustomOptional<bool> NvngxFGDisableHudless { false };
++
++    // fakenvapi
++    CustomOptional<bool> UseFakenvapi { true };
++    CustomOptional<bool> ForceXeLL { false };
++    CustomOptional<bool> FN_ForceLatencyFlex { false };
++    CustomOptional<LFXMode> FN_LatencyFlexMode { LFXMode::Conservative };
++    CustomOptional<ForceReflex> FN_ForceReflex { ForceReflex::InGame };
++    CustomOptional<LowLatencyInput> LowLatencyInput { LowLatencyInput::Auto }; // TODO: no reading/saving to config
++    CustomOptional<LowLatencyMode> LowLatencyOutput { LowLatencyMode::Auto };
++
++    // Inputs
++    CustomOptional<bool> EnableDlssInputs { true };
++    CustomOptional<bool> EnableXeSSInputs { true };
++    CustomOptional<bool> UseFsr2Inputs { true };
++    CustomOptional<bool> UseFsr2Dx11Inputs { false };
++    CustomOptional<bool> UseFsr2VulkanInputs { false };
++    CustomOptional<bool> Fsr2Pattern { false };
++    CustomOptional<bool> UseFsr3Inputs { true };
++    CustomOptional<bool> Fsr3Pattern { false };
++    CustomOptional<bool> UseFfxInputs { true };
++    CustomOptional<bool> EnableHotSwapping { false };
++    CustomOptional<bool> EnableFsr2Inputs { true };
++    CustomOptional<bool> EnableFsr3Inputs { true };
++    CustomOptional<bool> EnableFfxInputs { true };
++
++    // Framerate
++    CustomOptional<float> FramerateLimit { 0.0f };
++
++    // HDR
++    CustomOptional<bool> ForceHDR { false };
++    CustomOptional<bool> UseHDR10 { false };
++    CustomOptional<bool> SkipColorSpace { false };
++
++    // V-Sync
++    CustomOptional<bool> OverrideVsync { false };
++    CustomOptional<bool, NoDefault> ForceVsync;
++    CustomOptional<UINT> VsyncInterval { 0 };
++
++    // Old configs for compat reasons
++    CustomOptional<bool, NoDefault> _DONTUSE_Fsr4ForceEnableInt8;
++
++    bool LoadFromPath(const wchar_t* InPath);
++    bool SaveIni(std::filesystem::path destination = {});
++    bool SaveProfile(const std::wstring& name);
++    bool LoadProfile(const std::wstring& name);
++    std::vector<std::string> ListProfiles();
++    bool SaveXeFG();
++
++    void CheckUpscalerFiles();
++
++    std::vector<std::string> GetConfigLog();
++
++    static Config* Instance();
++
++  private:
++    inline static Config* _config;
++    inline static std::vector<std::string> _log;
++
++    std::filesystem::path absoluteFileName;
++    std::wstring fileName = L"OptiShade\\Fusion.ini";
++
++    bool Reload(std::filesystem::path iniPath);
++
++    std::optional<std::string> readString(std::string section, std::string key, bool lowercase = false);
++    std::optional<std::wstring> readWString(std::string section, std::string key, bool lowercase = false);
++    std::optional<float> readFloat(std::string section, std::string key);
++    std::optional<int> readInt(std::string section, std::string key);
++    std::optional<uint32_t> readUInt(std::string section, std::string key);
++    std::optional<bool> readBool(std::string section, std::string key);
++
++    template <typename Enum> std::optional<Enum> readEnum(std::string section, std::string key);
++};
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -1,493 +1,493 @@
+-// OptiShade: loads OptiShade's in-game menu (OptiShade\OptiShadeMenu.dll) and lets it
+-// draw in Fusion Engine's place. The menu reaches Fusion Engine's settings only
+-// through the allow-listed keys below, as text.
+-#include "pch.h"
+-#include "optishade_menu_host.h"
+-
+-#include <Config.h>
+-#include <misc/FrameLimit.h>
+-#include <State.h>
+-#include <Util.h>
+-#include <imgui/imgui.h>
+-#include <framegen/IFGFeature.h>
+-#include <proxies/XeFG_Proxy.h>
+-#include <dlssnr/DlssNr_Status.h>
+-#include <misc/optishade_neural_status.h>
+-#include "input/input_system_internal.h"
+-
+-#include <cstdio>
+-#include <cstring>
+-#include <filesystem>
+-#include <string>
+-
+-namespace
+-{
+-constexpr unsigned int MENU_ABI = 1;
+-
+-struct Control
+-{
+-    unsigned int version;
+-    int (*get)(const char* key, char* out, int capacity);
+-    int (*set)(const char* key, const char* value);
+-    void (*save)();
+-};
+-
+-using AttachFn = int(__cdecl*)(unsigned int abi, void* imguiContext, void* allocFn, void* freeFn, void* allocUser,
+-                              const Control* control, const wchar_t* optishadeDir);
+-using FrameFn = int(__cdecl*)();
+-using VoidFn = void(__cdecl*)();
+-using DrawFn = int(__cdecl*)();
+-
+-bool tried = false;
+-bool active = false;
+-FrameFn frameFn = nullptr;
+-VoidFn overlayFn = nullptr;
+-DrawFn drawFn = nullptr;
+-AttachFn attachFn = nullptr;
+-ImGuiContext* attachedContext = nullptr;
+-std::filesystem::path menuDir;
+-int lastFrameFlags = 0;
+-
+-int put(char* out, int capacity, const std::string& text)
+-{
+-    if (!out || capacity <= 0)
+-        return static_cast<int>(text.size());
+-    const int length = static_cast<int>(text.size() < static_cast<size_t>(capacity - 1) ? text.size() : capacity - 1);
+-    std::memcpy(out, text.data(), length);
+-    out[length] = '\0';
+-    return length;
+-}
+-
+-std::string fmt(float value)
+-{
+-    char buffer[32];
+-    std::snprintf(buffer, sizeof(buffer), "%.4f", value);
+-    return buffer;
+-}
+-
+-bool nrFilePresent()
+-{
+-    std::error_code ec;
+-    return std::filesystem::exists(Util::ExePath().parent_path() / L"nvngx_dlssnr.dll", ec) ||
+-           std::filesystem::exists(Util::DllPath().parent_path() / L"nvngx_dlssnr.dll", ec);
+-}
+-
+-// XeSS frame generation from the upscaler's inputs: the one route the menu switches itself.
+-bool xefgRoute()
+-{
+-    auto& state = State::Instance();
+-    return state.activeFgOutput == FGOutput::XeFG && state.activeFgInput == FGInput::Upscaler;
+-}
+-
+-// Why XeSS frame generation can't run right now; empty when nothing is in its way.
+-std::string xefgProblem()
+-{
+-    auto* config = Config::Instance();
+-    auto& state = State::Instance();
+-    if (!XeFGProxy::InitXeFG())
+-        return "XeSS frame generation files are missing";
+-    auto* fg = state.currentFG;
+-    if (state.currentFGSwapchain == nullptr || fg == nullptr)
+-        return "Not started with the game's display";
+-    // A Vulkan game presented through DX12 gets its inputs from OptiShade, not from an upscaler.
+-    if (state.swapchainInteropApi == SwapchainInteropApi::VkwDx12)
+-        return "";
+-    IFeature* feature = state.currentFeature;
+-    if (feature == nullptr || feature->IsFrozen())
+-        return "Turn on DLSS, FSR or XeSS in the game's graphics settings";
+-    if (state.realExclusiveFullscreen)
+-        return "Set the game to borderless or windowed";
+-    const bool nativeAA = feature->RenderWidth() == feature->DisplayWidth();
+-    if (!fg->IsLowResMV() && !nativeAA && !(state.gameQuirks & GameQuirk::ForceFGRenderSizeMVs) &&
+-        !config->FGXeFGIgnoreInitChecks.value_or_default())
+-        return "This game's motion data can't be used at this upscaling setting";
+-    if (config->FGXeFGDepthInverted.value_or_default() != fg->IsInvertedDepth() ||
+-        config->FGXeFGJitteredMV.value_or_default() != fg->IsJitteredMVs())
+-        return "Restart the game to apply its frame generation settings";
+-    return "";
+-}
+-
+-// Read: neural rendering settings and status. Unknown keys return -1.
+-int __cdecl controlGet(const char* key, char* out, int capacity)
+-{
+-    if (!key)
+-        return -1;
+-    auto* config = Config::Instance();
+-    auto& state = State::Instance();
+-    const std::string k = key;
+-    if (k == "nr.enabled")
+-        return put(out, capacity, config->DlssNrEnabled.value_or_default() ? "1" : "0");
+-    if (k == "nr.style")
+-        return put(out, capacity, std::to_string(config->DlssNrStyle.value_or_default()));
+-    if (k == "nr.preset")
+-        return put(out, capacity, std::to_string(config->DlssNrPreset.value_or_default()));
+-    if (k == "nr.intensity")
+-        return put(out, capacity, fmt(config->DlssNrIntensity.value_or_default()));
+-    if (k == "nr.structure")
+-        return put(out, capacity, fmt(config->DlssNrLocalStructure.value_or_default()));
+-    if (k == "nr.tone")
+-        return put(out, capacity, fmt(config->DlssNrLocalTone.value_or_default()));
+-    if (k == "nr.skinProtection")
+-        return put(out, capacity, config->DlssNrSkinProtection.value_or_default() ? "1" : "0");
+-    if (k == "nr.passes")
+-        return put(out, capacity, std::to_string(config->DlssNrPasses.value_or_default()));
+-    if (k == "nr.scale")
+-        return put(out, capacity, fmt(config->DlssNrWorkingScale.value_or_default()));
+-    // The power guard, and the DLSS step before the model in games without DLSS.
+-    if (k == "nr.coolTarget")
+-        return put(out, capacity, std::to_string(config->DlssNrCoolTarget.value_or_default()));
+-    if (k == "nr.coolFirst")
+-        return put(out, capacity, std::to_string(config->DlssNrCoolFirst.value_or_default()));
+-    if (k == "nr.coolMinFps")
+-        return put(out, capacity, fmt(config->DlssNrCoolMinFps.value_or_default()));
+-    if (k == "nr.coolPower")
+-        return put(out, capacity, std::to_string(PowerGuard::Power()));
+-    if (k == "nr.coolWanted")
+-        return put(out, capacity, std::to_string(PowerGuard::Target()));
+-    if (k == "nr.coolModel")
+-        return put(out, capacity, fmt(PowerGuard::ModelFactor()));
+-    if (k == "nr.coolCard")
+-        return put(out, capacity, std::to_string(PowerGuard::CardLimit()));
+-    if (k == "nr.coolFps")
+-        return put(out, capacity, fmt(PowerGuard::FpsCap()));
+-    if (k == "nr.feedSmoothing")
+-        return put(out, capacity,
+-                   GetModuleHandleW(L"OptiShadeNeuralFeed.addon64") == nullptr       ? "none"
+-                   : config->DlssNrFeedSmoothing.value_or_default() ? "1"
+-                                                                    : "0");
+-    if (k == "nr.beforeUpscale")
+-        return put(out, capacity, config->DlssNrRunBeforeSr.value_or_default() ? "1" : "0");
+-    // HDR games: how the picture's brightness is fitted to the model (0 fixed, 1 the game's, 3 automatic).
+-    if (k == "nr.brightnessMode")
+-        return put(out, capacity, std::to_string(config->DlssNrWhitePointSource.value_or_default()));
+-    if (k == "nr.brightness")
+-    {
+-        const auto mode = config->DlssNrWhitePointSource.value_or_default();
+-        return put(out, capacity,
+-                   fmt(mode == 3   ? config->DlssNrAutoExposureTrim.value_or_default()
+-                       : mode == 1 ? config->DlssNrWhitePointTrim.value_or_default()
+-                                   : config->DlssNrWhitePointScale.value_or_default()));
+-    }
+-    if (k == "nr.compare")
+-        return put(out, capacity, std::to_string(config->DlssNrCompare.value_or_default()));
+-    if (k == "nr.split")
+-        return put(out, capacity, fmt(config->DlssNrCompareSplit.value_or_default()));
+-    if (k == "nr.running" || k == "nr.failure" || k == "nr.gpuMs")
+-    {
+-        const bool vulkan = (state.swapchainApi != API::NotSelected ? state.swapchainApi : state.api) == API::Vulkan;
+-        const auto status = DlssNr::ReadStatus(vulkan ? DlssNr::Backend::Vulkan : DlssNr::Backend::Dx12);
+-        if (k == "nr.running")
+-            return put(out, capacity, status.running ? "1" : "0");
+-        if (k == "nr.gpuMs")
+-            return put(out, capacity, status.gpuTime ? fmt(static_cast<float>(*status.gpuTime)) : "");
+-        return put(out, capacity, status.failureReason);
+-    }
+-    if (k == "nr.route")
+-    {
+-        const int route = OptiShadeNeuralStatus::route.load();
+-        return put(out, capacity, route == OptiShadeNeuralStatus::Direct   ? "direct"
+-                                  : route == OptiShadeNeuralStatus::Driver ? "driver"
+-                                                                           : "");
+-    }
+-    if (k == "nr.size")
+-    {
+-        const auto w = OptiShadeNeuralStatus::width.load();
+-        const auto h = OptiShadeNeuralStatus::height.load();
+-        return put(out, capacity, w && h ? std::to_string(w) + "x" + std::to_string(h) : "");
+-    }
+-    if (k == "nr.hdr")
+-    {
+-        const int hdr = OptiShadeNeuralStatus::hdrInput.load();
+-        return put(out, capacity, hdr < 0 ? "" : hdr ? "1" : "0");
+-    }
+-    if (k == "nr.model")
+-    {
+-        // The file that is loaded, not the one that was installed.
+-        static std::string version;
+-        if (HMODULE model = GetModuleHandleW(L"nvngx_dlssnr.dll"); model && version.empty())
+-        {
+-            wchar_t path[MAX_PATH] = {};
+-            version_t v {};
+-            if (GetModuleFileNameW(model, path, MAX_PATH) && Util::GetFileVersion(path, &v))
+-                version = std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.patch);
+-        }
+-        return put(out, capacity, version);
+-    }
+-    if (k == "nr.fileFound")
+-        return put(out, capacity, nrFilePresent() ? "1" : "0");
+-
+-    if (k == "fg.route")
+-        return put(out, capacity, xefgRoute() ? "xefg" : "");
+-    if (k == "fg.enabled")
+-        return put(out, capacity, config->FGEnabled.value_or_default() ? "1" : "0");
+-    if (k == "fg.multiplier")
+-        return put(out, capacity, std::to_string(config->FGXeFGInterpolationCount.value_or_default() + 1));
+-    if (k == "fg.max")
+-        return put(out, capacity, std::to_string(state.currentFG ? state.currentFG->GetMaxInterpolationCount() + 1 : 0));
+-    if (k == "fg.active")
+-        return put(out, capacity, state.currentFG && state.currentFG->IsActive() && !state.currentFG->IsPaused() ? "1" : "0");
+-    if (k == "fg.running")
+-        return put(out, capacity, std::to_string(state.currentFG ? state.currentFG->GetInterpolatedFrameCount() + 1 : 0));
+-    // What frames are made from: the upscaler, or the finished picture alone (Vulkan games without one).
+-    if (k == "fg.inputs")
+-        return put(out, capacity,
+-                   config->FGVulkanPresent.value_or_default() &&
+-                           (state.currentFeature == nullptr || state.currentFeature->IsFrozen())
+-                       ? "picture"
+-                       : "upscaler");
+-    if (k == "fg.problem")
+-        return put(out, capacity, xefgRoute() ? xefgProblem() : "");
+-
+-    if (k == "upscaler.api")
+-    {
+-        const API api = state.swapchainInteropApi == SwapchainInteropApi::VkwDx12 ? API::Vulkan
+-                        : state.swapchainApi != API::NotSelected                    ? state.swapchainApi
+-                                                                                 : state.api;
+-        return put(out, capacity, api == API::DX11 ? "DirectX 11" : api == API::DX12 ? "DirectX 12" : api == API::Vulkan ? "Vulkan" : "");
+-    }
+-
+-    IFeature* feature = state.currentFeature;
+-    if (k == "upscaler.name")
+-        return put(out, capacity, feature ? feature->Name() : "");
+-    if (k == "upscaler.render")
+-        return put(out, capacity, feature ? std::to_string(feature->RenderWidth()) + "x" + std::to_string(feature->RenderHeight()) : "");
+-    if (k == "upscaler.output")
+-        return put(out, capacity, feature ? std::to_string(feature->DisplayWidth()) + "x" + std::to_string(feature->DisplayHeight()) : "");
+-    if (k == "upscaler.version")
+-    {
+-        if (!feature)
+-            return put(out, capacity, "");
+-        const auto v = feature->Version();
+-        return put(out, capacity, std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.patch));
+-    }
+-    return -1;
+-}
+-
+-// Write: only these neural rendering and frame generation settings, each within its range.
+-int __cdecl controlSet(const char* key, const char* value)
+-{
+-    if (!key || !value)
+-        return -1;
+-    auto* config = Config::Instance();
+-    const std::string k = key;
+-    const float f = static_cast<float>(std::atof(value));
+-    const int i = std::atoi(value);
+-    auto clampf = [](float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; };
+-    if (k == "nr.enabled")
+-        config->DlssNrEnabled = i != 0;
+-    else if (k == "nr.style")
+-        config->DlssNrStyle = static_cast<uint32_t>(i < 0 ? 0 : i > 2 ? 2 : i);
+-    else if (k == "nr.preset")
+-        config->DlssNrPreset = static_cast<uint32_t>(i < 0 ? 0 : i);
+-    else if (k == "nr.intensity")
+-        config->DlssNrIntensity = clampf(f, 0.0f, 2.0f);
+-    else if (k == "nr.structure")
+-        config->DlssNrLocalStructure = clampf(f, 0.0f, 2.0f);
+-    else if (k == "nr.tone")
+-        config->DlssNrLocalTone = clampf(f, 0.0f, 2.0f);
+-    else if (k == "nr.skinProtection")
+-        config->DlssNrSkinProtection = i != 0;
+-    else if (k == "nr.passes")
+-    {
+-        // More than two passes is an unlocked setting in Fusion Engine.
+-        const uint32_t passes = static_cast<uint32_t>(i < 1 ? 1 : i > 5 ? 5 : i);
+-        if (passes > 2)
+-            config->DlssNrUnlockPasses = true;
+-        config->DlssNrPasses = passes;
+-    }
+-    // What part of the picture's width and height the model works at: the picture itself stays whole.
+-    else if (k == "nr.scale")
+-        config->DlssNrWorkingScale = clampf(f, 0.5f, 1.0f);
+-    else if (k == "nr.coolTarget")
+-        config->DlssNrCoolTarget = i <= 0 ? 0 : std::clamp(i, 30, 100);
+-    else if (k == "nr.coolFirst")
+-        config->DlssNrCoolFirst = i == 1 ? 1 : 0;
+-    else if (k == "nr.coolMinFps")
+-        config->DlssNrCoolMinFps = clampf(f, 20.0f, 240.0f);
+-    else if (k == "nr.feedSmoothing")
+-        config->DlssNrFeedSmoothing = i != 0;
+-    else if (k == "nr.beforeUpscale")
+-        config->DlssNrRunBeforeSr = i != 0;
+-    else if (k == "nr.brightnessMode")
+-        config->DlssNrWhitePointSource = i == 3 ? 3u : i == 1 ? 1u : 0u;
+-    else if (k == "nr.brightness")
+-    {
+-        const auto mode = config->DlssNrWhitePointSource.value_or_default();
+-        if (mode == 3)
+-            config->DlssNrAutoExposureTrim = clampf(f, 0.001f, 1000.0f);
+-        else if (mode == 1)
+-            config->DlssNrWhitePointTrim = clampf(f, 0.001f, 1000.0f);
+-        else
+-            config->DlssNrWhitePointScale = clampf(f, 0.25f, 2000.0f);
+-    }
+-    // The before / after view is for looking at now, never saved.
+-    else if (k == "nr.compare")
+-        config->DlssNrCompare.set_volatile_value(static_cast<uint32_t>(i < 0 ? 0 : i > 2 ? 2 : i));
+-    else if (k == "nr.split")
+-        config->DlssNrCompareSplit.set_volatile_value(clampf(f, 0.0f, 1.0f));
+-    else if (k == "fg.enabled" && xefgRoute())
+-    {
+-        config->FGEnabled = i != 0;
+-        if (i != 0)
+-            State::Instance().fgChanged = true;
+-    }
+-    else if (k == "fg.multiplier" && xefgRoute())
+-    {
+-        auto* fg = State::Instance().currentFG;
+-        const int most = fg ? fg->GetMaxInterpolationCount() : 1;
+-        config->FGXeFGInterpolationCount = i - 1 < 1 ? 1 : i - 1 > most ? most : i - 1;
+-        State::Instance().fgChanged = true;
+-    }
+-    else
+-        return -1;
+-    return 0;
+-}
+-
+-void __cdecl controlSave() { Config::Instance()->SaveIni(); }
+-
+-const Control control { MENU_ABI, controlGet, controlSet, controlSave };
+-
+-void* __cdecl imguiAlloc(size_t size, void* user)
+-{
+-    (void) user;
+-    return ImGui::MemAlloc(size);
+-}
+-void __cdecl imguiFree(void* ptr, void* user)
+-{
+-    (void) user;
+-    ImGui::MemFree(ptr);
+-}
+-} // namespace
+-
+-void OptiShadeMenuHost::Load()
+-{
+-    // Fusion Engine rebuilds its UI context when the game recreates its swapchain (a
+-    // flight loading, a resolution change): the menu follows it to the new one.
+-    if (active && ImGui::GetCurrentContext() != nullptr && ImGui::GetCurrentContext() != attachedContext)
+-    {
+-        if (attachFn(MENU_ABI, ImGui::GetCurrentContext(), reinterpret_cast<void*>(&imguiAlloc), reinterpret_cast<void*>(&imguiFree),
+-                     nullptr, &control, menuDir.c_str()) == 0)
+-        {
+-            attachedContext = ImGui::GetCurrentContext();
+-            LOG_WARN("OptiShade menu moved to Fusion Engine's new UI context");
+-        }
+-        else
+-        {
+-            active = false;
+-            LOG_ERROR("OptiShade menu couldn't move to Fusion Engine's new UI context");
+-        }
+-        return;
+-    }
+-    if (tried || ImGui::GetCurrentContext() == nullptr)
+-        return;
+-    tried = true;
+-    const std::filesystem::path dir = Util::DllPath().parent_path() / L"OptiShade";
+-    const std::filesystem::path dll = dir / L"OptiShadeMenu.dll";
+-    std::error_code ec;
+-    if (!std::filesystem::exists(dll, ec))
+-        return;
+-    HMODULE module = LoadLibraryExW(dll.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+-    if (!module)
+-    {
+-        LOG_ERROR("OptiShade menu couldn't be loaded ({})", GetLastError());
+-        return;
+-    }
+-    auto attach = reinterpret_cast<AttachFn>(GetProcAddress(module, "OptiShadeMenu_Attach"));
+-    frameFn = reinterpret_cast<FrameFn>(GetProcAddress(module, "OptiShadeMenu_Frame"));
+-    overlayFn = reinterpret_cast<VoidFn>(GetProcAddress(module, "OptiShadeMenu_DrawOverlay"));
+-    drawFn = reinterpret_cast<DrawFn>(GetProcAddress(module, "OptiShadeMenu_Draw"));
+-    if (!attach || !frameFn || !overlayFn || !drawFn ||
+-        attach(MENU_ABI, ImGui::GetCurrentContext(), reinterpret_cast<void*>(&imguiAlloc), reinterpret_cast<void*>(&imguiFree),
+-               nullptr, &control, dir.c_str()) != 0)
+-    {
+-        LOG_ERROR("OptiShade menu didn't start; Fusion Engine's menu is used");
+-        frameFn = nullptr;
+-        return;
+-    }
+-    attachFn = attach;
+-    attachedContext = ImGui::GetCurrentContext();
+-    menuDir = dir;
+-    active = true;
+-    LOG_WARN("OptiShade menu loaded");
+-}
+-
+-bool OptiShadeMenuHost::Active() { return active; }
+-
+-// What the picture is made with, in the log when it changes: a report of a soft or different picture says nothing without it.
+-static void LogPictureSettings()
+-{
+-    static std::string last;
+-    static int written = 0;
+-    static ULONGLONG checked = 0;
+-    const auto now = GetTickCount64();
+-
+-    // Once a second: a slider that moves is written when it settles
+-    if (now - checked < 1000 || written >= 60)
+-        return;
+-
+-    checked = now;
+-    auto* config = Config::Instance();
+-    auto& state = State::Instance();
+-    std::string text = "Upscaler: ";
+-
+-    if (auto feature = state.currentFeature; feature != nullptr && !feature->IsFrozen())
+-        text += std::format("{} {}x{} -> {}x{}", feature->Name(), feature->RenderWidth(), feature->RenderHeight(),
+-                            feature->DisplayWidth(), feature->DisplayHeight());
+-    else
+-        text += "none running";
+-
+-    text += "; neural rendering: ";
+-
+-    if (config->DlssNrEnabled.value_or_default())
+-        text += std::format("on, style {}, strength {:.2f}, detail {:.2f}, lighting {:.2f}, {} upscaling, passes {}, model at {:.0f}%",
+-                            config->DlssNrStyle.value_or_default(), config->DlssNrIntensity.value_or_default(),
+-                            config->DlssNrLocalStructure.value_or_default(), config->DlssNrLocalTone.value_or_default(),
+-                            config->DlssNrRunBeforeSr.value_or_default() ? "before" : "after",
+-                            config->DlssNrPasses.value_or_default(),
+-                            config->DlssNrWorkingScale.value_or_default() * 100.0f);
+-    else
+-        text += "off";
+-
+-    // Written once it is the same twice, so nothing is written while a setting is being changed
+-    static std::string pending;
+-
+-    if (text != pending)
+-    {
+-        pending = text;
+-        return;
+-    }
+-
+-    if (text != last)
+-    {
+-        last = text;
+-        written++;
+-        LOG_WARN("{}", text);
+-    }
+-}
+-
+-bool OptiShadeMenuHost::PollToggle(bool visible)
+-{
+-    if (!active)
+-        return false;
+-    LogPictureSettings();
+-    {
+-        // OptiShade's menu reads its own keys: Fusion Engine hides keys from the game while
+-        // the menu is open, and that must not hide the menu's own key from it.
+-        OptiInput::ScopedHookBypass bypass;
+-        lastFrameFlags = frameFn();
+-    }
+-    // Bit 4: the menu wants to be open. Older menus only send bit 1 (toggle).
+-    if ((lastFrameFlags & 4) != 0 || (lastFrameFlags & 8) != 0)
+-        return ((lastFrameFlags & 4) != 0) != visible;
+-    return (lastFrameFlags & 1) != 0;
+-}
+-
+-bool OptiShadeMenuHost::WantsFrame() { return active && (lastFrameFlags & 2) != 0; }
+-
+-void OptiShadeMenuHost::DrawOverlay()
+-{
+-    if (active)
+-        overlayFn();
+-}
+-
+-bool OptiShadeMenuHost::DrawMenu() { return !active || drawFn() != 0; }
++// OptiShade: loads OptiShade's in-game menu (OptiShade\OptiShadeMenu.dll) and lets it
++// draw in Fusion Engine's place. The menu reaches Fusion Engine's settings only
++// through the allow-listed keys below, as text.
++#include "pch.h"
++#include "optishade_menu_host.h"
++
++#include <Config.h>
++#include <misc/FrameLimit.h>
++#include <State.h>
++#include <Util.h>
++#include <imgui/imgui.h>
++#include <framegen/IFGFeature.h>
++#include <proxies/XeFG_Proxy.h>
++#include <dlssnr/DlssNr_Status.h>
++#include <misc/optishade_neural_status.h>
++#include "input/input_system_internal.h"
++
++#include <cstdio>
++#include <cstring>
++#include <filesystem>
++#include <string>
++
++namespace
++{
++constexpr unsigned int MENU_ABI = 1;
++
++struct Control
++{
++    unsigned int version;
++    int (*get)(const char* key, char* out, int capacity);
++    int (*set)(const char* key, const char* value);
++    void (*save)();
++};
++
++using AttachFn = int(__cdecl*)(unsigned int abi, void* imguiContext, void* allocFn, void* freeFn, void* allocUser,
++                              const Control* control, const wchar_t* optishadeDir);
++using FrameFn = int(__cdecl*)();
++using VoidFn = void(__cdecl*)();
++using DrawFn = int(__cdecl*)();
++
++bool tried = false;
++bool active = false;
++FrameFn frameFn = nullptr;
++VoidFn overlayFn = nullptr;
++DrawFn drawFn = nullptr;
++AttachFn attachFn = nullptr;
++ImGuiContext* attachedContext = nullptr;
++std::filesystem::path menuDir;
++int lastFrameFlags = 0;
++
++int put(char* out, int capacity, const std::string& text)
++{
++    if (!out || capacity <= 0)
++        return static_cast<int>(text.size());
++    const int length = static_cast<int>(text.size() < static_cast<size_t>(capacity - 1) ? text.size() : capacity - 1);
++    std::memcpy(out, text.data(), length);
++    out[length] = '\0';
++    return length;
++}
++
++std::string fmt(float value)
++{
++    char buffer[32];
++    std::snprintf(buffer, sizeof(buffer), "%.4f", value);
++    return buffer;
++}
++
++bool nrFilePresent()
++{
++    std::error_code ec;
++    return std::filesystem::exists(Util::ExePath().parent_path() / L"nvngx_dlssnr.dll", ec) ||
++           std::filesystem::exists(Util::DllPath().parent_path() / L"nvngx_dlssnr.dll", ec);
++}
++
++// XeSS frame generation from the upscaler's inputs: the one route the menu switches itself.
++bool xefgRoute()
++{
++    auto& state = State::Instance();
++    return state.activeFgOutput == FGOutput::XeFG && state.activeFgInput == FGInput::Upscaler;
++}
++
++// Why XeSS frame generation can't run right now; empty when nothing is in its way.
++std::string xefgProblem()
++{
++    auto* config = Config::Instance();
++    auto& state = State::Instance();
++    if (!XeFGProxy::InitXeFG())
++        return "XeSS frame generation files are missing";
++    auto* fg = state.currentFG;
++    if (state.currentFGSwapchain == nullptr || fg == nullptr)
++        return "Not started with the game's display";
++    // A Vulkan game presented through DX12 gets its inputs from OptiShade, not from an upscaler.
++    if (state.swapchainInteropApi == SwapchainInteropApi::VkwDx12)
++        return "";
++    IFeature* feature = state.currentFeature;
++    if (feature == nullptr || feature->IsFrozen())
++        return "Turn on DLSS, FSR or XeSS in the game's graphics settings";
++    if (state.realExclusiveFullscreen)
++        return "Set the game to borderless or windowed";
++    const bool nativeAA = feature->RenderWidth() == feature->DisplayWidth();
++    if (!fg->IsLowResMV() && !nativeAA && !(state.gameQuirks & GameQuirk::ForceFGRenderSizeMVs) &&
++        !config->FGXeFGIgnoreInitChecks.value_or_default())
++        return "This game's motion data can't be used at this upscaling setting";
++    if (config->FGXeFGDepthInverted.value_or_default() != fg->IsInvertedDepth() ||
++        config->FGXeFGJitteredMV.value_or_default() != fg->IsJitteredMVs())
++        return "Restart the game to apply its frame generation settings";
++    return "";
++}
++
++// Read: neural rendering settings and status. Unknown keys return -1.
++int __cdecl controlGet(const char* key, char* out, int capacity)
++{
++    if (!key)
++        return -1;
++    auto* config = Config::Instance();
++    auto& state = State::Instance();
++    const std::string k = key;
++    if (k == "nr.enabled")
++        return put(out, capacity, config->DlssNrEnabled.value_or_default() ? "1" : "0");
++    if (k == "nr.style")
++        return put(out, capacity, std::to_string(config->DlssNrStyle.value_or_default()));
++    if (k == "nr.preset")
++        return put(out, capacity, std::to_string(config->DlssNrPreset.value_or_default()));
++    if (k == "nr.intensity")
++        return put(out, capacity, fmt(config->DlssNrIntensity.value_or_default()));
++    if (k == "nr.structure")
++        return put(out, capacity, fmt(config->DlssNrLocalStructure.value_or_default()));
++    if (k == "nr.tone")
++        return put(out, capacity, fmt(config->DlssNrLocalTone.value_or_default()));
++    if (k == "nr.skinProtection")
++        return put(out, capacity, config->DlssNrSkinProtection.value_or_default() ? "1" : "0");
++    if (k == "nr.passes")
++        return put(out, capacity, std::to_string(config->DlssNrPasses.value_or_default()));
++    if (k == "nr.scale")
++        return put(out, capacity, fmt(config->DlssNrWorkingScale.value_or_default()));
++    // The power guard, and the DLSS step before the model in games without DLSS.
++    if (k == "nr.coolTarget")
++        return put(out, capacity, std::to_string(config->DlssNrCoolTarget.value_or_default()));
++    if (k == "nr.coolFirst")
++        return put(out, capacity, std::to_string(config->DlssNrCoolFirst.value_or_default()));
++    if (k == "nr.coolMinFps")
++        return put(out, capacity, fmt(config->DlssNrCoolMinFps.value_or_default()));
++    if (k == "nr.coolPower")
++        return put(out, capacity, std::to_string(PowerGuard::Power()));
++    if (k == "nr.coolWanted")
++        return put(out, capacity, std::to_string(PowerGuard::Target()));
++    if (k == "nr.coolModel")
++        return put(out, capacity, fmt(PowerGuard::ModelFactor()));
++    if (k == "nr.coolCard")
++        return put(out, capacity, std::to_string(PowerGuard::CardLimit()));
++    if (k == "nr.coolFps")
++        return put(out, capacity, fmt(PowerGuard::FpsCap()));
++    if (k == "nr.feedSmoothing")
++        return put(out, capacity,
++                   GetModuleHandleW(L"OptiShadeNeuralFeed.addon64") == nullptr       ? "none"
++                   : config->DlssNrFeedSmoothing.value_or_default() ? "1"
++                                                                    : "0");
++    if (k == "nr.beforeUpscale")
++        return put(out, capacity, config->DlssNrRunBeforeSr.value_or_default() ? "1" : "0");
++    // HDR games: how the picture's brightness is fitted to the model (0 fixed, 1 the game's, 3 automatic).
++    if (k == "nr.brightnessMode")
++        return put(out, capacity, std::to_string(config->DlssNrWhitePointSource.value_or_default()));
++    if (k == "nr.brightness")
++    {
++        const auto mode = config->DlssNrWhitePointSource.value_or_default();
++        return put(out, capacity,
++                   fmt(mode == 3   ? config->DlssNrAutoExposureTrim.value_or_default()
++                       : mode == 1 ? config->DlssNrWhitePointTrim.value_or_default()
++                                   : config->DlssNrWhitePointScale.value_or_default()));
++    }
++    if (k == "nr.compare")
++        return put(out, capacity, std::to_string(config->DlssNrCompare.value_or_default()));
++    if (k == "nr.split")
++        return put(out, capacity, fmt(config->DlssNrCompareSplit.value_or_default()));
++    if (k == "nr.running" || k == "nr.failure" || k == "nr.gpuMs")
++    {
++        const bool vulkan = (state.swapchainApi != API::NotSelected ? state.swapchainApi : state.api) == API::Vulkan;
++        const auto status = DlssNr::ReadStatus(vulkan ? DlssNr::Backend::Vulkan : DlssNr::Backend::Dx12);
++        if (k == "nr.running")
++            return put(out, capacity, status.running ? "1" : "0");
++        if (k == "nr.gpuMs")
++            return put(out, capacity, status.gpuTime ? fmt(static_cast<float>(*status.gpuTime)) : "");
++        return put(out, capacity, status.failureReason);
++    }
++    if (k == "nr.route")
++    {
++        const int route = OptiShadeNeuralStatus::route.load();
++        return put(out, capacity, route == OptiShadeNeuralStatus::Direct   ? "direct"
++                                  : route == OptiShadeNeuralStatus::Driver ? "driver"
++                                                                           : "");
++    }
++    if (k == "nr.size")
++    {
++        const auto w = OptiShadeNeuralStatus::width.load();
++        const auto h = OptiShadeNeuralStatus::height.load();
++        return put(out, capacity, w && h ? std::to_string(w) + "x" + std::to_string(h) : "");
++    }
++    if (k == "nr.hdr")
++    {
++        const int hdr = OptiShadeNeuralStatus::hdrInput.load();
++        return put(out, capacity, hdr < 0 ? "" : hdr ? "1" : "0");
++    }
++    if (k == "nr.model")
++    {
++        // The file that is loaded, not the one that was installed.
++        static std::string version;
++        if (HMODULE model = GetModuleHandleW(L"nvngx_dlssnr.dll"); model && version.empty())
++        {
++            wchar_t path[MAX_PATH] = {};
++            version_t v {};
++            if (GetModuleFileNameW(model, path, MAX_PATH) && Util::GetFileVersion(path, &v))
++                version = std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.patch);
++        }
++        return put(out, capacity, version);
++    }
++    if (k == "nr.fileFound")
++        return put(out, capacity, nrFilePresent() ? "1" : "0");
++
++    if (k == "fg.route")
++        return put(out, capacity, xefgRoute() ? "xefg" : "");
++    if (k == "fg.enabled")
++        return put(out, capacity, config->FGEnabled.value_or_default() ? "1" : "0");
++    if (k == "fg.multiplier")
++        return put(out, capacity, std::to_string(config->FGXeFGInterpolationCount.value_or_default() + 1));
++    if (k == "fg.max")
++        return put(out, capacity, std::to_string(state.currentFG ? state.currentFG->GetMaxInterpolationCount() + 1 : 0));
++    if (k == "fg.active")
++        return put(out, capacity, state.currentFG && state.currentFG->IsActive() && !state.currentFG->IsPaused() ? "1" : "0");
++    if (k == "fg.running")
++        return put(out, capacity, std::to_string(state.currentFG ? state.currentFG->GetInterpolatedFrameCount() + 1 : 0));
++    // What frames are made from: the upscaler, or the finished picture alone (Vulkan games without one).
++    if (k == "fg.inputs")
++        return put(out, capacity,
++                   config->FGVulkanPresent.value_or_default() &&
++                           (state.currentFeature == nullptr || state.currentFeature->IsFrozen())
++                       ? "picture"
++                       : "upscaler");
++    if (k == "fg.problem")
++        return put(out, capacity, xefgRoute() ? xefgProblem() : "");
++
++    if (k == "upscaler.api")
++    {
++        const API api = state.swapchainInteropApi == SwapchainInteropApi::VkwDx12 ? API::Vulkan
++                        : state.swapchainApi != API::NotSelected                    ? state.swapchainApi
++                                                                                 : state.api;
++        return put(out, capacity, api == API::DX11 ? "DirectX 11" : api == API::DX12 ? "DirectX 12" : api == API::Vulkan ? "Vulkan" : "");
++    }
++
++    IFeature* feature = state.currentFeature;
++    if (k == "upscaler.name")
++        return put(out, capacity, feature ? feature->Name() : "");
++    if (k == "upscaler.render")
++        return put(out, capacity, feature ? std::to_string(feature->RenderWidth()) + "x" + std::to_string(feature->RenderHeight()) : "");
++    if (k == "upscaler.output")
++        return put(out, capacity, feature ? std::to_string(feature->DisplayWidth()) + "x" + std::to_string(feature->DisplayHeight()) : "");
++    if (k == "upscaler.version")
++    {
++        if (!feature)
++            return put(out, capacity, "");
++        const auto v = feature->Version();
++        return put(out, capacity, std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.patch));
++    }
++    return -1;
++}
++
++// Write: only these neural rendering and frame generation settings, each within its range.
++int __cdecl controlSet(const char* key, const char* value)
++{
++    if (!key || !value)
++        return -1;
++    auto* config = Config::Instance();
++    const std::string k = key;
++    const float f = static_cast<float>(std::atof(value));
++    const int i = std::atoi(value);
++    auto clampf = [](float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; };
++    if (k == "nr.enabled")
++        config->DlssNrEnabled = i != 0;
++    else if (k == "nr.style")
++        config->DlssNrStyle = static_cast<uint32_t>(i < 0 ? 0 : i > 2 ? 2 : i);
++    else if (k == "nr.preset")
++        config->DlssNrPreset = static_cast<uint32_t>(i < 0 ? 0 : i);
++    else if (k == "nr.intensity")
++        config->DlssNrIntensity = clampf(f, 0.0f, 2.0f);
++    else if (k == "nr.structure")
++        config->DlssNrLocalStructure = clampf(f, 0.0f, 2.0f);
++    else if (k == "nr.tone")
++        config->DlssNrLocalTone = clampf(f, 0.0f, 2.0f);
++    else if (k == "nr.skinProtection")
++        config->DlssNrSkinProtection = i != 0;
++    else if (k == "nr.passes")
++    {
++        // More than two passes is an unlocked setting in Fusion Engine.
++        const uint32_t passes = static_cast<uint32_t>(i < 1 ? 1 : i > 5 ? 5 : i);
++        if (passes > 2)
++            config->DlssNrUnlockPasses = true;
++        config->DlssNrPasses = passes;
++    }
++    // What part of the picture's width and height the model works at: the picture itself stays whole.
++    else if (k == "nr.scale")
++        config->DlssNrWorkingScale = clampf(f, 0.5f, 1.0f);
++    else if (k == "nr.coolTarget")
++        config->DlssNrCoolTarget = i <= 0 ? 0 : std::clamp(i, 30, 100);
++    else if (k == "nr.coolFirst")
++        config->DlssNrCoolFirst = i >= 0 && i <= 2 ? i : 2;
++    else if (k == "nr.coolMinFps")
++        config->DlssNrCoolMinFps = clampf(f, 20.0f, 240.0f);
++    else if (k == "nr.feedSmoothing")
++        config->DlssNrFeedSmoothing = i != 0;
++    else if (k == "nr.beforeUpscale")
++        config->DlssNrRunBeforeSr = i != 0;
++    else if (k == "nr.brightnessMode")
++        config->DlssNrWhitePointSource = i == 3 ? 3u : i == 1 ? 1u : 0u;
++    else if (k == "nr.brightness")
++    {
++        const auto mode = config->DlssNrWhitePointSource.value_or_default();
++        if (mode == 3)
++            config->DlssNrAutoExposureTrim = clampf(f, 0.001f, 1000.0f);
++        else if (mode == 1)
++            config->DlssNrWhitePointTrim = clampf(f, 0.001f, 1000.0f);
++        else
++            config->DlssNrWhitePointScale = clampf(f, 0.25f, 2000.0f);
++    }
++    // The before / after view is for looking at now, never saved.
++    else if (k == "nr.compare")
++        config->DlssNrCompare.set_volatile_value(static_cast<uint32_t>(i < 0 ? 0 : i > 2 ? 2 : i));
++    else if (k == "nr.split")
++        config->DlssNrCompareSplit.set_volatile_value(clampf(f, 0.0f, 1.0f));
++    else if (k == "fg.enabled" && xefgRoute())
++    {
++        config->FGEnabled = i != 0;
++        if (i != 0)
++            State::Instance().fgChanged = true;
++    }
++    else if (k == "fg.multiplier" && xefgRoute())
++    {
++        auto* fg = State::Instance().currentFG;
++        const int most = fg ? fg->GetMaxInterpolationCount() : 1;
++        config->FGXeFGInterpolationCount = i - 1 < 1 ? 1 : i - 1 > most ? most : i - 1;
++        State::Instance().fgChanged = true;
++    }
++    else
++        return -1;
++    return 0;
++}
++
++void __cdecl controlSave() { Config::Instance()->SaveIni(); }
++
++const Control control { MENU_ABI, controlGet, controlSet, controlSave };
++
++void* __cdecl imguiAlloc(size_t size, void* user)
++{
++    (void) user;
++    return ImGui::MemAlloc(size);
++}
++void __cdecl imguiFree(void* ptr, void* user)
++{
++    (void) user;
++    ImGui::MemFree(ptr);
++}
++} // namespace
++
++void OptiShadeMenuHost::Load()
++{
++    // Fusion Engine rebuilds its UI context when the game recreates its swapchain (a
++    // flight loading, a resolution change): the menu follows it to the new one.
++    if (active && ImGui::GetCurrentContext() != nullptr && ImGui::GetCurrentContext() != attachedContext)
++    {
++        if (attachFn(MENU_ABI, ImGui::GetCurrentContext(), reinterpret_cast<void*>(&imguiAlloc), reinterpret_cast<void*>(&imguiFree),
++                     nullptr, &control, menuDir.c_str()) == 0)
++        {
++            attachedContext = ImGui::GetCurrentContext();
++            LOG_WARN("OptiShade menu moved to Fusion Engine's new UI context");
++        }
++        else
++        {
++            active = false;
++            LOG_ERROR("OptiShade menu couldn't move to Fusion Engine's new UI context");
++        }
++        return;
++    }
++    if (tried || ImGui::GetCurrentContext() == nullptr)
++        return;
++    tried = true;
++    const std::filesystem::path dir = Util::DllPath().parent_path() / L"OptiShade";
++    const std::filesystem::path dll = dir / L"OptiShadeMenu.dll";
++    std::error_code ec;
++    if (!std::filesystem::exists(dll, ec))
++        return;
++    HMODULE module = LoadLibraryExW(dll.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
++    if (!module)
++    {
++        LOG_ERROR("OptiShade menu couldn't be loaded ({})", GetLastError());
++        return;
++    }
++    auto attach = reinterpret_cast<AttachFn>(GetProcAddress(module, "OptiShadeMenu_Attach"));
++    frameFn = reinterpret_cast<FrameFn>(GetProcAddress(module, "OptiShadeMenu_Frame"));
++    overlayFn = reinterpret_cast<VoidFn>(GetProcAddress(module, "OptiShadeMenu_DrawOverlay"));
++    drawFn = reinterpret_cast<DrawFn>(GetProcAddress(module, "OptiShadeMenu_Draw"));
++    if (!attach || !frameFn || !overlayFn || !drawFn ||
++        attach(MENU_ABI, ImGui::GetCurrentContext(), reinterpret_cast<void*>(&imguiAlloc), reinterpret_cast<void*>(&imguiFree),
++               nullptr, &control, dir.c_str()) != 0)
++    {
++        LOG_ERROR("OptiShade menu didn't start; Fusion Engine's menu is used");
++        frameFn = nullptr;
++        return;
++    }
++    attachFn = attach;
++    attachedContext = ImGui::GetCurrentContext();
++    menuDir = dir;
++    active = true;
++    LOG_WARN("OptiShade menu loaded");
++}
++
++bool OptiShadeMenuHost::Active() { return active; }
++
++// What the picture is made with, in the log when it changes: a report of a soft or different picture says nothing without it.
++static void LogPictureSettings()
++{
++    static std::string last;
++    static int written = 0;
++    static ULONGLONG checked = 0;
++    const auto now = GetTickCount64();
++
++    // Once a second: a slider that moves is written when it settles
++    if (now - checked < 1000 || written >= 60)
++        return;
++
++    checked = now;
++    auto* config = Config::Instance();
++    auto& state = State::Instance();
++    std::string text = "Upscaler: ";
++
++    if (auto feature = state.currentFeature; feature != nullptr && !feature->IsFrozen())
++        text += std::format("{} {}x{} -> {}x{}", feature->Name(), feature->RenderWidth(), feature->RenderHeight(),
++                            feature->DisplayWidth(), feature->DisplayHeight());
++    else
++        text += "none running";
++
++    text += "; neural rendering: ";
++
++    if (config->DlssNrEnabled.value_or_default())
++        text += std::format("on, style {}, strength {:.2f}, detail {:.2f}, lighting {:.2f}, {} upscaling, passes {}, model at {:.0f}%",
++                            config->DlssNrStyle.value_or_default(), config->DlssNrIntensity.value_or_default(),
++                            config->DlssNrLocalStructure.value_or_default(), config->DlssNrLocalTone.value_or_default(),
++                            config->DlssNrRunBeforeSr.value_or_default() ? "before" : "after",
++                            config->DlssNrPasses.value_or_default(),
++                            config->DlssNrWorkingScale.value_or_default() * 100.0f);
++    else
++        text += "off";
++
++    // Written once it is the same twice, so nothing is written while a setting is being changed
++    static std::string pending;
++
++    if (text != pending)
++    {
++        pending = text;
++        return;
++    }
++
++    if (text != last)
++    {
++        last = text;
++        written++;
++        LOG_WARN("{}", text);
++    }
++}
++
++bool OptiShadeMenuHost::PollToggle(bool visible)
++{
++    if (!active)
++        return false;
++    LogPictureSettings();
++    {
++        // OptiShade's menu reads its own keys: Fusion Engine hides keys from the game while
++        // the menu is open, and that must not hide the menu's own key from it.
++        OptiInput::ScopedHookBypass bypass;
++        lastFrameFlags = frameFn();
++    }
++    // Bit 4: the menu wants to be open. Older menus only send bit 1 (toggle).
++    if ((lastFrameFlags & 4) != 0 || (lastFrameFlags & 8) != 0)
++        return ((lastFrameFlags & 4) != 0) != visible;
++    return (lastFrameFlags & 1) != 0;
++}
++
++bool OptiShadeMenuHost::WantsFrame() { return active && (lastFrameFlags & 2) != 0; }
++
++void OptiShadeMenuHost::DrawOverlay()
++{
++    if (active)
++        overlayFn();
++}
++
++bool OptiShadeMenuHost::DrawMenu() { return !active || drawFn() != 0; }
+diff --git a/OptiScaler/misc/FrameLimit.cpp b/OptiScaler/misc/FrameLimit.cpp
+--- a/OptiScaler/misc/FrameLimit.cpp
++++ b/OptiScaler/misc/FrameLimit.cpp
+@@ -1,289 +1,295 @@
+-#include "pch.h"
+-#include "FrameLimit.h"
+-
+-#include "Config.h"
+-
+-#include <algorithm>
+-#include <atomic>
+-#include <chrono>
+-// #include "hooks/D3D11Hooks.h"
+-
+-inline uint64_t FrameLimit::get_timestamp()
+-{
+-    FILETIME fileTime;
+-    GetSystemTimePreciseAsFileTime(&fileTime);
+-
+-    uint64_t time = (static_cast<uint64_t>(fileTime.dwHighDateTime) << 32) | fileTime.dwLowDateTime;
+-
+-    return time * 100;
+-}
+-
+-// https://learn.microsoft.com/en-us/windows/win32/sync/using-waitable-timer-objects
+-inline int FrameLimit::timer_sleep(int64_t hundred_ns)
+-{
+-    static HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+-    LARGE_INTEGER due_time;
+-
+-    due_time.QuadPart = -hundred_ns;
+-
+-    if (!timer)
+-        return 1;
+-
+-    if (!SetWaitableTimerEx(timer, &due_time, 0, NULL, NULL, NULL, 0))
+-        return 2;
+-
+-    if (WaitForSingleObject(timer, 1000) != WAIT_OBJECT_0)
+-        return 3;
+-
+-    return 0;
+-};
+-
+-inline int FrameLimit::busywait_sleep(int64_t ns)
+-{
+-    auto current_time = get_timestamp();
+-    auto wait_until = current_time + ns;
+-    while (current_time < wait_until)
+-    {
+-        current_time = get_timestamp();
+-    }
+-    return 0;
+-}
+-
+-inline int FrameLimit::combined_sleep(int64_t ns)
+-{
+-    constexpr int64_t busywait_threshold = 2'000'000; // 2ms
+-    int status {};
+-    auto current_time = get_timestamp();
+-    if (ns <= busywait_threshold)
+-        status = busywait_sleep(ns);
+-    else
+-        status = timer_sleep((ns - busywait_threshold) / 100);
+-
+-    if (int64_t sleep_deviation = ns - (get_timestamp() - current_time); sleep_deviation > 0 && !status)
+-        status = busywait_sleep(sleep_deviation);
+-
+-    return status;
+-}
+-
+-// OptiShade: the power guard. Neural rendering keeps a card at its power limit for as long as there are frames to make.
+-// While it runs, the card's power is read once a second (NVIDIA's own nvml.dll, read only, no thread) and held near what
+-// the user chose: first by the model's own resolution, down to two thirds of what they set, then by the frame rate.
+-namespace
+-{
+-struct Nvml
+-{
+-    bool tried = false;
+-    void* device = nullptr;
+-    unsigned int limit = 0; // watts, the card's own default
+-    int (*power)(void*, unsigned int*) = nullptr;
+-    int (*present)(void*, unsigned int*) = nullptr; // the limit the card works to now
+-
+-    void Start()
+-    {
+-        tried = true;
+-        wchar_t system[MAX_PATH] = {};
+-        GetSystemDirectoryW(system, MAX_PATH);
+-        const auto module = LoadLibraryExW((std::wstring(system) + L"\\nvml.dll").c_str(), nullptr,
+-                                           LOAD_LIBRARY_SEARCH_SYSTEM32);
+-        if (module == nullptr)
+-            return;
+-        const auto get = [&](const char* name) { return GetProcAddress(module, name); };
+-        const auto init = reinterpret_cast<int (*)()>(get("nvmlInit_v2"));
+-        const auto count = reinterpret_cast<int (*)(unsigned int*)>(get("nvmlDeviceGetCount_v2"));
+-        const auto handle = reinterpret_cast<int (*)(unsigned int, void**)>(get("nvmlDeviceGetHandleByIndex_v2"));
+-        const auto standard = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetPowerManagementDefaultLimit"));
+-        power = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetPowerUsage"));
+-        present = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetEnforcedPowerLimit"));
+-        unsigned int devices = 0;
+-        if (init == nullptr || count == nullptr || handle == nullptr || power == nullptr || init() != 0 ||
+-            count(&devices) != 0)
+-            return;
+-        // With several cards, the one working hardest now is the game's.
+-        unsigned int most = 0;
+-        for (unsigned int i = 0; i < devices; ++i)
+-        {
+-            void* candidate = nullptr;
+-            unsigned int now = 0;
+-            if (handle(i, &candidate) != 0 || power(candidate, &now) != 0 || now < most)
+-                continue;
+-            most = now;
+-            device = candidate;
+-        }
+-        unsigned int milliwatts = 0;
+-        if (device != nullptr && standard != nullptr && standard(device, &milliwatts) == 0)
+-            limit = milliwatts / 1000;
+-    }
+-};
+-
+-Nvml nvml;
+-std::atomic<float> modelFactor { 1.0f };
+-std::atomic<float> fpsCap { 0.0f };
+-std::atomic<int> lastPower { -1 };
+-std::atomic<int> lastTarget { 0 };
+-std::atomic<int> cardLimit { 0 };
+-constexpr float FACTORS[] = { 1.0f, 0.75f, 0.67f };
+-// What the card uses with nothing to draw, roughly: the part a lower frame rate doesn't take away.
+-constexpr float REST = 80.0f;
+-} // namespace
+-
+-float PowerGuard::ModelFactor() { return modelFactor.load(std::memory_order_relaxed); }
+-float PowerGuard::FpsCap() { return fpsCap.load(std::memory_order_relaxed); }
+-int PowerGuard::Power() { return lastPower.load(std::memory_order_relaxed); }
+-int PowerGuard::Target() { return lastTarget.load(std::memory_order_relaxed); }
+-int PowerGuard::CardLimit() { return cardLimit.load(std::memory_order_relaxed); }
+-
+-void PowerGuard::Frame()
+-{
+-    using clock = std::chrono::steady_clock;
+-    static clock::time_point lastFrame {}, window {}, changed {}, nextRead {};
+-    static int frames = 0, step = 0;
+-    static float fps = 0.0f, smooth = 0.0f, over = 0.0f, under = 0.0f, wellUnder = 0.0f;
+-
+-    const auto now = clock::now();
+-    // More than one place can ask for the same frame's limit.
+-    if (now - lastFrame < std::chrono::microseconds(700))
+-        return;
+-    lastFrame = now;
+-    ++frames;
+-    const float seconds = std::chrono::duration<float>(now - window).count();
+-    if (seconds >= 1.0f)
+-    {
+-        fps = seconds < 5.0f ? static_cast<float>(frames) / seconds : 0.0f;
+-        frames = 0;
+-        window = now;
+-    }
+-    if (now < nextRead)
+-        return;
+-    nextRead = now + std::chrono::seconds(1);
+-
+-    auto* config = Config::Instance();
+-    const int percent = config->DlssNrCoolTarget.value_or_default();
+-    const bool on = percent > 0 && config->DlssNrEnabled.value_or_default();
+-    if (on && !nvml.tried)
+-        nvml.Start();
+-    unsigned int milliwatts = 0;
+-    if (!on || nvml.device == nullptr || nvml.limit == 0 || nvml.power(nvml.device, &milliwatts) != 0)
+-    {
+-        step = 0;
+-        smooth = over = under = wellUnder = 0.0f;
+-        modelFactor = 1.0f;
+-        fpsCap = 0.0f;
+-        lastPower = -1;
+-        lastTarget = 0;
+-        cardLimit = 0;
+-        return;
+-    }
+-
+-    const float watts = static_cast<float>(milliwatts) / 1000.0f;
+-    smooth = smooth <= 0.0f ? watts : smooth * 0.5f + watts * 0.5f;
+-    const float target = static_cast<float>(nvml.limit) * static_cast<float>(std::clamp(percent, 30, 100)) / 100.0f;
+-    lastPower = static_cast<int>(smooth);
+-    lastTarget = static_cast<int>(target);
+-
+-    // The card is held to this by its own driver already: that costs far fewer frames, so nothing is taken away here.
+-    unsigned int enforced = 0;
+-    if (nvml.present != nullptr && nvml.present(nvml.device, &enforced) == 0 && enforced > 0 &&
+-        static_cast<float>(enforced) / 1000.0f <= target * 1.03f)
+-    {
+-        if (cardLimit.exchange(static_cast<int>(enforced / 1000)) == 0)
+-            LOG_WARN("Power guard: the card's own limit is {} W, so nothing is held back here", enforced / 1000);
+-        step = 0;
+-        over = under = wellUnder = 0.0f;
+-        modelFactor = 1.0f;
+-        fpsCap = 0.0f;
+-        return;
+-    }
+-    cardLimit = 0;
+-
+-    over = smooth > target * 1.03f ? over + 1.0f : 0.0f;
+-    under = smooth < target * 0.95f ? under + 1.0f : 0.0f;
+-    wellUnder = smooth < target * 0.68f ? wellUnder + 1.0f : 0.0f;
+-    const float since = std::chrono::duration<float>(now - changed).count();
+-    const float floor = std::max(20.0f, config->DlssNrCoolMinFps.value_or_default());
+-    const float cap = fpsCap.load();
+-
+-    // Pausing, loading and alt-tabbing aren't what it is for.
+-    if (fps < 5.0f)
+-        return;
+-
+-    if (over >= 3.0f && since >= 4.0f)
+-    {
+-        if (config->DlssNrCoolFirst.value_or_default() == 0 && step + 1 < (int) std::size(FACTORS))
+-        {
+-            // The model is made again at its new size: a short hitch, so one step at a time.
+-            if (since < 8.0f)
+-                return;
+-            // Far over: straight to the last one.
+-            step = smooth > target * 1.15f ? (int) std::size(FACTORS) - 1 : step + 1;
+-            modelFactor = FACTORS[step];
+-            LOG_WARN("Power guard: {} W with {} W wanted, the model works at {}%", (int) smooth, (int) target,
+-                     (int) (FACTORS[step] * 100.0f));
+-        }
+-        else
+-        {
+-            const float base = cap > 0.0f ? std::min(cap, fps) : fps;
+-            const float wanted = base * std::clamp((target - REST) / std::max(1.0f, smooth - REST), 0.85f, 0.99f);
+-            const float next = std::max(floor, wanted);
+-            if (cap > 0.0f && next >= cap - 0.1f)
+-                return; // at the floor already
+-            if (cap <= 0.0f)
+-                LOG_WARN("Power guard: {} W with {} W wanted, the frame rate is held at about {:.0f}", (int) smooth,
+-                         (int) target, next);
+-            fpsCap = next;
+-        }
+-        changed = now;
+-        over = 0.0f;
+-    }
+-    else if (cap > 0.0f && under >= 2.0f && since >= 2.0f)
+-    {
+-        // The game doesn't reach the cap any more: it isn't needed.
+-        if (cap > fps * 1.3f)
+-        {
+-            fpsCap = 0.0f;
+-            LOG_INFO("Power guard: the frame rate is free again");
+-        }
+-        else
+-            fpsCap = cap * 1.03f;
+-        changed = now;
+-        under = 0.0f;
+-    }
+-    else if (cap <= 0.0f && step > 0 && wellUnder >= 30.0f && since >= 30.0f)
+-    {
+-        modelFactor = FACTORS[--step];
+-        changed = now;
+-        wellUnder = 0.0f;
+-        LOG_INFO("Power guard: the model works at {}% again", (int) (FACTORS[step] * 100.0f));
+-    }
+-}
+-
+-void FrameLimit::sleep(bool fgActive)
+-{
+-    PowerGuard::Frame();
+-    if (const float guarded = PowerGuard::FpsCap(); guarded > 0.0f)
+-    {
+-        const auto interval = static_cast<uint64_t>(1'000'000'000.0 / guarded);
+-        static uint64_t previous = 0;
+-        const uint64_t spent = get_timestamp() - previous;
+-        if (spent < interval)
+-            combined_sleep(static_cast<int64_t>(interval - spent));
+-        previous = get_timestamp();
+-    }
+-
+-    if (auto fpsCap = Config::Instance()->FramerateLimit.value_or_default(); fpsCap != 0.0f)
+-    {
+-        uint64_t min_interval_us = std::clamp((uint64_t) (1'000'000 / fpsCap), 0ULL, 100'000'000ULL);
+-
+-        if (fgActive)
+-            min_interval_us *= 2;
+-
+-        static uint64_t previous_frame_time = 0;
+-        uint64_t current_time = get_timestamp();
+-        uint64_t frame_time = current_time - previous_frame_time;
+-        if (frame_time < 1000 * min_interval_us)
+-        {
+-            if (auto res = combined_sleep(min_interval_us * 1000 - frame_time); res)
+-                LOG_ERROR("Sleep command failed: {}", res);
+-        }
+-        previous_frame_time = get_timestamp();
+-    }
+-}
++#include "pch.h"
++#include "FrameLimit.h"
++
++#include "Config.h"
++
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++// #include "hooks/D3D11Hooks.h"
++
++inline uint64_t FrameLimit::get_timestamp()
++{
++    FILETIME fileTime;
++    GetSystemTimePreciseAsFileTime(&fileTime);
++
++    uint64_t time = (static_cast<uint64_t>(fileTime.dwHighDateTime) << 32) | fileTime.dwLowDateTime;
++
++    return time * 100;
++}
++
++// https://learn.microsoft.com/en-us/windows/win32/sync/using-waitable-timer-objects
++inline int FrameLimit::timer_sleep(int64_t hundred_ns)
++{
++    static HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
++    LARGE_INTEGER due_time;
++
++    due_time.QuadPart = -hundred_ns;
++
++    if (!timer)
++        return 1;
++
++    if (!SetWaitableTimerEx(timer, &due_time, 0, NULL, NULL, NULL, 0))
++        return 2;
++
++    if (WaitForSingleObject(timer, 1000) != WAIT_OBJECT_0)
++        return 3;
++
++    return 0;
++};
++
++inline int FrameLimit::busywait_sleep(int64_t ns)
++{
++    auto current_time = get_timestamp();
++    auto wait_until = current_time + ns;
++    while (current_time < wait_until)
++    {
++        current_time = get_timestamp();
++    }
++    return 0;
++}
++
++inline int FrameLimit::combined_sleep(int64_t ns)
++{
++    constexpr int64_t busywait_threshold = 2'000'000; // 2ms
++    int status {};
++    auto current_time = get_timestamp();
++    if (ns <= busywait_threshold)
++        status = busywait_sleep(ns);
++    else
++        status = timer_sleep((ns - busywait_threshold) / 100);
++
++    if (int64_t sleep_deviation = ns - (get_timestamp() - current_time); sleep_deviation > 0 && !status)
++        status = busywait_sleep(sleep_deviation);
++
++    return status;
++}
++
++// OptiShade: the power guard. Neural rendering keeps a card at its power limit for as long as there are frames to make.
++// While it runs, the card's power is read once a second (NVIDIA's own nvml.dll, read only, no thread) and held near what
++// the user chose: first by the model's own resolution, down to two thirds of what they set, then by the frame rate.
++namespace
++{
++struct Nvml
++{
++    bool tried = false;
++    void* device = nullptr;
++    unsigned int limit = 0; // watts, the card's own default
++    int (*power)(void*, unsigned int*) = nullptr;
++    int (*present)(void*, unsigned int*) = nullptr; // the limit the card works to now
++
++    void Start()
++    {
++        tried = true;
++        wchar_t system[MAX_PATH] = {};
++        GetSystemDirectoryW(system, MAX_PATH);
++        const auto module = LoadLibraryExW((std::wstring(system) + L"\\nvml.dll").c_str(), nullptr,
++                                           LOAD_LIBRARY_SEARCH_SYSTEM32);
++        if (module == nullptr)
++            return;
++        const auto get = [&](const char* name) { return GetProcAddress(module, name); };
++        const auto init = reinterpret_cast<int (*)()>(get("nvmlInit_v2"));
++        const auto count = reinterpret_cast<int (*)(unsigned int*)>(get("nvmlDeviceGetCount_v2"));
++        const auto handle = reinterpret_cast<int (*)(unsigned int, void**)>(get("nvmlDeviceGetHandleByIndex_v2"));
++        const auto standard = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetPowerManagementDefaultLimit"));
++        power = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetPowerUsage"));
++        present = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetEnforcedPowerLimit"));
++        unsigned int devices = 0;
++        if (init == nullptr || count == nullptr || handle == nullptr || power == nullptr || init() != 0 ||
++            count(&devices) != 0)
++            return;
++        // With several cards, the one working hardest now is the game's.
++        unsigned int most = 0;
++        for (unsigned int i = 0; i < devices; ++i)
++        {
++            void* candidate = nullptr;
++            unsigned int now = 0;
++            if (handle(i, &candidate) != 0 || power(candidate, &now) != 0 || now < most)
++                continue;
++            most = now;
++            device = candidate;
++        }
++        unsigned int milliwatts = 0;
++        if (device != nullptr && standard != nullptr && standard(device, &milliwatts) == 0)
++            limit = milliwatts / 1000;
++    }
++};
++
++Nvml nvml;
++std::atomic<float> modelFactor { 1.0f };
++std::atomic<float> fpsCap { 0.0f };
++std::atomic<int> lastPower { -1 };
++std::atomic<int> lastTarget { 0 };
++std::atomic<int> cardLimit { 0 };
++constexpr float FACTORS[] = { 1.0f, 0.75f, 0.67f };
++// What the card uses with nothing to draw, roughly: the part a lower frame rate doesn't take away.
++constexpr float REST = 80.0f;
++} // namespace
++
++float PowerGuard::ModelFactor() { return modelFactor.load(std::memory_order_relaxed); }
++float PowerGuard::FpsCap() { return fpsCap.load(std::memory_order_relaxed); }
++int PowerGuard::Power() { return lastPower.load(std::memory_order_relaxed); }
++int PowerGuard::Target() { return lastTarget.load(std::memory_order_relaxed); }
++int PowerGuard::CardLimit() { return cardLimit.load(std::memory_order_relaxed); }
++
++void PowerGuard::Frame()
++{
++    using clock = std::chrono::steady_clock;
++    static clock::time_point lastFrame {}, window {}, changed {}, nextRead {};
++    static int frames = 0, step = 0;
++    static float fps = 0.0f, smooth = 0.0f, over = 0.0f, under = 0.0f, wellUnder = 0.0f;
++
++    const auto now = clock::now();
++    // More than one place can ask for the same frame's limit.
++    if (now - lastFrame < std::chrono::microseconds(700))
++        return;
++    lastFrame = now;
++    ++frames;
++    const float seconds = std::chrono::duration<float>(now - window).count();
++    if (seconds >= 1.0f)
++    {
++        fps = seconds < 5.0f ? static_cast<float>(frames) / seconds : 0.0f;
++        frames = 0;
++        window = now;
++    }
++    if (now < nextRead)
++        return;
++    nextRead = now + std::chrono::seconds(1);
++
++    auto* config = Config::Instance();
++    const int percent = config->DlssNrCoolTarget.value_or_default();
++    const bool on = percent > 0 && config->DlssNrEnabled.value_or_default();
++    if (on && !nvml.tried)
++        nvml.Start();
++    unsigned int milliwatts = 0;
++    if (!on || nvml.device == nullptr || nvml.limit == 0 || nvml.power(nvml.device, &milliwatts) != 0)
++    {
++        step = 0;
++        smooth = over = under = wellUnder = 0.0f;
++        modelFactor = 1.0f;
++        fpsCap = 0.0f;
++        lastPower = -1;
++        lastTarget = 0;
++        cardLimit = 0;
++        return;
++    }
++
++    const float watts = static_cast<float>(milliwatts) / 1000.0f;
++    smooth = smooth <= 0.0f ? watts : smooth * 0.5f + watts * 0.5f;
++    const float target = static_cast<float>(nvml.limit) * static_cast<float>(std::clamp(percent, 30, 100)) / 100.0f;
++    lastPower = static_cast<int>(smooth);
++    lastTarget = static_cast<int>(target);
++
++    // The card is held to this by its own driver already: that costs far fewer frames, so nothing is taken away here.
++    unsigned int enforced = 0;
++    if (nvml.present != nullptr && nvml.present(nvml.device, &enforced) == 0 && enforced > 0 &&
++        static_cast<float>(enforced) / 1000.0f <= target * 1.03f)
++    {
++        if (cardLimit.exchange(static_cast<int>(enforced / 1000)) == 0)
++            LOG_WARN("Power guard: the card's own limit is {} W, so nothing is held back here", enforced / 1000);
++        step = 0;
++        over = under = wellUnder = 0.0f;
++        modelFactor = 1.0f;
++        fpsCap = 0.0f;
++        return;
++    }
++    cardLimit = 0;
++
++    over = smooth > target * 1.03f ? over + 1.0f : 0.0f;
++    under = smooth < target * 0.95f ? under + 1.0f : 0.0f;
++    wellUnder = smooth < target * 0.68f ? wellUnder + 1.0f : 0.0f;
++    const float since = std::chrono::duration<float>(now - changed).count();
++    const float floor = std::max(20.0f, config->DlssNrCoolMinFps.value_or_default());
++    const int first = config->DlssNrCoolFirst.value_or_default();
++    const bool mayHoldFrames = first == 0 || first == 1;
++    if (!mayHoldFrames && fpsCap.load() > 0.0f)
++        fpsCap = 0.0f;
++    const float cap = fpsCap.load();
++
++    // Pausing, loading and alt-tabbing aren't what it is for.
++    if (fps < 5.0f)
++        return;
++
++    if (over >= 3.0f && since >= 4.0f)
++    {
++        if (first != 1 && step + 1 < (int) std::size(FACTORS))
++        {
++            // The model is made again at its new size: a short hitch, so one step at a time.
++            if (since < 8.0f)
++                return;
++            // Far over: straight to the last one.
++            step = smooth > target * 1.15f ? (int) std::size(FACTORS) - 1 : step + 1;
++            modelFactor = FACTORS[step];
++            LOG_WARN("Power guard: {} W with {} W wanted, the model works at {}%", (int) smooth, (int) target,
++                     (int) (FACTORS[step] * 100.0f));
++        }
++        else if (!mayHoldFrames)
++            return; // the model is as low as it goes, and frames are the user's
++        else
++        {
++            const float base = cap > 0.0f ? std::min(cap, fps) : fps;
++            const float wanted = base * std::clamp((target - REST) / std::max(1.0f, smooth - REST), 0.85f, 0.99f);
++            const float next = std::max(floor, wanted);
++            if (cap > 0.0f && next >= cap - 0.1f)
++                return; // at the floor already
++            if (cap <= 0.0f)
++                LOG_WARN("Power guard: {} W with {} W wanted, the frame rate is held at about {:.0f}", (int) smooth,
++                         (int) target, next);
++            fpsCap = next;
++        }
++        changed = now;
++        over = 0.0f;
++    }
++    else if (cap > 0.0f && under >= 2.0f && since >= 2.0f)
++    {
++        // The game doesn't reach the cap any more: it isn't needed.
++        if (cap > fps * 1.3f)
++        {
++            fpsCap = 0.0f;
++            LOG_INFO("Power guard: the frame rate is free again");
++        }
++        else
++            fpsCap = cap * 1.03f;
++        changed = now;
++        under = 0.0f;
++    }
++    else if (cap <= 0.0f && step > 0 && wellUnder >= 30.0f && since >= 30.0f)
++    {
++        modelFactor = FACTORS[--step];
++        changed = now;
++        wellUnder = 0.0f;
++        LOG_INFO("Power guard: the model works at {}% again", (int) (FACTORS[step] * 100.0f));
++    }
++}
++
++void FrameLimit::sleep(bool fgActive)
++{
++    PowerGuard::Frame();
++    if (const float guarded = PowerGuard::FpsCap(); guarded > 0.0f)
++    {
++        const auto interval = static_cast<uint64_t>(1'000'000'000.0 / guarded);
++        static uint64_t previous = 0;
++        const uint64_t spent = get_timestamp() - previous;
++        if (spent < interval)
++            combined_sleep(static_cast<int64_t>(interval - spent));
++        previous = get_timestamp();
++    }
++
++    if (auto fpsCap = Config::Instance()->FramerateLimit.value_or_default(); fpsCap != 0.0f)
++    {
++        uint64_t min_interval_us = std::clamp((uint64_t) (1'000'000 / fpsCap), 0ULL, 100'000'000ULL);
++
++        if (fgActive)
++            min_interval_us *= 2;
++
++        static uint64_t previous_frame_time = 0;
++        uint64_t current_time = get_timestamp();
++        uint64_t frame_time = current_time - previous_frame_time;
++        if (frame_time < 1000 * min_interval_us)
++        {
++            if (auto res = combined_sleep(min_interval_us * 1000 - frame_time); res)
++                LOG_ERROR("Sleep command failed: {}", res);
++        }
++        previous_frame_time = get_timestamp();
++    }
++}

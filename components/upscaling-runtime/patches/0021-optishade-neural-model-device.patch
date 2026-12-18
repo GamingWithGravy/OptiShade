@@ -1,0 +1,86 @@
+diff --git a/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.cpp b/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.cpp
+--- a/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.cpp
++++ b/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.cpp
+@@ -111,6 +111,27 @@ bool ReplaceImport(void** slot, void* expected, void* replacement)
+ }
+ } // namespace
+ 
++// OptiShade: a fault inside the model is a failed call, not a lock held for good (the game then hung).
++template <typename Call> static NVSDK_NGX_Result Guarded(const Call& call)
++{
++    __try
++    {
++        return call();
++    }
++    __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
++    {
++        return NVSDK_NGX_Result_FAIL_UnableToInitializeFeature;
++    }
++}
++
++static NVSDK_NGX_Result Faulted(NVSDK_NGX_Result result, bool& faulted, const char* what)
++{
++    if (faulted)
++        LOG_ERROR("The neural rendering model crashed in {} and is off for this session", what);
++
++    return result;
++}
++
+ struct CompatibilityRuntime::Module
+ {
+     struct Binding
+@@ -312,7 +333,15 @@ NVSDK_NGX_Result CompatibilityRuntime::Create(ID3D12GraphicsCommandList* command
+ {
+     std::lock_guard lock(module->mutex);
+     CallerScope caller;
+-    return module->create(commands, (NVSDK_NGX_Feature) 18, params, feature);
++    bool faulted = true;
++    const auto result = Guarded(
++        [&]
++        {
++            const auto created = module->create(commands, (NVSDK_NGX_Feature) 18, params, feature);
++            faulted = false;
++            return created;
++        });
++    return Faulted(result, faulted, "creation");
+ }
+ 
+ NVSDK_NGX_Result CompatibilityRuntime::Evaluate(ID3D12GraphicsCommandList* commands, const NVSDK_NGX_Handle* feature,
+@@ -320,7 +349,15 @@ NVSDK_NGX_Result CompatibilityRuntime::Evaluate(ID3D12GraphicsCommandList* comma
+ {
+     std::lock_guard lock(module->mutex);
+     CallerScope caller;
+-    return module->evaluate(commands, feature, params, nullptr);
++    bool faulted = true;
++    const auto result = Guarded(
++        [&]
++        {
++            const auto evaluated = module->evaluate(commands, feature, params, nullptr);
++            faulted = false;
++            return evaluated;
++        });
++    return Faulted(result, faulted, "use");
+ }
+ 
+ NVSDK_NGX_Result CompatibilityRuntime::Release(NVSDK_NGX_Handle* feature)
+diff --git a/OptiScaler/dlssnr/DlssNr_Proxy.cpp b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+--- a/OptiScaler/dlssnr/DlssNr_Proxy.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+@@ -129,6 +129,17 @@ unsigned int Context::Impl::Prepare(ID3D12GraphicsCommandList* cmdList, ID3D12De
+     lifetime.Collect();
+     if (state.failed || !cmdList || !device || !width || !height)
+         return 0;
++
++    // OptiShade: Image Effects wrap the device, and the neural rendering feed records into the list underneath. The
++    // model makes its objects on the device and binds them on the list, so both have to be the same kind: the device
++    // is the one this list belongs to (a mix crashed the model where it is run directly, RTX 20 to 40).
++    if (ID3D12Device* listDevice = nullptr;
++        SUCCEEDED(cmdList->GetDevice(IID_PPV_ARGS(&listDevice))) && listDevice != nullptr)
++    {
++        device = listDevice;
++        listDevice->Release(); // the list keeps it
++    }
++
+     if ((!NVNGXProxy::IsDx12Inited() && !NVNGXProxy::InitDx12(device)) || !Context::Available())
+         return 0;
+     if (state.feature &&

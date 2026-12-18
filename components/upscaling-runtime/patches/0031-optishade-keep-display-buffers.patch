@@ -1,0 +1,32 @@
+diff --git a/OptiScaler/wrapped/wrapped_swapchain.cpp b/OptiScaler/wrapped/wrapped_swapchain.cpp
+--- a/OptiScaler/wrapped/wrapped_swapchain.cpp
++++ b/OptiScaler/wrapped/wrapped_swapchain.cpp
+@@ -1484,6 +1484,28 @@ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::ResizeBuffers1(UINT BufferCoun
+ #endif
+ #endif
+ 
++    // OptiShade: XeSS makes its own display with 8 buffers and brings it down to the game's count plus one on any resize.
++    // With so few, generated frames wait for the monitor and the frame rate stays at its refresh rate.
++    std::vector<IUnknown*> keptQueues;
++    std::vector<UINT> keptMasks;
++
++    if (auto fg = State::Instance().currentFG; fg != nullptr && State::Instance().activeFgOutput == FGOutput::XeFG &&
++                                               fg->Hwnd() == _handle && ppPresentQueue != nullptr &&
++                                               *ppPresentQueue != nullptr)
++    {
++        DXGI_SWAP_CHAIN_DESC1 now {};
++
++        if (_real3->GetDesc1(&now) == S_OK && BufferCount != 0 && now.BufferCount > BufferCount)
++        {
++            keptQueues.assign(now.BufferCount, *ppPresentQueue);
++            keptMasks.assign(now.BufferCount, pCreationNodeMask != nullptr ? *pCreationNodeMask : 1u);
++            LOG_DEBUG("Keeping {} buffers instead of {}", now.BufferCount, BufferCount);
++            BufferCount = now.BufferCount;
++            ppPresentQueue = keptQueues.data();
++            pCreationNodeMask = keptMasks.data();
++        }
++    }
++
+     if (Config::Instance()->FGDontUseSwapchainBuffers.value_or_default())
+     {
+         ScopedSkipHeapCapture skipHeapCapture {};

@@ -1,0 +1,70 @@
+diff --git a/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp b/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
+index 77d8a88c..247c6e39 100644
+--- a/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
++++ b/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
+@@ -160,6 +160,12 @@ bool IFeature_Dx11wDx12::ProcessDx11Textures(const NVSDK_NGX_Parameter* InParame
+ 
+     const auto allocatorFenceValue = Dx12CommandAllocatorFenceValue[commandFrame];
+     const auto completedBefore = Dx12Fence->GetCompletedValue();
++    if (completedBefore == UINT64_MAX)
++    {
++        LOG_ERROR("D3D12 device removed before reusing upscaler allocator {}", commandFrame);
++        return false;
++    }
++
+     if (allocatorFenceValue != 0 && completedBefore < allocatorFenceValue)
+     {
+         result = Dx12Fence->SetEventOnCompletion(allocatorFenceValue, Dx12FenceEvent);
+@@ -174,6 +180,11 @@ bool IFeature_Dx11wDx12::ProcessDx11Textures(const NVSDK_NGX_Parameter* InParame
+         const auto waitResult = WaitForSingleObject(Dx12FenceEvent, 5000);
+         const auto waitMs = Util::MillisecondsNow() - waitStart;
+         const auto completedAfter = Dx12Fence->GetCompletedValue();
++        if (completedAfter == UINT64_MAX)
++        {
++            LOG_ERROR("D3D12 device removed while waiting for upscaler allocator {}", commandFrame);
++            return false;
++        }
+ 
+         if (waitMs > 0.25)
+         {
+diff --git a/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp b/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
+index 7b9a2539..72719268 100644
+--- a/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
++++ b/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
+@@ -1131,11 +1131,13 @@ bool Dx11wDx12SC::_WaitForCopyAllocator(UINT slot)
+     }
+ 
+     const auto fenceValue = _copyAllocatorFenceValues[slot];
+-
+-    if (fenceValue == 0)
+-        return true;
+-
+     const auto completedValue = _copyFence->GetCompletedValue();
++    if (completedValue == UINT64_MAX)
++    {
++        LOG_ERROR("D3D12 device removed before reusing copy allocator {}", slot);
++        return false;
++    }
++
+     if (completedValue >= fenceValue)
+         return true;
+ 
+@@ -1148,10 +1150,17 @@ bool Dx11wDx12SC::_WaitForCopyAllocator(UINT slot)
+     }
+ 
+     const auto waitResult = WaitForSingleObject(_copyFenceEvent, 5000);
++    const auto completedAfter = _copyFence->GetCompletedValue();
++    if (completedAfter == UINT64_MAX)
++    {
++        LOG_ERROR("D3D12 device removed while waiting for copy allocator {}", slot);
++        return false;
++    }
++
+     if (waitResult != WAIT_OBJECT_0)
+     {
+         LOG_ERROR("copy allocator fence wait failed. slot {}, fence {}, completed {}, waitResult {:X}", slot,
+-                  fenceValue, _copyFence->GetCompletedValue(), waitResult);
++                  fenceValue, completedAfter, waitResult);
+         return false;
+     }
+ 

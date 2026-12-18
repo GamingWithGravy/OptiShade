@@ -1,0 +1,8 @@
+{
+  "name": "@optishade/win-tar",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Zip files packed and unpacked with Windows' own tar.exe, in folders with any name."
+}

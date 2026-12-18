@@ -1,0 +1,30 @@
+diff --git a/source/runtime_gui.cpp b/source/runtime_gui.cpp
+index ec86a849..234a4685 100644
+--- a/source/runtime_gui.cpp
++++ b/source/runtime_gui.cpp
+@@ -802,7 +802,10 @@ void reshade::runtime::draw_gui()
+ 	if (show_overlay != _show_overlay)
+ 		open_overlay(show_overlay, show_overlay_source);
+ 
+-	const bool show_splash_window = _show_splash && (is_loading() || (_reload_count <= 1 && (_last_present_time - _last_reload_time) < std::chrono::seconds(5)) || (!_show_overlay && _tutorial_index == 0 && _input != nullptr));
++	// OptiShade: [OVERLAY] HideSplash=1 hides the splash; OptiShade's menu shows its own notice.
++	bool hide_splash = false;
++	global_config().get("OVERLAY", "HideSplash", hide_splash);
++	const bool show_splash_window = !hide_splash && _show_splash && (is_loading() || (_reload_count <= 1 && (_last_present_time - _last_reload_time) < std::chrono::seconds(5)) || (!_show_overlay && _tutorial_index == 0 && _input != nullptr));
+ 
+ 	// Do not show this message in the same frame the screenshot is taken (so that it won't show up on the GUI screenshot)
+ 	const bool show_screenshot_message = (_show_screenshot_message || !_last_screenshot_save_successful) && !_should_save_screenshot && (_last_present_time - _last_screenshot_time) < std::chrono::seconds(_last_screenshot_save_successful ? 3 : 5);
+diff --git a/source/runtime_manager.cpp b/source/runtime_manager.cpp
+index 1f3da30a..c97d0852 100644
+--- a/source/runtime_manager.cpp
++++ b/source/runtime_manager.cpp
+@@ -20,7 +20,8 @@ void reshade::create_effect_runtime(api::swapchain *swapchain, api::command_queu
+ 	assert((graphics_queue->get_type() & api::command_queue_type::graphics) != 0);
+ 
+ 	// Try to find a unique configuration name for this effect runtime instance
+-	std::string config_name = "ReShade";
++	// OptiShade: every runtime instance reads OptiShade's effects settings file.
++	std::string config_name = "OptiShadeEffects";
+ 	if (vr)
+ 		config_name += "VR";
+ 	{

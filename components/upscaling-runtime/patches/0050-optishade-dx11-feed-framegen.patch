@@ -1,0 +1,26 @@
+diff --git a/OptiScaler/hooks/FG_Hooks.cpp b/OptiScaler/hooks/FG_Hooks.cpp
+--- a/OptiScaler/hooks/FG_Hooks.cpp
++++ b/OptiScaler/hooks/FG_Hooks.cpp
+@@ -1216,7 +1216,10 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
+         {
+             std::optional<double> upscalerTimeOpt {};
+ 
+-            if (state.swapchainInteropApi == SwapchainInteropApi::Dx11wDx12 && state.currentD3D11Device != nullptr)
++            // OptiShade: the neural feed's upscaler is DirectX 12 in a DirectX 11 game too, and is asked as that
++            const bool ownDx12 = currentFeature->Api() == API::DX12 && !currentFeature->IsWithDx12();
++            if (state.swapchainInteropApi == SwapchainInteropApi::Dx11wDx12 && state.currentD3D11Device != nullptr &&
++                !ownDx12)
+             {
+                 ID3D11DeviceContext* context = nullptr;
+                 state.currentD3D11Device->GetImmediateContext(&context);
+@@ -1226,7 +1229,9 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
+ 
+                 context->Release();
+             }
+-            else if (state.swapchainInteropApi == SwapchainInteropApi::None && state.currentCommandQueue != nullptr)
++            else if ((state.swapchainInteropApi == SwapchainInteropApi::None ||
++                      (state.swapchainInteropApi == SwapchainInteropApi::Dx11wDx12 && ownDx12)) &&
++                     state.currentCommandQueue != nullptr)
+             {
+                 if (upscalerTimeOpt = currentFeature->ReadUpscalerTime(state.currentCommandQueue);
+                     upscalerTimeOpt.has_value())

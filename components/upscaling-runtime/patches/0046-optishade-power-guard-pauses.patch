@@ -1,0 +1,572 @@
+diff --git a/OptiScaler/misc/optishade_power_control.h b/OptiScaler/misc/optishade_power_control.h
+--- a/OptiScaler/misc/optishade_power_control.h
++++ b/OptiScaler/misc/optishade_power_control.h
+@@ -1,280 +1,288 @@
+-#pragma once
+-
+-// OptiShade: what the power guard decides, once a second, from what it reads. Nothing here touches the card, the game or
+-// the clock, so it is also run on its own against stand-in cards (native/power-test).
+-//
+-// The model gives way first: its size, then its extra passes, then its size again. Every step is measured on the card's
+-// own time for a frame, so what the full model would give in this scene is known, whether the card or the rest of the PC
+-// sets the frame rate. By default frames are never held below that; above it they would only cost power.
+-
+-#include <algorithm>
+-#include <cmath>
+-#include <cstddef>
+-#include <iterator>
+-
+-namespace OptiShadePower
+-{
+-struct Step
+-{
+-    float factor;
+-    unsigned int passes;
+-};
+-inline constexpr Step STEPS[] = { { 1.0f, 99 }, { 0.75f, 99 }, { 0.67f, 99 }, { 0.67f, 1 }, { 0.5f, 1 } };
+-inline constexpr int LAST = static_cast<int>(std::size(STEPS)) - 1;
+-
+-// What a card uses with nothing to draw, roughly: the part a lower frame rate doesn't take away.
+-inline constexpr float REST = 80.0f;
+-
+-struct Input
+-{
+-    double now = 0.0;     // seconds
+-    float watts = 0.0f;   // what the card uses
+-    float limit = 0.0f;   // the card's standard limit
+-    int percent = 0;      // of it, what the user wants
+-    float fps = 0.0f;     // frames the game made in the last second
+-    int busy = -1;        // percent of the time the card worked; -1: not known
+-    bool working = false; // the model has been making pictures for a few seconds
+-    bool vr = false;
+-    int first = 2;        // 0: the model then frames, 1: frames, 2: only the model
+-    float floor = 30.0f;  // frames a second never gone under when frames are held
+-    unsigned int passes = 1; // the user's own setting
+-};
+-
+-enum class Event
+-{
+-    None,
+-    Lower,  // the model was made smaller
+-    Higher, // and larger again
+-    Learnt, // what that step gives is known
+-    Held,   // frames are held now
+-    Spent,  // nothing left to give
+-};
+-
+-class Control
+-{
+-  public:
+-    float Factor() const { return STEPS[step].factor; }
+-    unsigned int Passes() const { return STEPS[step].passes; }
+-    int StepNow() const { return step; }
+-    float Cap() const { return cap; }
+-    bool Spent() const { return spent; }
+-    float Smooth() const { return smooth; }
+-    float Target() const { return target; }
+-    float Kept() const { return kept; }
+-
+-    void Reset() { *this = Control(); }
+-
+-    // The card is held by its own driver: nothing is taken away here.
+-    void Release()
+-    {
+-        const float keep = smooth;
+-        Reset();
+-        smooth = keep;
+-    }
+-
+-    Event Tick(const Input& in)
+-    {
+-        smooth = smooth <= 0.0f ? in.watts : smooth * 0.5f + in.watts * 0.5f;
+-        const float wanted = in.limit * static_cast<float>(std::clamp(in.percent, 30, 100)) / 100.0f;
+-        if (target > 0.0f && std::abs(wanted - target) > 1.0f)
+-        {
+-            // Another level was chosen: it is followed at once.
+-            over = under = room = 0.0f;
+-            spent = false;
+-            stepAt = std::min(stepAt, in.now - 8.0);
+-            capAt = std::min(capAt, in.now - 4.0);
+-            patience = 8.0f;
+-        }
+-        target = wanted;
+-
+-        over = smooth > target * 1.03f ? over + 1.0f : 0.0f;
+-        under = std::min(smooth, in.watts) < target * 0.95f ? under + 1.0f : 0.0f;
+-        if (in.vr)
+-            cap = 0.0f;
+-        if (smooth <= target * 1.03f || step < LAST)
+-            spent = false;
+-
+-        // Pausing, loading and alt-tabbing aren't what it is for, and with no model there is nothing to learn or hold.
+-        if (in.fps < 5.0f || !in.working)
+-        {
+-            over = under = room = 0.0f;
+-            if (!in.working)
+-            {
+-                card = kept = cap = 0.0f;
+-                learning = false;
+-            }
+-            return Event::None;
+-        }
+-
+-        const bool holds = (in.first == 0 || in.first == 1) && !in.vr;
+-        const bool keeps = !holds && !in.vr;
+-        const float sinceStep = static_cast<float>(in.now - stepAt);
+-        const float sinceCap = static_cast<float>(in.now - capAt);
+-
+-        // Milliseconds the card works on one frame. The frame rate alone only says that while the card sets it.
+-        const float frame = in.busy > 5 ? 10.0f * static_cast<float>(std::min(in.busy, 100)) / in.fps : 1000.0f / in.fps;
+-
+-        if (learning)
+-        {
+-            // The first seconds are the model being made again.
+-            if (sinceStep < 3.5f)
+-                return Event::None;
+-            learnt += frame;
+-            learntWatts += in.watts;
+-            learntCount += 1.0f;
+-            if (learntCount < 3.0f)
+-                return Event::None;
+-            learning = false;
+-            card = learnt / learntCount;
+-            saved[step] = step == 0 ? 0.0f : std::clamp(full - card, 0.0f, 60.0f);
+-            const float gave = (wattsBefore - learntWatts / learntCount) * (cameFrom < step ? 1.0f : -1.0f);
+-            // What each of the steps between cost or gave.
+-            const int low = std::min(cameFrom, step), high = std::max(cameFrom, step);
+-            for (int i = low + 1; i <= high; ++i)
+-                drop[i] = std::max(5.0f, gave / static_cast<float>(high - low));
+-            if (keeps)
+-            {
+-                kept = 1000.0f / (card + saved[step]);
+-                if (step > 0)
+-                    cap = std::max(20.0f, kept);
+-                capAt = in.now;
+-            }
+-            over = under = room = 0.0f;
+-            return Event::Learnt;
+-        }
+-
+-        // What the full model would give in this scene: up in a few seconds, down slowly.
+-        card = card <= 0.0f ? frame : card * 0.5f + frame * 0.5f;
+-        if (keeps)
+-        {
+-            const float now = 1000.0f / (card + saved[step]);
+-            kept = kept <= 0.0f ? now : kept + (now - kept) * (now > kept || cap <= 0.0f || in.fps < cap * 0.92f ? 0.5f : 0.05f);
+-            if (cap > 0.0f && step > 0 && kept > cap * 1.02f)
+-                cap = kept;
+-        }
+-        const float least = keeps ? std::max(20.0f, kept) : std::max(20.0f, in.floor);
+-
+-        if (over >= 3.0f)
+-        {
+-            // More frames than the full model gave: those first. Only where there are any.
+-            if (keeps && step > 0 && in.fps > least * 1.03f && (cap <= 0.0f || cap > least * 1.01f))
+-            {
+-                if (sinceCap < 3.0f)
+-                    return Event::None;
+-                const bool fresh = cap <= 0.0f;
+-                cap = std::max(least, (fresh ? in.fps : std::min(cap, in.fps)) * Ratio());
+-                capAt = in.now;
+-                over = 0.0f;
+-                return fresh ? Event::Held : Event::None;
+-            }
+-            if (in.first != 1 && step < LAST)
+-            {
+-                // The model is made again at its new size, with a short hitch, so a step at a time, two when far over.
+-                if (sinceStep < 8.0f)
+-                    return Event::None;
+-                int to = Next(step, 1, in.passes);
+-                if (smooth > target * 1.2f && to < LAST)
+-                    to = Next(to, 1, in.passes);
+-                // Just raised and over again: longer before the next try.
+-                if (raised && sinceStep < 40.0f)
+-                    patience = std::min(300.0f, std::max(patience, 15.0f) * 2.0f);
+-                Take(to, in);
+-                if (keeps && cap <= 0.0f)
+-                    cap = std::max(20.0f, kept);
+-                return Event::Lower;
+-            }
+-            if (!holds)
+-            {
+-                // As low as it goes, and the frames of the full model are the user's.
+-                over = 3.0f;
+-                if (spent)
+-                    return Event::None;
+-                spent = true;
+-                return Event::Spent;
+-            }
+-            if (sinceCap < 4.0f)
+-                return Event::None;
+-            const float next = std::max(least, (cap > 0.0f ? std::min(cap, in.fps) : in.fps) * Ratio());
+-            if (cap > 0.0f && next >= cap - 0.1f)
+-                return Event::None; // at the floor already
+-            const bool fresh = cap <= 0.0f;
+-            cap = next;
+-            capAt = in.now;
+-            over = 0.0f;
+-            return fresh ? Event::Held : Event::None;
+-        }
+-
+-        // Room for a larger model, as measured when it was taken away. Frames beyond the full model's don't count.
+-        if (step > 0 && in.first != 1 && (keeps || in.vr || cap <= 0.0f))
+-        {
+-            const float ofTheFull = keeps && kept > 0.0f ? std::min(1.0f, kept / in.fps) : 1.0f;
+-            const float then = REST + (smooth - REST) * ofTheFull + (drop[step] > 0.0f ? drop[step] : in.limit * 0.12f);
+-            room = then < target * 0.97f ? room + 1.0f : 0.0f;
+-            if (room >= 5.0f && sinceStep >= std::max(8.0f, patience))
+-            {
+-                Take(Next(step, -1, in.passes), in);
+-                raised = true;
+-                if (keeps)
+-                    cap = step > 0 ? std::max(20.0f, kept) : 0.0f;
+-                return Event::Higher;
+-            }
+-        }
+-
+-        if (cap > 0.0f && under >= 1.0f && sinceCap >= 1.0f)
+-        {
+-            // The game doesn't reach it any more: it isn't needed.
+-            if (cap > in.fps * 1.3f)
+-                cap = 0.0f;
+-            else if (in.fps > cap * 0.92f)
+-            {
+-                // Power to spare: most of the way at once.
+-                const float more = (target * 0.98f - REST) / std::max(10.0f, std::min(smooth, in.watts) - REST);
+-                cap *= std::clamp(1.0f + (more - 1.0f) * 0.7f, 1.03f, 2.0f);
+-            }
+-            capAt = in.now;
+-            under = 0.0f;
+-        }
+-        return Event::None;
+-    }
+-
+-  private:
+-    float Ratio() const { return std::clamp((target - REST) / std::max(1.0f, smooth - REST), 0.85f, 0.99f); }
+-
+-    // The next step in either direction: the one that only takes passes away does nothing with one pass.
+-    static int Next(int from, int by, unsigned int passes)
+-    {
+-        int next = from + by;
+-        if (next > 0 && next < LAST && passes <= 1 && STEPS[next].passes != 99 &&
+-            STEPS[next].factor == STEPS[next - 1].factor)
+-            next += by;
+-        return std::clamp(next, 0, LAST);
+-    }
+-
+-    void Take(int to, const Input& in)
+-    {
+-        full = card + saved[step];
+-        cameFrom = step;
+-        wattsBefore = smooth;
+-        step = to;
+-        stepAt = in.now;
+-        learning = true;
+-        learnt = learntWatts = learntCount = 0.0f;
+-        over = under = room = 0.0f;
+-        raised = false;
+-    }
+-
+-    int step = 0;
+-    float smooth = 0.0f, target = 0.0f, over = 0.0f, under = 0.0f, room = 0.0f;
+-    float cap = 0.0f;  // frames a second, 0: not held
+-    float kept = 0.0f; // what the full model would give, here and now
+-    float card = 0.0f; // milliseconds the card works on a frame
+-    float saved[std::size(STEPS)] = {}; // of that, what each step takes off
+-    float drop[std::size(STEPS)] = {};  // watts each step gave
+-    bool spent = false, raised = false;
+-    double stepAt = -1000.0, capAt = -1000.0;
+-    float patience = 15.0f; // seconds before a larger model is tried again
+-    bool learning = false;
+-    int cameFrom = 0;
+-    float full = 0.0f, wattsBefore = 0.0f, learnt = 0.0f, learntWatts = 0.0f, learntCount = 0.0f;
+-};
+-} // namespace OptiShadePower
++#pragma once
++
++// OptiShade: what the power guard decides, once a second, from what it reads. Nothing here touches the card, the game or
++// the clock, so it is also run on its own against stand-in cards (native/power-test).
++//
++// The model gives way first: its size, then its extra passes, then its size again. Every step is measured on the card's
++// own time for a frame, so what the full model would give in this scene is known, whether the card or the rest of the PC
++// sets the frame rate. By default frames are never held below that; above it they would only cost power.
++
++#include <algorithm>
++#include <cmath>
++#include <cstddef>
++#include <iterator>
++
++namespace OptiShadePower
++{
++struct Step
++{
++    float factor;
++    unsigned int passes;
++};
++inline constexpr Step STEPS[] = { { 1.0f, 99 }, { 0.75f, 99 }, { 0.67f, 99 }, { 0.67f, 1 }, { 0.5f, 1 } };
++inline constexpr int LAST = static_cast<int>(std::size(STEPS)) - 1;
++
++// What a card uses with nothing to draw, roughly: the part a lower frame rate doesn't take away.
++inline constexpr float REST = 80.0f;
++
++struct Input
++{
++    double now = 0.0;     // seconds
++    float watts = 0.0f;   // what the card uses
++    float limit = 0.0f;   // the card's standard limit
++    int percent = 0;      // of it, what the user wants
++    float fps = 0.0f;     // frames the game made in the last second
++    int busy = -1;        // percent of the time the card worked; -1: not known
++    bool working = false; // the model has been making pictures for a few seconds
++    bool vr = false;
++    int first = 2;        // 0: the model then frames, 1: frames, 2: only the model
++    float floor = 30.0f;  // frames a second never gone under when frames are held
++    unsigned int passes = 1; // the user's own setting
++};
++
++enum class Event
++{
++    None,
++    Lower,  // the model was made smaller
++    Higher, // and larger again
++    Learnt, // what that step gives is known
++    Held,   // frames are held now
++    Spent,  // nothing left to give
++};
++
++class Control
++{
++  public:
++    float Factor() const { return STEPS[step].factor; }
++    unsigned int Passes() const { return STEPS[step].passes; }
++    int StepNow() const { return step; }
++    float Cap() const { return cap; }
++    bool Spent() const { return spent; }
++    float Smooth() const { return smooth; }
++    float Target() const { return target; }
++    float Kept() const { return kept; }
++
++    void Reset() { *this = Control(); }
++
++    // The card is held by its own driver: nothing is taken away here.
++    void Release()
++    {
++        const float keep = smooth;
++        Reset();
++        smooth = keep;
++    }
++
++    Event Tick(const Input& in)
++    {
++        smooth = smooth <= 0.0f ? in.watts : smooth * 0.5f + in.watts * 0.5f;
++        const float wanted = in.limit * static_cast<float>(std::clamp(in.percent, 30, 100)) / 100.0f;
++        if (target > 0.0f && std::abs(wanted - target) > 1.0f)
++        {
++            // Another level was chosen: it is followed at once.
++            over = under = room = 0.0f;
++            spent = false;
++            stepAt = std::min(stepAt, in.now - 8.0);
++            capAt = std::min(capAt, in.now - 4.0);
++            patience = 8.0f;
++        }
++        target = wanted;
++
++        over = smooth > target * 1.03f ? over + 1.0f : 0.0f;
++        under = std::min(smooth, in.watts) < target * 0.95f ? under + 1.0f : 0.0f;
++        if (in.vr)
++            cap = 0.0f;
++        if (smooth <= target * 1.03f || step < LAST)
++            spent = false;
++
++        // Pausing, loading and alt-tabbing aren't what it is for, and with no model there is nothing to learn or hold.
++        const bool away = in.now - lastTick > 4.0;
++        lastTick = in.now;
++        if (in.fps < 5.0f || !in.working || away)
++        {
++            over = under = room = 0.0f;
++            // What was being measured has nothing to do with what comes after: back to the size that was measured, and
++            // that step again later.
++            if (learning)
++            {
++                learning = raised = false;
++                step = cameFrom;
++                stepAt = in.now;
++                card = kept = cap = 0.0f;
++            }
++            if (!in.working)
++                card = kept = cap = 0.0f;
++            return Event::None;
++        }
++
++        const bool holds = (in.first == 0 || in.first == 1) && !in.vr;
++        const bool keeps = !holds && !in.vr;
++        const float sinceStep = static_cast<float>(in.now - stepAt);
++        const float sinceCap = static_cast<float>(in.now - capAt);
++
++        // Milliseconds the card works on one frame. The frame rate alone only says that while the card sets it.
++        const float frame = in.busy > 5 ? 10.0f * static_cast<float>(std::min(in.busy, 100)) / in.fps : 1000.0f / in.fps;
++
++        if (learning)
++        {
++            // The first seconds are the model being made again.
++            if (sinceStep < 3.5f)
++                return Event::None;
++            learnt += frame;
++            learntWatts += in.watts;
++            learntCount += 1.0f;
++            if (learntCount < 3.0f)
++                return Event::None;
++            learning = false;
++            card = learnt / learntCount;
++            saved[step] = step == 0 ? 0.0f : std::clamp(full - card, 0.0f, 60.0f);
++            const float gave = (wattsBefore - learntWatts / learntCount) * (cameFrom < step ? 1.0f : -1.0f);
++            // What each of the steps between cost or gave.
++            const int low = std::min(cameFrom, step), high = std::max(cameFrom, step);
++            for (int i = low + 1; i <= high; ++i)
++                drop[i] = std::max(5.0f, gave / static_cast<float>(high - low));
++            if (keeps)
++            {
++                kept = 1000.0f / (card + saved[step]);
++                if (step > 0)
++                    cap = std::max(20.0f, kept);
++                capAt = in.now;
++            }
++            over = under = room = 0.0f;
++            return Event::Learnt;
++        }
++
++        // What the full model would give in this scene: up in a few seconds, down slowly.
++        card = card <= 0.0f ? frame : card * 0.5f + frame * 0.5f;
++        if (keeps)
++        {
++            const float now = 1000.0f / (card + saved[step]);
++            kept = kept <= 0.0f ? now : kept + (now - kept) * (now > kept || cap <= 0.0f || in.fps < cap * 0.92f ? 0.5f : 0.05f);
++            if (cap > 0.0f && step > 0 && kept > cap * 1.02f)
++                cap = kept;
++        }
++        const float least = keeps ? std::max(20.0f, kept) : std::max(20.0f, in.floor);
++
++        if (over >= 3.0f)
++        {
++            // More frames than the full model gave: those first. Only where there are any.
++            if (keeps && step > 0 && in.fps > least * 1.03f && (cap <= 0.0f || cap > least * 1.01f))
++            {
++                if (sinceCap < 3.0f)
++                    return Event::None;
++                const bool fresh = cap <= 0.0f;
++                cap = std::max(least, (fresh ? in.fps : std::min(cap, in.fps)) * Ratio());
++                capAt = in.now;
++                over = 0.0f;
++                return fresh ? Event::Held : Event::None;
++            }
++            if (in.first != 1 && step < LAST)
++            {
++                // The model is made again at its new size, with a short hitch, so a step at a time, two when far over.
++                if (sinceStep < 8.0f)
++                    return Event::None;
++                int to = Next(step, 1, in.passes);
++                if (smooth > target * 1.2f && to < LAST)
++                    to = Next(to, 1, in.passes);
++                // Just raised and over again: longer before the next try.
++                if (raised && sinceStep < 40.0f)
++                    patience = std::min(300.0f, std::max(patience, 15.0f) * 2.0f);
++                Take(to, in);
++                if (keeps && cap <= 0.0f)
++                    cap = std::max(20.0f, kept);
++                return Event::Lower;
++            }
++            if (!holds)
++            {
++                // As low as it goes, and the frames of the full model are the user's.
++                over = 3.0f;
++                if (spent)
++                    return Event::None;
++                spent = true;
++                return Event::Spent;
++            }
++            if (sinceCap < 4.0f)
++                return Event::None;
++            const float next = std::max(least, (cap > 0.0f ? std::min(cap, in.fps) : in.fps) * Ratio());
++            if (cap > 0.0f && next >= cap - 0.1f)
++                return Event::None; // at the floor already
++            const bool fresh = cap <= 0.0f;
++            cap = next;
++            capAt = in.now;
++            over = 0.0f;
++            return fresh ? Event::Held : Event::None;
++        }
++
++        // Room for a larger model, as measured when it was taken away. Frames beyond the full model's don't count.
++        if (step > 0 && in.first != 1 && (keeps || in.vr || cap <= 0.0f))
++        {
++            const float ofTheFull = keeps && kept > 0.0f ? std::min(1.0f, kept / in.fps) : 1.0f;
++            const float then = REST + (smooth - REST) * ofTheFull + (drop[step] > 0.0f ? drop[step] : in.limit * 0.12f);
++            room = then < target * 0.97f ? room + 1.0f : 0.0f;
++            if (room >= 5.0f && sinceStep >= std::max(8.0f, patience))
++            {
++                Take(Next(step, -1, in.passes), in);
++                raised = true;
++                if (keeps)
++                    cap = step > 0 ? std::max(20.0f, kept) : 0.0f;
++                return Event::Higher;
++            }
++        }
++
++        if (cap > 0.0f && under >= 1.0f && sinceCap >= 1.0f)
++        {
++            // The game doesn't reach it any more: it isn't needed.
++            if (cap > in.fps * 1.3f)
++                cap = 0.0f;
++            else if (in.fps > cap * 0.92f)
++            {
++                // Power to spare: most of the way at once.
++                const float more = (target * 0.98f - REST) / std::max(10.0f, std::min(smooth, in.watts) - REST);
++                cap *= std::clamp(1.0f + (more - 1.0f) * 0.7f, 1.03f, 2.0f);
++            }
++            capAt = in.now;
++            under = 0.0f;
++        }
++        return Event::None;
++    }
++
++  private:
++    float Ratio() const { return std::clamp((target - REST) / std::max(1.0f, smooth - REST), 0.85f, 0.99f); }
++
++    // The next step in either direction: the one that only takes passes away does nothing with one pass.
++    static int Next(int from, int by, unsigned int passes)
++    {
++        int next = from + by;
++        if (next > 0 && next < LAST && passes <= 1 && STEPS[next].passes != 99 &&
++            STEPS[next].factor == STEPS[next - 1].factor)
++            next += by;
++        return std::clamp(next, 0, LAST);
++    }
++
++    void Take(int to, const Input& in)
++    {
++        full = card + saved[step];
++        cameFrom = step;
++        wattsBefore = smooth;
++        step = to;
++        stepAt = in.now;
++        learning = true;
++        learnt = learntWatts = learntCount = 0.0f;
++        over = under = room = 0.0f;
++        raised = false;
++    }
++
++    int step = 0;
++    float smooth = 0.0f, target = 0.0f, over = 0.0f, under = 0.0f, room = 0.0f;
++    float cap = 0.0f;  // frames a second, 0: not held
++    float kept = 0.0f; // what the full model would give, here and now
++    float card = 0.0f; // milliseconds the card works on a frame
++    float saved[std::size(STEPS)] = {}; // of that, what each step takes off
++    float drop[std::size(STEPS)] = {};  // watts each step gave
++    bool spent = false, raised = false;
++    double stepAt = -1000.0, capAt = -1000.0, lastTick = 0.0;
++    float patience = 15.0f; // seconds before a larger model is tried again
++    bool learning = false;
++    int cameFrom = 0;
++    float full = 0.0f, wattsBefore = 0.0f, learnt = 0.0f, learntWatts = 0.0f, learntCount = 0.0f;
++};
++} // namespace OptiShadePower

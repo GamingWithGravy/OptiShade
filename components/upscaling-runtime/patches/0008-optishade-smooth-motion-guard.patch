@@ -1,0 +1,115 @@
+diff --git a/OptiScaler/hooks/DxgiFactory_Hooks.cpp b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+index 9bf680ca..b77e7d18 100644
+--- a/OptiScaler/hooks/DxgiFactory_Hooks.cpp
++++ b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+@@ -11,6 +11,7 @@
+ #include <spoofing/Dxgi_Spoofing.h>
+ 
+ #include <misc/HiddenWindow.h>
++#include <misc/optishade_smooth_motion.h>
+ #include <with_dx12/with_dx12.h>
+ #include <wrapped/wrapped_swapchain.h>
+ #include <with_dx12/dx11_with_dx12_sc.h>
+@@ -438,6 +439,14 @@ HRESULT DxgiFactoryHooks::CreateSwapChain(IDXGIFactory* realFactory, IUnknown* p
+         return res;
+     }
+ 
++    // OptiShade: NVIDIA Smooth Motion owns presenting; its swapchains are left to the driver.
++    if (OptiShadeSmoothMotion::Active())
++    {
++        ScopedSkipDxgiLoadChecks skipDxgiLoadChecks {};
++        ScopedSkipParentWrapping skipParentWrapping {};
++        return o_CreateSwapChain(realFactory, pDevice, pDesc, ppSwapChain);
++    }
++
+     DXGI_SWAP_CHAIN_DESC localDesc = *pDesc;
+     const bool sizeToWindow = ResolveWindowSizedSwapchain(localDesc);
+ 
+@@ -826,6 +835,24 @@ HRESULT DxgiFactoryHooks::CreateSwapChainForHwnd(IDXGIFactory2* realFactory, IUn
+         return result;
+     }
+ 
++    // OptiShade: NVIDIA Smooth Motion owns presenting; its swapchains are left to the driver.
++    if (OptiShadeSmoothMotion::Active())
++    {
++        HRESULT result;
++
++        {
++            ScopedSkipDxgiLoadChecks skipDxgiLoadChecks {};
++            ScopedSkipParentWrapping skipParentWrapping {};
++            result = o_CreateSwapChainForHwnd(realFactory, pDevice, hWnd, pDesc, pFullscreenDesc, pRestrictToOutput,
++                                              ppSwapChain);
++        }
++
++        if (firstCall)
++            _skipFGSwapChainCreation = false;
++
++        return result;
++    }
++
+     if (pDesc->Height < 100 || pDesc->Width < 100)
+     {
+         LOG_WARN("Overlay call! Width: {}, Height: {}", pDesc->Width, pDesc->Height);
+diff --git a/OptiScaler/misc/optishade_smooth_motion.h b/OptiScaler/misc/optishade_smooth_motion.h
+new file mode 100644
+index 00000000..8abeaac3
+--- /dev/null
++++ b/OptiScaler/misc/optishade_smooth_motion.h
+@@ -0,0 +1,34 @@
++#pragma once
++
++// OptiShade: NVIDIA Smooth Motion (the driver's own frame generation) presents through the
++// driver's present layer, NvPresent64.dll. The device object it makes the swapchain with is
++// not kept alive by the swapchain wrapper (a use-after-free on the first present), and its
++// generated frames would stack on this engine's own. While that layer is loaded, swapchains
++// and presents are left to the driver: no menu hosting, frame generation or present-side
++// work here (with Image Effects, the effects runtime hosts the menu instead), with one line
++// in the log that says why.
++
++#include <atomic>
++#include <proxies/KernelBase_Proxy.h>
++
++namespace OptiShadeSmoothMotion
++{
++// Looked up on every call until found: once per present is cheap, and a missed first present
++// is the one that crashes.
++inline bool Active()
++{
++    static std::atomic<bool> active { false };
++
++    if (active.load(std::memory_order_relaxed))
++        return true;
++
++    if (KernelBaseProxy::GetModuleHandleW_()(L"NvPresent64.dll") == nullptr)
++        return false;
++
++    if (!active.exchange(true))
++        LOG_WARN("NVIDIA Smooth Motion is on for this game (NvPresent64.dll loaded): Fusion Engine stands aside "
++                 "while it runs (no menu hosting, frame generation or present-side work)");
++
++    return true;
++}
++} // namespace OptiShadeSmoothMotion
+diff --git a/OptiScaler/wrapped/wrapped_swapchain.cpp b/OptiScaler/wrapped/wrapped_swapchain.cpp
+index 4d7f1e97..613b8e1b 100644
+--- a/OptiScaler/wrapped/wrapped_swapchain.cpp
++++ b/OptiScaler/wrapped/wrapped_swapchain.cpp
+@@ -8,6 +8,7 @@
+ 
+ #include <nvapi/fakenvapi.h>
+ #include <hooks/Reflex_Hooks.h>
++#include <misc/optishade_smooth_motion.h>
+ #include <hooks/D3D12_Hooks.h>
+ #include <with_dx12/dx11_with_dx12_sync.h>
+ 
+@@ -274,7 +275,9 @@ void ReportD3D12LiveObjects(ID3D12Device* device)
+ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags,
+                             const DXGI_PRESENT_PARAMETERS* pPresentParameters, IUnknown* pDevice, HWND hWnd, bool isUWP)
+ {
+-    if (State::Instance().isShuttingDown)
++    // OptiShade: with NVIDIA Smooth Motion on, the device objects this swapchain was made with
++    // belong to the driver and can be gone by now, so nothing here touches them.
++    if (State::Instance().isShuttingDown || OptiShadeSmoothMotion::Active())
+     {
+         if (pPresentParameters == nullptr)
+             return pSwapChain->Present(SyncInterval, Flags);

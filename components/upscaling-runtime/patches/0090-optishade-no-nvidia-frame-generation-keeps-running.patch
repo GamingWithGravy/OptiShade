@@ -1,0 +1,247 @@
+diff --git a/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp b/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp
+index aca69433..f636bf9c 100644
+--- a/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp
++++ b/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp
+@@ -83,13 +83,11 @@ bool DLSSG_Dx12::CreateSwapchain(IDXGIFactory* factory, ID3D12CommandQueue* cmdQ
+         return false;
+     }
+ 
+-    if (!StreamlineProxy::IsD3D12Inited())
++    if (!StreamlineProxy::IsD3D12Inited() &&
++        (State::Instance().currentD3D12Device == nullptr ||
++         !StreamlineProxy::InitWithD3D12(State::Instance().currentD3D12Device)))
+     {
+-        if (State::Instance().currentD3D12Device != nullptr &&
+-            !StreamlineProxy::InitWithD3D12(State::Instance().currentD3D12Device))
+-        {
+-            return false;
+-        }
++        return false;
+     }
+ 
+     _width = desc->BufferDesc.Width;
+@@ -197,13 +195,11 @@ bool DLSSG_Dx12::CreateSwapchain1(IDXGIFactory* factory, ID3D12CommandQueue* cmd
+         return false;
+     }
+ 
+-    if (!StreamlineProxy::IsD3D12Inited())
++    if (!StreamlineProxy::IsD3D12Inited() &&
++        (State::Instance().currentD3D12Device == nullptr ||
++         !StreamlineProxy::InitWithD3D12(State::Instance().currentD3D12Device)))
+     {
+-        if (State::Instance().currentD3D12Device != nullptr &&
+-            !StreamlineProxy::InitWithD3D12(State::Instance().currentD3D12Device))
+-        {
+-            return false;
+-        }
++        return false;
+     }
+ 
+     _width = desc->Width;
+@@ -334,7 +330,7 @@ bool DLSSG_Dx12::Shutdown()
+     DestroyFGContext();
+ 
+     if (State::Instance().isShuttingDown)
+-        StreamlineProxy::Shutdown()();
++        StreamlineProxy::ShutdownD3D12();
+ 
+     return true;
+ }
+@@ -599,8 +595,7 @@ void DLSSG_Dx12::EvaluateState(ID3D12Device* device, FG_Constants& fgConstants)
+ 
+     auto& state = State::Instance();
+ 
+-    // If needed hooks are missing or XeFG proxy is not inited or FG swapchain is not created
+-    if (!StreamlineProxy::LoadStreamline() || state.currentFGSwapchain == nullptr)
++    if (!StreamlineProxy::IsD3D12Inited() || _swapChain == nullptr)
+         return;
+ 
+     if (state.isShuttingDown)
+diff --git a/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp b/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
+index 72719268..cb53c90c 100644
+--- a/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
++++ b/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
+@@ -393,15 +393,15 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::Present(UINT SyncInterval, UINT Flags)
+     if (!_CopyDx11SharedToDx12FGBackBuffer(dx11Index))
+         return DXGI_ERROR_DEVICE_REMOVED;
+ 
+-    if (!_WaitForInteropCopyOnPresentQueue())
++    const bool fgHookedPresenter =
++        State::Instance().currentFGSwapchain == _fgSwapChain && !FGHooks::IsDx12InteropPresentSC(_fgSwapChain);
++    auto* presentQueue = fgHookedPresenter && _fg != nullptr ? _fg->GetCommandQueue() : _dx12CommandQueue;
++    if (!_WaitForInteropCopyOnPresentQueue(presentQueue))
+         return DXGI_ERROR_DEVICE_REMOVED;
+ 
+     // The bridge has already copied the final DX11 image to this DX12 backbuffer.
+     // Run on the presenting queue after its copy wait, including when FG is paused.
+-    DlssNr::ApplyToFinishedPicture(_fgSwapChain, _fg->GetCommandQueue());
+-
+-    const bool fgHookedPresenter =
+-        State::Instance().currentFGSwapchain == _fgSwapChain && !FGHooks::IsDx12InteropPresentSC(_fgSwapChain);
++    DlssNr::ApplyToFinishedPicture(_fgSwapChain, presentQueue);
+ 
+     // The game-facing DX11 swapchain is never presented in this wrapper.
+     // For a plain external DX12 presenter, draw Opti's overlay here.
+@@ -1254,15 +1254,15 @@ bool Dx11wDx12SC::_CopyDx11SharedToDx12FGBackBuffer(UINT dx11Index)
+     return true;
+ }
+ 
+-bool Dx11wDx12SC::_WaitForInteropCopyOnPresentQueue()
++bool Dx11wDx12SC::_WaitForInteropCopyOnPresentQueue(ID3D12CommandQueue* presentQueue)
+ {
+-    if (_fg == nullptr || _copyFence == nullptr)
++    if (presentQueue == nullptr || _copyFence == nullptr)
+         return false;
+ 
+     if (_lastInteropCopyFenceValue == 0)
+         return true;
+ 
+-    auto result = _fg->GetCommandQueue()->Wait(_copyFence, _lastInteropCopyFenceValue);
++    auto result = presentQueue->Wait(_copyFence, _lastInteropCopyFenceValue);
+     if (FAILED(result))
+     {
+         LOG_ERROR("present queue Wait on interop copy fence failed: {:X}", (UINT) result);
+diff --git a/OptiScaler/with_dx12/dx11_with_dx12_sc.h b/OptiScaler/with_dx12/dx11_with_dx12_sc.h
+index 481ffc7d..17c29f4a 100644
+--- a/OptiScaler/with_dx12/dx11_with_dx12_sc.h
++++ b/OptiScaler/with_dx12/dx11_with_dx12_sc.h
+@@ -84,7 +84,7 @@ class DECLSPEC_UUID("23b064bb-482d-416c-93b1-829acedfb3d0") Dx11wDx12SC final :
+     void _RefreshCachedSwapchainDesc();
+     UINT _GetDx11BackBufferIndexForPresent() const;
+     void _AdvanceFakeBackBufferIndex();
+-    bool _WaitForInteropCopyOnPresentQueue();
++    bool _WaitForInteropCopyOnPresentQueue(ID3D12CommandQueue* presentQueue);
+ 
+     IDXGISwapChain* _real = nullptr;
+     IDXGISwapChain1* _real1 = nullptr;
+diff --git a/OptiScaler/proxies/Streamline_Proxy.h b/OptiScaler/proxies/Streamline_Proxy.h
+--- a/OptiScaler/proxies/Streamline_Proxy.h
++++ b/OptiScaler/proxies/Streamline_Proxy.h
+@@ -334,6 +334,11 @@
+         if (_isD3D12Inited)
+             return true;
+ 
++        // OptiShade (from upstream 44b6e5e5): once NVIDIA frame generation is found unavailable, it stays off for the
++        // session rather than being tried again.
++        if (_nativeDlssgRejected)
++            return false;
++
+         if (!StreamlineProxy::LoadStreamline())
+             return false;
+ 
+@@ -411,49 +416,47 @@
+         _isD3D12Requested = true;
+         auto initResult = StreamlineProxy::Init()(pref, sl::kSDKVersion);
+ 
+-        sl::AdapterInfo adapterInfo {};
+-        if (StreamlineProxy::IsFeatureSupported()(sl::kFeatureDLSS_G, adapterInfo) != sl::Result::eOk)
+-        {
+-            if (State::Instance().activeFgNvngx == FGNvngxReplacement::None)
+-            {
+-                Config::Instance()->FGNvngxReplacement = FGNvngxReplacement::Nukems;
+-                Config::Instance()->SaveIni();
+-
+-                MessageBoxW(NULL,
+-                            L"You've tried to use real DLSSG, but it's not supported\n"
+-                            "Opti will try to use a replacement, restart the game",
+-                            L"No DLSSG Support", MB_ICONWARNING | MB_OK);
+-
+-                std::exit(1);
+-            }
+-            else
+-            {
+-                LOG_ERROR("FG Nvngx replacement was selected but SL failed to init DLSSG");
+-            }
++        // OptiShade (from upstream 44b6e5e5): where NVIDIA frame generation isn't available the game keeps running
++        // without it. Upstream showed an OptiScaler message box, rewrote its settings and closed the game here.
++        auto supportResult = sl::Result::eErrorMissingOrInvalidAPI;
++        if (initResult == sl::Result::eOk && _slIsFeatureSupported != nullptr)
++        {
++            sl::AdapterInfo adapterInfo {};
++            supportResult = _slIsFeatureSupported(sl::kFeatureDLSS_G, adapterInfo);
+         }
+ 
+         State::EnableChecks(owner);
+ 
+-        if (initResult == sl::Result::eOk)
+-        {
+-            if (State::Instance().gameQuirks & GameQuirk::CreateSLOnThe2ndDevice)
+-            {
+-                // slSetD3DDevice moved to hkD3D12CreateDevice
+-                _isD3D12Inited = true;
+-            }
+-            else
+-            {
+-                auto result = SetD3DDeviceAndBind(device);
+-                if (result == sl::Result::eOk)
+-                {
+-                    auto reflexConst = sl::ReflexOptions {};
+-                    reflexConst.mode = sl::ReflexMode::eOff;
+-                    reflexConst.useMarkersToOptimize = false;
+-
+-                    result = _slReflexSetOptions(reflexConst);
+-                    _isD3D12Inited = result == sl::Result::eOk;
+-                }
+-            }
++        if (initResult != sl::Result::eOk)
++        {
++            _isD3D12Requested = false;
++            LOG_ERROR("Streamline D3D12 initialization failed: {}", (int) initResult);
++            return false;
++        }
++        _ownsD3D12Streamline = true;
++
++        if (supportResult != sl::Result::eOk && State::Instance().activeFgNvngx == FGNvngxReplacement::None)
++        {
++            _nativeDlssgRejected = true;
++            LOG_ERROR("Native DLSS-G is unavailable for this session (Streamline result: {})", (int) supportResult);
++            ShutdownD3D12();
++            return false;
++        }
++
++        if (supportResult != sl::Result::eOk)
++            LOG_ERROR("FG Nvngx replacement was selected but SL failed to init DLSSG: {}", (int) supportResult);
++
++        if (State::Instance().gameQuirks & GameQuirk::CreateSLOnThe2ndDevice)
++        {
++            // slSetD3DDevice moved to hkD3D12CreateDevice
++            _isD3D12Inited = true;
++        }
++        else if (SetD3DDeviceAndBind(device) == sl::Result::eOk)
++        {
++            auto reflexConst = sl::ReflexOptions {};
++            reflexConst.mode = sl::ReflexMode::eOff;
++            reflexConst.useMarkersToOptimize = false;
++            _isD3D12Inited = _slReflexSetOptions(reflexConst) == sl::Result::eOk;
+         }
+ 
+         return _isD3D12Inited;
+@@ -501,6 +504,19 @@
+     static bool IsD3D11Inited() { return _isD3D11Inited; }
+ 
+     static bool IsD3D12Inited() { return _isD3D12Inited; }
++
++    // OptiShade (from upstream 44b6e5e5): lets go of the Streamline this proxy started for D3D12, and only that.
++    static void ShutdownD3D12()
++    {
++        if (!_ownsD3D12Streamline)
++            return;
++
++        _ownsD3D12Streamline = false;
++        _isD3D12Inited = false;
++        _isD3D12Requested = false;
++        if (_slShutdown != nullptr)
++            _slShutdown();
++    }
+ 
+     static PFN_slInit Init() { return _slInit; }
+     static PFN_slShutdown Shutdown() { return _slShutdown; }
+@@ -544,6 +560,8 @@
+     inline static bool _isD3D11Inited = false;
+     inline static bool _isD3D12Inited = false;
+     inline static bool _isD3D12Requested = false;
++    inline static bool _ownsD3D12Streamline = false;
++    inline static bool _nativeDlssgRejected = false;
+ 
+     // Interposer
+     inline static PFN_slInit _slInit = nullptr;

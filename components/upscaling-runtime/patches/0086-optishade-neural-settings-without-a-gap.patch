@@ -1,0 +1,140 @@
+diff --git a/OptiScaler/dlssnr/DlssNr_Proxy.cpp b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+--- a/OptiScaler/dlssnr/DlssNr_Proxy.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+@@ -9,6 +9,7 @@
+ #include <proxies/NVNGX_Proxy.h>
+ #include <misc/optishade_neural_status.h>
+ #include <misc/optishade_memory.h>
++#include <misc/optishade_memory_guard.h>
+ #include <Util.h>
+ #include <vector>
+ 
+@@ -97,20 +98,106 @@ struct Context::Impl
+         return state.creationReady = state.creationReady || epoch != state.creationEpoch ||
+                                      (state.creationComplete && state.creationComplete());
+     }
++    // OptiShade: the model with new settings, made beside the one in use, which keeps making the pictures until this
++    // one is ready. Swapping then leaves no frame without the model (a style or strength change flickered).
++    ProxyState next;
++    void RetireNext();
++    bool MakeBeside(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, unsigned int width, unsigned int height,
++                    const ModelSettings& settings, uint64_t submissionEpoch, bool* ready);
+     void RetireState();
+     unsigned int Prepare(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, unsigned int width,
+                          unsigned int height, const ModelSettings& settings, uint64_t submissionEpoch, bool* ready);
+     void Release();
+ };
+ 
++void Context::Impl::RetireNext()
++{
++    if (next.feature != nullptr || next.params != nullptr)
++        lifetime.Retire([retired = next]() mutable { DestroyState(retired); });
++    next = {};
++}
++
+ void Context::Impl::RetireState()
+ {
++    RetireNext();
+     if (state.feature != nullptr || state.params != nullptr)
+         lifetime.Retire([retired = state]() mutable { DestroyState(retired); });
+     state = {};
+     lifetime.BeginGeneration();
+ }
+ 
++// OptiShade: true while the model in use keeps working (*ready says whether it can run this frame), or once the new
++// one has taken over. False where it can't be done here (too little graphics memory for two, or the new one couldn't
++// be made): the model is then made again in place, as before.
++bool Context::Impl::MakeBeside(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, unsigned int width,
++                               unsigned int height, const ModelSettings& settings, uint64_t submissionEpoch,
++                               bool* ready)
++{
++    if (next.feature != nullptr && next.settings != settings)
++        RetireNext();
++    if (next.feature == nullptr)
++    {
++        // Two models for a moment: only where the game's graphics memory has room for another (about 170 bytes a
++        // pixel, as measured: 3440x1440 took 630 to 780 MB), with a quarter of a GB to spare.
++        const int used = OptiShadeMemory::UsedMb(), budget = OptiShadeMemory::BudgetMb();
++        const int needed = int((uint64_t(width) * height * 170) >> 20) + 256;
++        if (used < 0 || budget <= 0 || budget - used < needed)
++            return false;
++        if (NVNGXProxy::D3D12_GetCapabilityParameters()(&next.params) != NVSDK_NGX_Result_Success ||
++            next.params == nullptr)
++        {
++            RetireNext();
++            return false;
++        }
++        SetCreationParameters(next.params, settings, width, height);
++        lifetime.Record(cmdList);
++        NVSDK_NGX_Result created;
++        if (state.compatibility)
++        {
++            next.compatibility = state.compatibility;
++            created = next.compatibility->Create(cmdList, next.params, &next.feature);
++        }
++        else
++        {
++            created = NVNGXProxy::D3D12_CreateFeature()(cmdList, (NVSDK_NGX_Feature) 18, next.params, &next.feature);
++        }
++        if (created != NVSDK_NGX_Result_Success || next.feature == nullptr)
++        {
++            LOG_WARN("Neural model: the new settings couldn't be made beside the one in use (0x{:X}), so it is made "
++                     "again in place",
++                     (unsigned int) created);
++            RetireNext();
++            return false;
++        }
++        next.settings = settings;
++        next.device = device;
++        next.width = width;
++        next.height = height;
++        next.creationEpoch = submissionEpoch;
++        next.creationComplete = lifetime.CompletionProbe(cmdList);
++        LOG_WARN("Neural model: new settings (style {}, strength {:.2f}, detail {:.2f}, lighting {:.2f}) made beside "
++                 "the one in use, which keeps working until it is ready",
++                 settings.style, settings.intensity, settings.localStructure, settings.localTone);
++    }
++    const bool nextReady = submissionEpoch != next.creationEpoch || (next.creationComplete && next.creationComplete());
++    if (!nextReady)
++    {
++        *ready = CreationReady(submissionEpoch);
++        return true;
++    }
++    // The new one is ready: the one before goes once the GPU is done with it.
++    if (state.feature != nullptr || state.params != nullptr)
++        lifetime.Retire([retired = state]() mutable { DestroyState(retired); });
++    lifetime.BeginGeneration();
++    state = next;
++    state.creationReady = true;
++    state.reset = true;
++    next = {};
++    LOG_WARN("Neural model: now with the new settings, no frame without it");
++    *ready = true;
++    return true;
++}
++
+ bool Context::Available()
+ {
+     return NVNGXProxy::IsDx12Inited() && NVNGXProxy::D3D12_GetCapabilityParameters() != nullptr &&
+@@ -154,6 +241,11 @@ unsigned int Context::Impl::Prepare(ID3D12GraphicsCommandList* cmdList, ID3D12De
+     // change to the same value count as long settled and rebuild at once (two presets compared click by click).
+     if (state.feature && state.settings == settings)
+         state.waitingSince = 0;
++    // OptiShade: a model being made beside the one in use that is no longer wanted (the settings went back, or the
++    // size or device changed) is let go.
++    if (next.feature != nullptr &&
++        (state.settings == settings || next.device != device || next.width != width || next.height != height))
++        RetireNext();
+     if (state.feature && state.settings != settings && state.device == device && state.width == width &&
+         state.height == height)
+     {
+@@ -168,6 +260,9 @@ unsigned int Context::Impl::Prepare(ID3D12GraphicsCommandList* cmdList, ID3D12De
+             *ready = CreationReady(submissionEpoch);
+             return (unsigned int) NVSDK_NGX_Result_Success;
+         }
++        // Settled: made beside the one in use where there is room, so no frame goes without the model.
++        if (MakeBeside(cmdList, device, width, height, settings, submissionEpoch, ready))
++            return (unsigned int) NVSDK_NGX_Result_Success;
+     }
+     if (state.feature &&
+         (state.settings != settings || state.device != device || state.width != width || state.height != height))

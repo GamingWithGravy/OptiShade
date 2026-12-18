@@ -1,0 +1,11 @@
+{
+  "name": "@optishade/game-installer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Installs, repairs and removes OptiShade in one game folder with receipts, journals and rollback.",
+  "dependencies": {
+    "@optishade/i18n": "1.0.0"
+  }
+}

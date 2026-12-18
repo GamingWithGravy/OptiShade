@@ -1,0 +1,35 @@
+diff --git a/OptiScaler/dllmain.cpp b/OptiScaler/dllmain.cpp
+index bc34789..aa5ebba 100644
+--- a/OptiScaler/dllmain.cpp
++++ b/OptiScaler/dllmain.cpp
+@@ -1671,8 +1671,30 @@ static void CheckQuirks(bool isNvidia)
+     printQuirks(quirks);
+ }
+ 
++// OptiShade: a game with an embedded browser starts its own EXE again as helpers
++// ("--type=renderer" and so on). They don't show the game: nothing is hooked or loaded there.
++static bool IsBrowserHelperProcess()
++{
++    const std::wstring commandLine = GetCommandLineW();
++    for (size_t at = commandLine.find(L"--type="); at != std::wstring::npos; at = commandLine.find(L"--type=", at + 1))
++    {
++        const std::wstring type = commandLine.substr(at + 7, commandLine.find_first_of(L" \t\"", at + 7) - (at + 7));
++        const bool ownSwitch = at > 0 && (commandLine[at - 1] == L' ' || commandLine[at - 1] == L'\t');
++        for (auto known : { L"renderer", L"gpu-process", L"utility", L"crashpad-handler", L"ppapi", L"broker", L"zygote" })
++            if (ownSwitch && type == known)
++                return true;
++    }
++    return false;
++}
++
+ void CheckForExcludedProcess()
+ {
++    if (IsBrowserHelperProcess())
++    {
++        _passThruMode = true;
++        return;
++    }
++
+     std::wstring exeLower = Util::ExePath().filename().wstring();
+     std::transform(exeLower.begin(), exeLower.end(), exeLower.begin(), ::towlower);
+ 

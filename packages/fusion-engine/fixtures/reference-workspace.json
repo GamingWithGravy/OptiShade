@@ -1,0 +1,100 @@
+{
+  "fixtureKind": "synthetic-only",
+  "gameProfile": {
+    "schemaVersion": 1,
+    "id": "synthetic-racing-profile",
+    "gameId": "synthetic-racing-game",
+    "displayName": "Synthetic Racing Sample",
+    "architecture": {
+      "status": "observed",
+      "value": "x64",
+      "sourceId": "fixture-architecture-note"
+    },
+    "build": {
+      "status": "observed",
+      "value": "fixture-build-1",
+      "sourceId": "fixture-build-note"
+    },
+    "install": {
+      "status": "selected",
+      "scopeId": "fixture-game-scope"
+    },
+    "process": {
+      "status": "closed"
+    },
+    "runtime": {
+      "status": "observed",
+      "api": "d3d12",
+      "sourceId": "fixture-observation"
+    },
+    "selectedRoutes": {
+      "fixture-overlay": "d3d12-primary"
+    }
+  },
+  "componentManifest": {
+    "schemaVersion": 1,
+    "id": "fixture-overlay",
+    "version": "1.0.0",
+    "displayName": "Synthetic Overlay Component",
+    "architecture": "x64",
+    "channel": "stable",
+    "supportedGameIds": [
+      "synthetic-racing-game"
+    ],
+    "supportedBuilds": [
+      {
+        "gameId": "synthetic-racing-game",
+        "buildIds": [
+          "fixture-build-1"
+        ]
+      }
+    ],
+    "dependencies": [],
+    "conflicts": [],
+    "provenance": {
+      "kind": "synthetic-fixture",
+      "sourceId": "fixture-catalog",
+      "verified": true
+    },
+    "license": {
+      "status": "fixture-only",
+      "sourceId": "fixture-license-note"
+    },
+    "files": [
+      {
+        "path": "OptiShade/fixture-overlay.bin",
+        "sha256": "3b8a55df8b8ee23a1b0bfb8382d4d4764238fa8cbbcaccec7d6d349d635facf3",
+        "size": 33
+      }
+    ],
+    "routes": [
+      {
+        "id": "d3d12-primary",
+        "api": "d3d12",
+        "slot": "graphics-primary",
+        "exclusive": true,
+        "filePaths": [
+          "OptiShade/fixture-overlay.bin"
+        ]
+      }
+    ]
+  },
+  "ownershipReceipt": {
+    "schemaVersion": 1,
+    "id": "fixture-receipt",
+    "scopeId": "fixture-game-scope",
+    "componentId": "fixture-overlay",
+    "version": "1.0.0",
+    "files": [
+      {
+        "path": "OptiShade/fixture-overlay.bin",
+        "sha256": "3b8a55df8b8ee23a1b0bfb8382d4d4764238fa8cbbcaccec7d6d349d635facf3"
+      }
+    ]
+  },
+  "inventory": {
+    "status": "complete",
+    "scopeId": "fixture-game-scope",
+    "files": []
+  }
+}

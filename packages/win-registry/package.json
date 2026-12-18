@@ -1,0 +1,8 @@
+{
+  "name": "@optishade/win-registry",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Read-only Windows registry queries through the built-in reg.exe."
+}

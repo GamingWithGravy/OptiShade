@@ -1,0 +1,19 @@
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp
+@@ -19,10 +19,11 @@
+     const bool placementChanged =
+         nr.width != 0 && (nr.beforeUpscale != frame.BeforeUpscale || nr.rayReconstruction != frame.RayReconstruction);
+ 
+-    // Tuning changes require rebuilding the feature, but not its scratch textures.
+-    const bool tuningChanged = !TuningMatchesFeature(cfg, requestedPasses);
+-
+-    if (resolutionChanged || placementChanged || (nr.models[0].HasFeature() && tuningChanged))
++    // OptiShade: a tuning change (style, strength, detail, lighting, passes) is left to each model's Prepare, which
++    // waits until the settings have stayed the same for a moment and makes the model once, the one before working
++    // meanwhile. Retiring every model here at the first changed frame skipped that wait: each click in the menu made
++    // the model again at once, a frame held up for over 100 ms and another model's memory each time.
++    if (resolutionChanged || placementChanged)
+     {
+         // Parked rather than released: with frame generation the GPU can still be several frames
+         // deep in work that references all of it.

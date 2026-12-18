@@ -1,0 +1,60 @@
+// OptiMFG link: reads the frame generation runtime's live status file and
+// writes its control file. Both sit beside the game EXE; their names come
+// from OptiShade.ini, written by the installer.
+#pragma once
+
+#include "settings.h"
+#include <chrono>
+#include <string>
+
+namespace optishade
+{
+	enum class MfgMode { follow, fixed, dynamic };
+
+	struct MfgStatus
+	{
+		bool installed = false;         // OptiMFG is part of this install
+		bool reporting = false;         // the runtime has written a status file
+		bool fresh = false;             // ...within the last few seconds
+		long long ageMs = -1;
+
+		// What the runtime reports it is doing.
+		std::string appliedMode;        // follow, fixed, dynamic
+		unsigned int appliedMultiplier = 0;
+		bool frameGenerationOn = false;
+		bool gameFrameGenerationOn = false;
+
+		// Limits the runtime reports for this game and GPU.
+		unsigned int safeMaximum = 0;
+		bool dynamicKnown = false;
+		bool dynamicSupported = false;
+
+		double gameFps = 0.0;
+		double displayedFps = 0.0;
+
+		// What OptiShade last asked for.
+		MfgMode requestedMode = MfgMode::follow;
+		unsigned int requestedMultiplier = 2;
+		unsigned int dynamicTarget = 0;
+	};
+
+	class MfgLink
+	{
+	public:
+		void init(const Settings &settings);
+		// Re-reads the files at most twice a second.
+		const MfgStatus &status();
+		// Writes a new request; the runtime applies it live.
+		bool request(MfgMode mode, unsigned int multiplier, unsigned int dynamicTarget);
+		const std::string &last_error() const { return _error; }
+
+	private:
+		void read();
+
+		std::filesystem::path _controlPath;
+		std::filesystem::path _statusPath;
+		MfgStatus _status;
+		std::string _error;
+		std::chrono::steady_clock::time_point _lastRead{};
+	};
+}

@@ -1,0 +1,78 @@
+diff --git a/OptiScaler/dllmain.cpp b/OptiScaler/dllmain.cpp
+--- a/OptiScaler/dllmain.cpp
++++ b/OptiScaler/dllmain.cpp
+@@ -1,4 +1,6 @@
+ #include "pch.h"
++#include <tlhelp32.h> // OptiShade
++#include <fstream>  // OptiShade
+ #include "dllmain.h"
+ 
+ #include "Util.h"
+@@ -1699,9 +1701,66 @@
+     return false;
+ }
+ 
++// OptiShade: a game installed for offline play only, with OptiShade\offline-only.txt naming how: its anti-cheat's
++// launcher swapped for a copy of the game (a plain file name), or the anti-cheat's own files set aside ("absent:"
++// lines). Nothing is loaded when the anti-cheat may be running: a set-aside file is back, the launcher is no longer
++// OptiShade's copy of this game (Steam put the real one back), or that launcher started this process.
++static bool AntiCheatMayBeRunning()
++{
++    const auto exe = Util::ExePath();
++    std::ifstream marker(exe.parent_path() / L"OptiShade" / L"offline-only.txt");
++    if (!marker)
++        return false;
++    std::string name;
++    std::error_code error;
++    for (std::string line; std::getline(marker, line);)
++    {
++        while (!line.empty() && (line.back() == '\r' || line.back() == ' '))
++            line.pop_back();
++        if (line.empty())
++            continue;
++        const bool absent = line.rfind("absent:", 0) == 0;
++        const std::string file = absent ? line.substr(7) : line;
++        if (file.empty() || file.find_first_of("\\/:") != std::string::npos)
++            return true;
++        if (absent && std::filesystem::exists(exe.parent_path() / std::filesystem::path(file), error))
++            return true;
++        if (!absent && name.empty())
++            name = file;
++    }
++    if (name.empty())
++        return false;
++    const std::filesystem::path launcherName(name);
++    const auto launcher = exe.parent_path() / launcherName;
++    if (std::filesystem::exists(launcher, error))
++    {
++        const auto launcherSize = std::filesystem::file_size(launcher, error);
++        if (error || launcherSize != std::filesystem::file_size(exe, error) || error)
++            return true;
++    }
++
++    // The process that started this one.
++    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
++    if (snapshot == INVALID_HANDLE_VALUE)
++        return false;
++    PROCESSENTRY32W entry { sizeof(entry) };
++    DWORD parent = 0;
++    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
++        if (entry.th32ProcessID == GetCurrentProcessId())
++            parent = entry.th32ParentProcessID;
++    bool startedByLauncher = false;
++    entry.dwSize = sizeof(entry);
++    for (BOOL more = parent ? Process32FirstW(snapshot, &entry) : FALSE; more; more = Process32NextW(snapshot, &entry))
++        if (entry.th32ProcessID == parent)
++            startedByLauncher = _wcsicmp(entry.szExeFile, launcherName.wstring().c_str()) == 0 &&
++                                _wcsicmp(exe.filename().wstring().c_str(), launcherName.wstring().c_str()) != 0;
++    CloseHandle(snapshot);
++    return startedByLauncher;
++}
++
+ void CheckForExcludedProcess()
+ {
+-    if (IsBrowserHelperProcess())
++    if (IsBrowserHelperProcess() || AntiCheatMayBeRunning())
+     {
+         _passThruMode = true;
+         return;

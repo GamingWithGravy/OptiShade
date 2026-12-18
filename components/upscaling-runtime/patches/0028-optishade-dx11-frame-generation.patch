@@ -1,0 +1,179 @@
+diff --git a/OptiScaler/hooks/DxgiFactory_Hooks.cpp b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+--- a/OptiScaler/hooks/DxgiFactory_Hooks.cpp
++++ b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+@@ -597,7 +597,7 @@ HRESULT DxgiFactoryHooks::CreateSwapChain(IDXGIFactory* realFactory, IUnknown* p
+                 if (WithDx12::PrepareD3D12ForD3D11(device, D3D_FEATURE_LEVEL_11_0))
+                 {
+                     dx12Device = WithDx12::GetD3D12Device();
+-                    dx12Queue = WithDx12::GetD3D12CommandQueue();
++                    dx12Queue = WithDx12::GetSwapchainQueue();
+                 }
+ 
+                 if (hiddenHwnd != nullptr && dx12Device != nullptr && dx12Queue != nullptr)
+@@ -1019,7 +1019,7 @@ HRESULT DxgiFactoryHooks::CreateSwapChainForHwnd(IDXGIFactory2* realFactory, IUn
+                 if (WithDx12::PrepareD3D12ForD3D11(device, D3D_FEATURE_LEVEL_11_0))
+                 {
+                     dx12Device = WithDx12::GetD3D12Device();
+-                    dx12Queue = WithDx12::GetD3D12CommandQueue();
++                    dx12Queue = WithDx12::GetSwapchainQueue();
+                 }
+ 
+                 if (hiddenHwnd != nullptr && dx12Device != nullptr && dx12Queue != nullptr)
+diff --git a/OptiScaler/hooks/DxgiFactory_WrappedCalls.cpp b/OptiScaler/hooks/DxgiFactory_WrappedCalls.cpp
+--- a/OptiScaler/hooks/DxgiFactory_WrappedCalls.cpp
++++ b/OptiScaler/hooks/DxgiFactory_WrappedCalls.cpp
+@@ -249,7 +249,7 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChain(IDXGIFactory* realFactory, Wrap
+                 if (WithDx12::PrepareD3D12ForD3D11(device, D3D_FEATURE_LEVEL_11_0))
+                 {
+                     dx12Device = WithDx12::GetD3D12Device();
+-                    dx12Queue = WithDx12::GetD3D12CommandQueue();
++                    dx12Queue = WithDx12::GetSwapchainQueue();
+                 }
+ 
+                 if (hiddenHwnd != nullptr && dx12Device != nullptr && dx12Queue != nullptr)
+@@ -638,7 +638,7 @@ HRESULT DxgiFactoryWrappedCalls::CreateSwapChainForHwnd(IDXGIFactory2* realFacto
+                 if (WithDx12::PrepareD3D12ForD3D11(device, D3D_FEATURE_LEVEL_11_0))
+                 {
+                     dx12Device = WithDx12::GetD3D12Device();
+-                    dx12Queue = WithDx12::GetD3D12CommandQueue();
++                    dx12Queue = WithDx12::GetSwapchainQueue();
+                 }
+ 
+                 if (hiddenHwnd != nullptr && dx12Device != nullptr && dx12Queue != nullptr)
+diff --git a/OptiScaler/hooks/FG_Hooks.cpp b/OptiScaler/hooks/FG_Hooks.cpp
+--- a/OptiScaler/hooks/FG_Hooks.cpp
++++ b/OptiScaler/hooks/FG_Hooks.cpp
+@@ -1252,8 +1252,8 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
+ 
+     // OptiShade: Image Effects on the game's frame. Before the lock below: an effects add-on can
+     // run an upscaler of its own, which takes the same lock.
+-    if (willPresent && fg != nullptr && state.activeFgOutput == FGOutput::XeFG &&
+-        state.swapchainInteropApi != SwapchainInteropApi::Dx11wDx12 && This == state.currentFGSwapchain)
++    // (A DirectX 11 game's frame is in this display too by now.)
++    if (willPresent && fg != nullptr && state.activeFgOutput == FGOutput::XeFG && This == state.currentFGSwapchain)
+         OptiShadeEffectsHost::Present(This, state.currentFG->AppCommandQueue());
+ 
+     bool mutexUsed = false;
+diff --git a/OptiScaler/misc/HiddenWindow.h b/OptiScaler/misc/HiddenWindow.h
+--- a/OptiScaler/misc/HiddenWindow.h
++++ b/OptiScaler/misc/HiddenWindow.h
+@@ -3,7 +3,7 @@
+ #include <stdexcept>
+ 
+ inline static HWND g_hiddenSwapchainWindow = nullptr;
+-inline static constexpr wchar_t kHiddenSwapchainWindowClass[] = L"OptiDx11SwapchainHost";
++inline static constexpr wchar_t kHiddenSwapchainWindowClass[] = L"OptiShadeHiddenHost"; // OptiShade: the effects runtime knows it
+ 
+ inline static LRESULT CALLBACK HiddenSwapchainWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+ {
+diff --git a/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp b/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
+--- a/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
++++ b/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include <with_dx12/with_dx12.h>
+ #include <dlssnr/DlssNrFeature_Dx12.h>
++#include <misc/optishade_unwrap.h>
+ #include <with_dx12/dx11_with_dx12_sync.h>
+ 
+ #include <hooks/FG_Hooks.h>
+@@ -182,8 +183,9 @@ Dx11wDx12SC::Dx11wDx12SC(IDXGISwapChain* real, IDXGISwapChain4* fgSC, ID3D11Devi
+ 
+     if (WithDx12::PrepareD3D12ForD3D11(_dx11Device, D3D_FEATURE_LEVEL_11_0))
+     {
+-        _dx12Device = WithDx12::GetD3D12Device();
+-        _dx12CommandQueue = WithDx12::GetD3D12CommandQueue();
++        // OptiShade: Image Effects wrap the device and queue, the copies here are made with the objects underneath
++        _dx12Device = OptiShadeUnwrap(WithDx12::GetD3D12Device());
++        _dx12CommandQueue = OptiShadeUnwrap(WithDx12::GetD3D12CommandQueue());
+     }
+     else
+     {
+@@ -530,7 +532,8 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::ResizeBuffers(UINT BufferCount, UINT Widt
+         }
+         else
+         {
+-            fgResult = _fgSwapChain->ResizeBuffers(BufferCount, Width, Height, NewFormat, SwapChainFlags);
++            // OptiShade: with its own number of buffers, frame generation's display faults when they grow
++            fgResult = _fgSwapChain->ResizeBuffers(0, Width, Height, NewFormat, SwapChainFlags);
+         }
+     }
+ 
+@@ -785,7 +788,7 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::ResizeBuffers1(UINT BufferCount, UINT Wid
+         }
+         else
+         {
+-            fgResult = _fgSwapChain->ResizeBuffers(BufferCount, Width, Height, Format, SwapChainFlags);
++            fgResult = _fgSwapChain->ResizeBuffers(0, Width, Height, Format, SwapChainFlags); // OptiShade: see ResizeBuffers
+         }
+     }
+ 
+diff --git a/OptiScaler/with_dx12/with_dx12.cpp b/OptiScaler/with_dx12/with_dx12.cpp
+--- a/OptiScaler/with_dx12/with_dx12.cpp
++++ b/OptiScaler/with_dx12/with_dx12.cpp
+@@ -1,6 +1,7 @@
+ #include <pch.h>
+ 
+ #include "with_dx12.h"
++#include <misc/optishade_unwrap.h>
+ 
+ #include <proxies/DXGI_Proxy.h>
+ #include <proxies/D3D12_Proxy.h>
+@@ -37,6 +38,7 @@ void WithDx12::SetD3D12Objects(ID3D12Device* InDevice, ID3D12CommandQueue* InCom
+ {
+     _d3d12Device = InDevice;
+     _d3d12CommandQueue = InCommandQueue;
++    _swapchainQueue = nullptr;
+     _commandListType = InCommandListType;
+ 
+     UpdateStateObjects();
+@@ -44,7 +46,27 @@ void WithDx12::SetD3D12Objects(ID3D12Device* InDevice, ID3D12CommandQueue* InCom
+     LOG_DEBUG("Using D3D12 objects, device: {:X}, queue: {:X}", (size_t) _d3d12Device, (size_t) _d3d12CommandQueue);
+ }
+ 
++// OptiShade: Image Effects wrap the device and queue. DLSS, neural rendering and frame generation work with the objects
++// underneath (a mix of the two loses the device); effects need the wrapped queue, which the display is made with.
++void WithDx12::UseRealObjects()
++{
++    if (!IsInited() || _swapchainQueue != nullptr)
++        return;
++
++    _swapchainQueue = _d3d12CommandQueue;
++    _d3d12CommandQueue = OptiShadeUnwrap(_d3d12CommandQueue);
++    _d3d12Device = OptiShadeUnwrap(_d3d12Device);
++    UpdateStateObjects();
++}
++
+ bool WithDx12::PrepareD3D12ForD3D11(ID3D11Device* InDx11Device, D3D_FEATURE_LEVEL InFeatureLevel)
++{
++    const auto prepared = PrepareForD3D11(InDx11Device, InFeatureLevel);
++    UseRealObjects();
++    return prepared;
++}
++
++bool WithDx12::PrepareForD3D11(ID3D11Device* InDx11Device, D3D_FEATURE_LEVEL InFeatureLevel)
+ {
+     if (IsInited())
+     {
+diff --git a/OptiScaler/with_dx12/with_dx12.h b/OptiScaler/with_dx12/with_dx12.h
+--- a/OptiScaler/with_dx12/with_dx12.h
++++ b/OptiScaler/with_dx12/with_dx12.h
+@@ -12,6 +12,11 @@ class WithDx12
+     inline static ID3D12Device* _d3d12Device = nullptr;
+     inline static ID3D12CommandQueue* _d3d12CommandQueue = nullptr;
+ 
++    // OptiShade: the queue as Image Effects wrap it, for the display only
++    inline static ID3D12CommandQueue* _swapchainQueue = nullptr;
++    static void UseRealObjects();
++    static bool PrepareForD3D11(ID3D11Device* InDx11Device, D3D_FEATURE_LEVEL InFeatureLevel);
++
+     inline static bool CreateDx12Device(D3D_FEATURE_LEVEL InFeatureLevel, IDXGIAdapter* InAdapter = nullptr);
+     inline static void GetHardwareAdapter(IDXGIFactory1* InFactory, IDXGIAdapter** InAdapter,
+                                           D3D_FEATURE_LEVEL InFeatureLevel, bool InRequestHighPerformanceAdapter);
+@@ -40,5 +45,6 @@ class WithDx12
+ 
+     static ID3D12Device* GetD3D12Device();
+     static ID3D12CommandQueue* GetD3D12CommandQueue();
++    static ID3D12CommandQueue* GetSwapchainQueue() { return _swapchainQueue ? _swapchainQueue : _d3d12CommandQueue; }
+     static D3D12_COMMAND_LIST_TYPE GetD3D12CommandListType();
+ };

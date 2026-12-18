@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en" data-theme="plum">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark light">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+    <meta name="description" content="OptiShade 1.0">
+    <title>OptiShade 1.0</title>
+    <link rel="stylesheet" href="./styles.css">
+    <link rel="stylesheet" href="./studio.css">
+    <script src="./i18n.js" defer></script>
+    <script src="./icons.js" defer></script>
+    <script src="./demo-model.js" defer></script>
+    <script src="./library-view.js" defer></script>
+    <script src="./game-view.js" defer></script>
+    <script src="./install-view.js" defer></script>
+    <script src="./effects-view.js" defer></script>
+    <script src="./overview-view.js" defer></script>
+    <script src="./components-view.js" defer></script>
+    <script src="./keybinds-view.js" defer></script>
+    <script src="./gallery-view.js" defer></script>
+    <script src="./updates-view.js" defer></script>
+    <script src="./nvidia-view.js" defer></script>
+    <script src="./cleanup-view.js" defer></script>
+    <script src="./performance-view.js" defer></script>
+    <script src="./tour-view.js" defer></script>
+    <script src="./renderer.js" defer></script>
+  </head>
+  <body>
+    <div class="os-studio">
+      <nav class="os-rail" aria-label="OptiShade">
+        <button class="os-rail-mark" data-page="home" aria-label="OptiShade: Home" title="OptiShade" data-i18n-attrs="aria-label">
+          <img src="../assets/optishade-icon.png" alt="" aria-hidden="true">
+        </button>
+        <div id="primaryNav" class="os-rail-stops"></div>
+        <div class="os-rail-foot">
+          <button class="os-rail-stop" data-action="toggle-theme" aria-label="Day or night" data-tip="Day or night" data-i18n-attrs="aria-label data-tip" id="themeStop"></button>
+          <span class="os-rail-version" id="appVersion"></span>
+        </div>
+      </nav>
+
+      <aside id="gameShelf" class="os-shelf" aria-label="Your games" data-i18n-attrs="aria-label"></aside>
+
+      <section class="os-stage">
+        <header class="os-crumbbar">
+          <div id="crumbTrail" class="os-crumbs"></div>
+          <div class="os-crumb-actions">
+            <button id="updatePill" class="os-update-flag" data-page="updates" hidden></button>
+            <button class="os-ghost-key" data-action="focus-search" aria-label="Find a page or game" title="Find (Ctrl+K)" data-i18n-attrs="aria-label title"><span id="searchGlyph"></span><kbd>Ctrl K</kbd></button>
+          </div>
+        </header>
+
+        <main id="mainContent" class="main-scroll os-stage-scroll" tabindex="-1">
+          <div id="pageView" class="page-view os-stage-view" aria-live="polite"></div>
+        </main>
+      </section>
+    </div>
+
+    <dialog id="modal" class="modal" aria-labelledby="modalTitle"></dialog>
+    <section id="toastStack" class="toast-stack" aria-live="polite" aria-atomic="true"></section>
+    <input id="presetFile" class="visually-hidden" type="file" accept="application/json,.json">
+    <input id="fxFiles" class="visually-hidden" type="file" accept=".fx,.fxh,.zip" multiple>
+    <input id="addon64File" class="visually-hidden" type="file" accept=".dll">
+    <input id="addon32File" class="visually-hidden" type="file" accept=".dll">
+  </body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "id": "anagrama",
+  "kind": "effect-pack",
+  "displayName": "The Anagrama Collection",
+  "role": "Cinematic blur and anamorphic effects by nullfractal; its blur is used by AirborneGeek's look.",
+  "distribution": "fetch-from-author",
+  "distributionNote": "The files carry no licence (All Rights Reserved). OptiShade's package never contains them; they are fetched from the author's repository at the pinned commit and hash-checked on the user's PC.",
+  "upstream": {
+    "project": "nullfrctl reshade-shaders",
+    "repository": "https://github.com/nullfrctl/reshade-shaders.git",
+    "branch": "main",
+    "commit": "3291901b39693b310fa4bf286dcc4e0495759021",
+    "licence": "None stated (All Rights Reserved, see licences/README)"
+  },
+  "install": { "shaders": "Shaders", "textures": "Textures", "into": "Anagrama" }
+}

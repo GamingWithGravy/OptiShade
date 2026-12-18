@@ -1,0 +1,9 @@
+{
+  "name": "@optishade/cache-cleaner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Clean up: graphics shader caches and Microsoft Flight Simulator's caches, measured and cleared on request, only inside known locations.",
+  "dependencies": { "@optishade/i18n": "1.0.0" }
+}

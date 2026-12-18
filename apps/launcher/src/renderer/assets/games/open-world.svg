@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-label="Stylized night city with violet and cyan lights">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#151a30"/><stop offset=".58" stop-color="#29334d"/><stop offset="1" stop-color="#604967"/></linearGradient>
+    <linearGradient id="glow" x2="1"><stop stop-color="#8f59d9" stop-opacity=".2"/><stop offset="1" stop-color="#4fd1d0" stop-opacity=".65"/></linearGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#sky)"/>
+  <circle cx="740" cy="135" r="96" fill="#eea875" opacity=".27"/>
+  <path d="M0 358h94V241h104v98h58V196h126v161h53V272h94v86h47V219h127v139h62V183h105v175h90v182H0z" fill="#1c2537"/>
+  <path d="M0 398h130V292h87v106h53V253h114v145h57V321h91v77h71V268h101v130h61V227h93v171h102v142H0z" fill="#121c2a"/>
+  <g fill="#a779e3" opacity=".8"><path d="M117 265h12v19h-12zm35 0h12v19h-12zm125 16h13v18h-13zm38 0h13v18h-13zm71 16h12v17h-12zm193 34h12v19h-12zm32 0h12v19h-12zm177-92h14v19h-14zm41 0h14v19h-14z"/></g>
+  <g fill="#75d6d0" opacity=".72"><path d="M277 289h11v18h-11zm49-1h11v18h-11zm190 51h12v17h-12zm52-74h12v18h-12zm170-19h12v20h-12zm38 0h12v20h-12z"/></g>
+  <path d="M0 476c215-29 395 1 583-16 133-12 250-6 377-22v102H0z" fill="url(#glow)" opacity=".45"/>
+</svg>

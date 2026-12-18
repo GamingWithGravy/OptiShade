@@ -1,0 +1,222 @@
+diff --git a/OptiScaler/dlssnr/DlssNr_GpuLifetime.h b/OptiScaler/dlssnr/DlssNr_GpuLifetime.h
+--- a/OptiScaler/dlssnr/DlssNr_GpuLifetime.h
++++ b/OptiScaler/dlssnr/DlssNr_GpuLifetime.h
+@@ -20,8 +20,22 @@
+     GpuLifetime(const GpuLifetime&) = delete;
+     GpuLifetime& operator=(const GpuLifetime&) = delete;
+     void Record(ID3D12GraphicsCommandList* commands);
+-    // Tracker must outlive the probe; discarded work never satisfies it.
+-    std::function<bool()> CompletionProbe(ID3D12GraphicsCommandList* commands);
++    // OptiShade (from upstream d3299ce5): what became of a recording.
++    //   Untracked  no submission notification has arrived in this process yet, so nothing can be told apart
++    //   Open       still being recorded: neither given to a queue nor reset
++    //   Submitted  given to a queue; the GPU has not finished it
++    //   Finished   the GPU has finished it
++    //   Discarded  reset or released without ever being given to a queue: its commands never run
++    enum class Recorded
++    {
++        Untracked,
++        Open,
++        Submitted,
++        Finished,
++        Discarded,
++    };
++    // For the recording open on `commands` now. Tracker must outlive the probe.
++    std::function<Recorded()> RecordingProbe(ID3D12GraphicsCommandList* commands);
+     // One reusable monotonic fence per queue; aliases are normalized at every notification.
+     // Only call after the real ExecuteCommandLists or a successful command-list Reset.
+     void Submitted(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList* const* lists);
+diff --git a/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp b/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
+--- a/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
++++ b/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
+@@ -18,6 +18,9 @@
+ {
+     return OptiShadeReal(object); // OptiShade: under the effects runtime's wrapper as well
+ }
++// OptiShade (from upstream d3299ce5): a submission notification has reached some tracker, so the ExecuteCommandLists hook
++// is live and a recording that closes without one was really thrown away.
++std::atomic_bool submissionsSeen { false };
+ } // namespace
+ 
+ struct GpuLifetime::Impl
+@@ -153,7 +156,7 @@
+     impl->currentGeneration.push_back(use);
+     impl->recordings.push_back(std::move(use));
+ }
+-std::function<bool()> GpuLifetime::CompletionProbe(ID3D12GraphicsCommandList* commands)
++std::function<GpuLifetime::Recorded()> GpuLifetime::RecordingProbe(ID3D12GraphicsCommandList* commands)
+ {
+     std::lock_guard lock(impl->mutex);
+     commands = Identity(commands);
+@@ -162,12 +165,19 @@
+             return [this, use]
+             {
+                 std::lock_guard lock(impl->mutex);
+-                return !use->completions.empty() && use->Finished();
++                if (!use->completions.empty())
++                    return use->Finished() ? Recorded::Finished : Recorded::Submitted;
++                if (use->signalFailed)
++                    return Recorded::Submitted; // executed; the queue could not be signalled (device lost)
++                if (!submissionsSeen)
++                    return Recorded::Untracked;
++                return use->open ? Recorded::Open : Recorded::Discarded;
+             };
+-    return [] { return false; };
++    return [] { return Recorded::Untracked; };
+ }
+ void GpuLifetime::Submitted(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList* const* lists)
+ {
++    submissionsSeen = true;
+     std::lock_guard lock(impl->mutex);
+     if (impl->recordings.empty())
+         return;
+diff --git a/OptiScaler/dlssnr/DlssNr_Proxy.cpp b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+--- a/OptiScaler/dlssnr/DlssNr_Proxy.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+@@ -24,7 +24,8 @@
+     DlssNr::ModelSettings settings {};
+     unsigned int width = 0, height = 0;
+     uint64_t creationEpoch = 0;
+-    std::function<bool()> creationComplete;
++    // OptiShade (from upstream d3299ce5): what became of the command list the model's set-up was recorded on.
++    std::function<DlssNr::GpuLifetime::Recorded()> creation;
+     bool creationReady = false;
+     ID3D12Device* device = nullptr;
+     bool failed = false;
+@@ -89,14 +90,60 @@
+ {
+ namespace Proxy
+ {
++// OptiShade (from upstream d3299ce5): the model is set up on the game's command list. A list reset or released without
++// ever going to a queue set nothing up: using the model then would run it on GPU memory that was never written, so that
++// one is made again. Otherwise, as before, it may be used once the GPU has run the set-up or a later frame has begun.
++// Upstream also waits while the list is still open; that is left out here, as lists submitted where the tracker doesn't
++// see them (the DirectX 11 bridge's own) stay open to it for good and the model never ran.
++static bool SetupReady(const ProxyState& state, uint64_t epoch)
++{
++    using Recorded = DlssNr::GpuLifetime::Recorded;
++    const auto recorded = state.creation ? state.creation() : Recorded::Untracked;
++    return recorded == Recorded::Finished || (epoch != state.creationEpoch && recorded != Recorded::Discarded);
++}
++static bool SetupDiscarded(const ProxyState& state)
++{
++    return state.feature && !state.creationReady && state.creation &&
++           state.creation() == DlssNr::GpuLifetime::Recorded::Discarded;
++}
++
+ struct Context::Impl
+ {
+     ProxyState state;
+     DlssNr::GpuLifetime lifetime;
++    // OptiShade: set-ups thrown away in a row. After three the frame alone decides, as before, so a game whose
++    // submissions are partly unseen keeps its model.
++    unsigned discards = 0;
++    bool trustFrames = false;
+     bool CreationReady(uint64_t epoch)
+     {
+-        return state.creationReady = state.creationReady || epoch != state.creationEpoch ||
+-                                     (state.creationComplete && state.creationComplete());
++        if (!state.creationReady)
++            state.creationReady = trustFrames ? epoch != state.creationEpoch || SetupReady(state, epoch)
++                                              : SetupReady(state, epoch);
++        if (state.creationReady)
++            discards = 0;
++        return state.creationReady;
++    }
++    // True when the model's set-up was thrown away and it is to be made again.
++    bool RedoDiscarded(ProxyState& which, bool isNext)
++    {
++        if (trustFrames || !SetupDiscarded(which))
++            return false;
++        ++discards;
++        LOG_WARN("Neural model: the command list carrying its set-up was thrown away before it reached the GPU ({} in a "
++                 "row); it is made again",
++                 discards);
++        if (discards >= 3)
++        {
++            trustFrames = true;
++            LOG_WARN("Neural model: set-ups keep being thrown away, so a later frame is taken as the set-up having "
++                     "run, as before");
++        }
++        if (isNext)
++            RetireNext();
++        else
++            RetireState();
++        return true;
+     }
+     // OptiShade: the model with new settings, made beside the one in use, which keeps making the pictures until this
+     // one is ready. Swapping then leaves no frame without the model (a style or strength change flickered).
+@@ -174,12 +221,19 @@
+         next.width = width;
+         next.height = height;
+         next.creationEpoch = submissionEpoch;
+-        next.creationComplete = lifetime.CompletionProbe(cmdList);
++        next.creation = lifetime.RecordingProbe(cmdList);
+         LOG_WARN("Neural model: new settings (style {}, strength {:.2f}, detail {:.2f}, lighting {:.2f}) made beside "
+                  "the one in use, which keeps working until it is ready",
+                  settings.style, settings.intensity, settings.localStructure, settings.localTone);
+     }
+-    const bool nextReady = submissionEpoch != next.creationEpoch || (next.creationComplete && next.creationComplete());
++    // OptiShade: a new model whose set-up was thrown away is made again next frame; the one in use carries on.
++    if (RedoDiscarded(next, true))
++    {
++        *ready = CreationReady(submissionEpoch);
++        return true;
++    }
++    const bool nextReady = trustFrames ? submissionEpoch != next.creationEpoch || SetupReady(next, submissionEpoch)
++                                       : SetupReady(next, submissionEpoch);
+     if (!nextReady)
+     {
+         *ready = CreationReady(submissionEpoch);
+@@ -279,6 +333,8 @@
+         }
+         RetireState();
+     }
++    // OptiShade: a model whose set-up was thrown away before it reached the GPU is made again on this list.
++    RedoDiscarded(state, false);
+     if (state.params == nullptr)
+     {
+         // A dedicated parameter map populated with NGX capabilities. Unlike the deprecated
+@@ -342,7 +398,7 @@
+         state.width = width;
+         state.height = height;
+         state.creationEpoch = submissionEpoch;
+-        state.creationComplete = lifetime.CompletionProbe(cmdList);
++        state.creation = lifetime.RecordingProbe(cmdList);
+         LOG_INFO("DLSS-NR: feature created at {}x{} through {}", width, height,
+                  state.compatibility ? "direct compatibility runtime" : "NVIDIA NGX driver");
+         {
+diff --git a/tests/nr_gpu_lifetime_smoke.cpp b/tests/nr_gpu_lifetime_smoke.cpp
+--- a/tests/nr_gpu_lifetime_smoke.cpp
++++ b/tests/nr_gpu_lifetime_smoke.cpp
+@@ -50,12 +50,14 @@
+     {
+         DlssNr::GpuLifetime life;
+         life.Record(commands.Get());
+-        auto completed = life.CompletionProbe(commands.Get());
++        const auto completedProbe = life.RecordingProbe(commands.Get());
++        auto completed = [completedProbe] { return completedProbe() == DlssNr::GpuLifetime::Recorded::Finished; };
+         expect(!completed(), "unsubmitted creation became ready");
+         life.ResetRecording(commands.Get());
+         expect(!completed(), "discarded creation became ready");
+         life.Record(commands.Get());
+-        auto submitted = life.CompletionProbe(commands.Get());
++        const auto submittedProbe = life.RecordingProbe(commands.Get());
++        auto submitted = [submittedProbe] { return submittedProbe() == DlssNr::GpuLifetime::Recorded::Finished; };
+         check(queue->Wait(gate.Get(), 100));
+         queue->ExecuteCommandLists(1, lists);
+         life.Submitted(queue.Get(), 1, lists);
+diff --git a/tests/dlssnr_proxy/ProxyTests.cpp b/tests/dlssnr_proxy/ProxyTests.cpp
+--- a/tests/dlssnr_proxy/ProxyTests.cpp
++++ b/tests/dlssnr_proxy/ProxyTests.cpp
+@@ -46,8 +46,8 @@
+ DlssNr::GpuLifetime::GpuLifetime() : impl(std::make_unique<Impl>()) {}
+ DlssNr::GpuLifetime::~GpuLifetime() { Collect(); }
+ void DlssNr::GpuLifetime::Record(ID3D12GraphicsCommandList*) { impl->pending = true; }
+-std::function<bool()> DlssNr::GpuLifetime::CompletionProbe(ID3D12GraphicsCommandList*)
+-{ return [] { return CompletionMock::complete; }; }
++std::function<DlssNr::GpuLifetime::Recorded()> DlssNr::GpuLifetime::RecordingProbe(ID3D12GraphicsCommandList*)
++{ return [] { return CompletionMock::complete ? DlssNr::GpuLifetime::Recorded::Finished : DlssNr::GpuLifetime::Recorded::Untracked; }; }
+ void DlssNr::GpuLifetime::Submitted(ID3D12CommandQueue*, UINT, ID3D12CommandList* const*) {}
+ void DlssNr::GpuLifetime::ResetRecording(ID3D12CommandList*) { impl->pending = false; Collect(); }
+ void DlssNr::GpuLifetime::BeginGeneration() {} // Recording/fence generations are tested with the real helper.

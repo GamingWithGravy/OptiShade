@@ -1,0 +1,26 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -7014,6 +7014,12 @@
+                 constexpr D3D12_RESOURCE_STATES kParked = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
+                 if (colourToDlss)
+                     Barrier(g.tex12[SLOT_COLOR], kParked, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++                // OptiShade: the effect's own depth, motion and mask are parked by ReShade the same way and go to the
++                // evaluate as they are (zero-copy): the same hand-over, and back.
++                ID3D12Resource *const guides[3] = { depth, mv, g.mask_ok ? mask : nullptr };
++                for (ID3D12Resource *guide : guides)
++                    if (guide != nullptr)
++                        Barrier(guide, kParked, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+ 
+                 NVSDK_NGX_D3D12_DLSS_Eval_Params ep = {};
+                 ep.Feature.pInColor  = BridgeColorIn();
+@@ -7045,6 +7051,9 @@
+                     BridgeEncodePrivate12();
+                     if (colourToDlss)
+                         Barrier(g.tex12[SLOT_COLOR], D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, kParked);
++                    for (ID3D12Resource *guide : guides)
++                        if (guide != nullptr)
++                            Barrier(guide, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, kParked);
+                     submitted = EndCommands();
+                 }
+ 

@@ -1,0 +1,14 @@
+diff --git a/OptiScaler/dlssnr/DlssNr_Proxy.cpp b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+--- a/OptiScaler/dlssnr/DlssNr_Proxy.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+@@ -150,6 +150,10 @@
+     // OptiShade: the model reads its settings only when it is made, and making it holds the game's frame up. Settings
+     // changed close together (a few clicks, several sliders) wait until they have been the same for a moment, and
+     // the model is made once; the one before keeps working meanwhile. A new size or device can't wait.
++    // OptiShade: settings back to the ones the model was made with end any wait; a wait left standing made the next
++    // change to the same value count as long settled and rebuild at once (two presets compared click by click).
++    if (state.feature && state.settings == settings)
++        state.waitingSince = 0;
+     if (state.feature && state.settings != settings && state.device == device && state.width == width &&
+         state.height == height)
+     {

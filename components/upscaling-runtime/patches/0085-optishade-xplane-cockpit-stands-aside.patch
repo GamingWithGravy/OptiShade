@@ -1,0 +1,42 @@
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -171,7 +171,7 @@ std::array<Live, LIVES> lives;
+ std::vector<std::pair<uint64_t, Live>> oldLives;
+ VkImage liveImage = VK_NULL_HANDLE;
+ OptiShadeXPlaneFrame current;
+-bool currentValid = false, feedWas = false, freshStart = true;
++bool currentValid = false, feedWas = false, freshStart = true, inCockpit = false;
+ Pose lastPose;
+ uint64_t lastPoseFrame = 0, given = 0, missed = 0, jumps = 0;
+ ULONGLONG lastSaid = 0;
+@@ -1047,6 +1047,20 @@ void CurrentFrame(bool asked, const Shot& shot)
+         ++missed;
+         return;
+     }
++    // OptiShade: in a view from inside the aircraft, X-Plane's windscreen writes depth, so the world outside reads as
++    // a surface a metre away that moves with the aircraft. Its motion would be wrong, and the sky and scenery through
++    // the glass would smear: the game's own inputs are used there, as with the option off. Outside views keep these.
++    if (!now.external)
++    {
++        if (!inCockpit)
++            Log("Inside the aircraft: X-Plane's depth and motion stand aside (the windscreen hides the world's depth).");
++        inCockpit = true;
++        freshStart = true;
++        return;
++    }
++    if (inCockpit)
++        Log("Outside the aircraft: X-Plane's depth and motion are used again.");
++    inCockpit = false;
+     bool jumped = freshStart || lastPoseFrame + 1 != frame || lastPose.viewType != now.viewType ||
+                   lastPose.external != now.external;
+     if (!jumped)
+@@ -1792,6 +1806,8 @@ std::string OptiShadeXPlane::FitText()
+ std::string OptiShadeXPlane::FeedText()
+ {
+     std::scoped_lock guard(lock);
++    if (feedText == "In use" && inCockpit)
++        return "On in outside views. In the cockpit the game's own are used: X-Plane's windscreen hides the world's depth";
+     return feedText;
+ }
+ 

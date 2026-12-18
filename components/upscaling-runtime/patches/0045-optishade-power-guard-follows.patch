@@ -1,0 +1,3089 @@
+diff --git a/OptiScaler/OptiScaler.vcxproj b/OptiScaler/OptiScaler.vcxproj
+--- a/OptiScaler/OptiScaler.vcxproj
++++ b/OptiScaler/OptiScaler.vcxproj
+@@ -1,1013 +1,1014 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+-  <ItemGroup Label="ProjectConfigurations">
+-    <ProjectConfiguration Include="Debug|Win32">
+-      <Configuration>Debug</Configuration>
+-      <Platform>Win32</Platform>
+-    </ProjectConfiguration>
+-    <ProjectConfiguration Include="ReleaseDebug|Win32">
+-      <Configuration>ReleaseDebug</Configuration>
+-      <Platform>Win32</Platform>
+-    </ProjectConfiguration>
+-    <ProjectConfiguration Include="ReleaseDebug|x64">
+-      <Configuration>ReleaseDebug</Configuration>
+-      <Platform>x64</Platform>
+-    </ProjectConfiguration>
+-    <ProjectConfiguration Include="Release|Win32">
+-      <Configuration>Release</Configuration>
+-      <Platform>Win32</Platform>
+-    </ProjectConfiguration>
+-    <ProjectConfiguration Include="Debug|x64">
+-      <Configuration>Debug</Configuration>
+-      <Platform>x64</Platform>
+-    </ProjectConfiguration>
+-    <ProjectConfiguration Include="Release|x64">
+-      <Configuration>Release</Configuration>
+-      <Platform>x64</Platform>
+-    </ProjectConfiguration>
+-  </ItemGroup>
+-  <PropertyGroup Label="Globals">
+-    <VCProjectVersion>16.0</VCProjectVersion>
+-    <Keyword>Win32Proj</Keyword>
+-    <ProjectGuid>{8d2b73fb-eecd-45ce-b8e5-335610462f58}</ProjectGuid>
+-    <RootNamespace>OptiScaler</RootNamespace>
+-    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+-  </PropertyGroup>
+-  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+-    <ConfigurationType>DynamicLibrary</ConfigurationType>
+-    <UseDebugLibraries>true</UseDebugLibraries>
+-    <PlatformToolset>v143</PlatformToolset>
+-    <CharacterSet>Unicode</CharacterSet>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+-    <ConfigurationType>DynamicLibrary</ConfigurationType>
+-    <UseDebugLibraries>false</UseDebugLibraries>
+-    <PlatformToolset>v143</PlatformToolset>
+-    <WholeProgramOptimization>true</WholeProgramOptimization>
+-    <CharacterSet>Unicode</CharacterSet>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|Win32'" Label="Configuration">
+-    <ConfigurationType>DynamicLibrary</ConfigurationType>
+-    <UseDebugLibraries>false</UseDebugLibraries>
+-    <PlatformToolset>v143</PlatformToolset>
+-    <WholeProgramOptimization>true</WholeProgramOptimization>
+-    <CharacterSet>Unicode</CharacterSet>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+-    <ConfigurationType>DynamicLibrary</ConfigurationType>
+-    <UseDebugLibraries>true</UseDebugLibraries>
+-    <PlatformToolset>v143</PlatformToolset>
+-    <CharacterSet>Unicode</CharacterSet>
+-    <MSVCPreviewEnabled>false</MSVCPreviewEnabled>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+-    <ConfigurationType>DynamicLibrary</ConfigurationType>
+-    <UseDebugLibraries>false</UseDebugLibraries>
+-    <PlatformToolset>v143</PlatformToolset>
+-    <WholeProgramOptimization>true</WholeProgramOptimization>
+-    <CharacterSet>Unicode</CharacterSet>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'" Label="Configuration">
+-    <ConfigurationType>DynamicLibrary</ConfigurationType>
+-    <UseDebugLibraries>false</UseDebugLibraries>
+-    <PlatformToolset>v143</PlatformToolset>
+-    <WholeProgramOptimization>true</WholeProgramOptimization>
+-    <CharacterSet>Unicode</CharacterSet>
+-  </PropertyGroup>
+-  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+-  <ImportGroup Label="ExtensionSettings">
+-  </ImportGroup>
+-  <ImportGroup Label="Shared">
+-  </ImportGroup>
+-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+-  </ImportGroup>
+-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+-  </ImportGroup>
+-  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|Win32'" Label="PropertySheets">
+-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+-  </ImportGroup>
+-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+-  </ImportGroup>
+-  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+-  </ImportGroup>
+-  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'" Label="PropertySheets">
+-    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+-  </ImportGroup>
+-  <PropertyGroup Label="UserMacros" />
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+-    <IncludePath>$(SolutionDir)external\simpleini;$(SolutionDir)\external\nvngx_dlss_sdk;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)\external\vulkan\include;$(SolutionDir)\external\xess\inc\xess;$(IncludePath)</IncludePath>
+-    <LibraryPath>$(SolutionDir)\external\xess\lib;$(LibraryPath)</LibraryPath>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+-    <IncludePath>$(SolutionDir)external\simpleini;$(SolutionDir)\external\nvngx_dlss_sdk;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)\external\vulkan\include;$(SolutionDir)\external\xess\inc\xess;$(IncludePath)</IncludePath>
+-    <LibraryPath>$(SolutionDir)\external\xess\lib;$(LibraryPath)</LibraryPath>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|Win32'">
+-    <IncludePath>$(SolutionDir)external\simpleini;$(SolutionDir)\external\nvngx_dlss_sdk;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)\external\vulkan\include;$(SolutionDir)\external\xess\inc\xess;$(IncludePath)</IncludePath>
+-    <LibraryPath>$(SolutionDir)\external\xess\lib;$(LibraryPath)</LibraryPath>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+-    <IncludePath>$(ProjectDir);$(ProjectDir)include\;$(SolutionDir)external\vulkan\include;$(SolutionDir)external\nvngx_dlss_sdk;$(SolutionDir)external\xess\inc\xess;$(SolutionDir)external\xess\inc\xell;$(SolutionDir)external\xess\inc\xess_fg;$(SolutionDir)external\FidelityFX-SDK\ffx-api\include\ffx_api;$(SolutionDir)external\simpleini;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)external\spdlog\include;$(SolutionDir)external\freetype;$(SolutionDir)external\streamline;$(SolutionDir)external\streamline1;$(SolutionDir)external\nvapi;$(SolutionDir)external\nlohmann;$(SolutionDir)external\fakenvapi;$(SolutionDir)external\magic_enum\include\magic_enum;$(SolutionDir)external\AntiLag2-SDK;$(SolutionDir)external\latencyflex;$(IncludePath)</IncludePath>
+-    <LibraryPath>$(ProjectDir)library\fsr2;$(ProjectDir)library\fsr2_212;$(ProjectDir)library\fsr31;$(ProjectDir)library\vulkan;$(ProjectDir)library\d3dx;$(ProjectDir)library\detours;$(SolutionDir)external\xess\lib;$(SolutionDir)external\freetype;$(LibraryPath)</LibraryPath>
+-    <IntDir>.\x64\Debug\</IntDir>
+-    <TargetExt>.dll</TargetExt>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+-    <IncludePath>$(ProjectDir);$(ProjectDir)include\;$(SolutionDir)external\vulkan\include;$(SolutionDir)external\nvngx_dlss_sdk;$(SolutionDir)external\xess\inc\xess;$(SolutionDir)external\xess\inc\xell;$(SolutionDir)external\xess\inc\xess_fg;$(SolutionDir)external\FidelityFX-SDK\ffx-api\include\ffx_api;$(SolutionDir)external\simpleini;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)external\spdlog\include;$(SolutionDir)external\freetype;$(SolutionDir)external\streamline;$(SolutionDir)external\streamline1;$(SolutionDir)external\nvapi;$(SolutionDir)external\nlohmann;$(SolutionDir)external\fakenvapi;$(SolutionDir)external\magic_enum\include\magic_enum;$(SolutionDir)external\AntiLag2-SDK;$(SolutionDir)external\latencyflex;$(IncludePath)</IncludePath>
+-    <LibraryPath>$(ProjectDir)library\fsr2;$(ProjectDir)library\fsr2_212;$(ProjectDir)library\fsr31;$(ProjectDir)library\vulkan;$(ProjectDir)library\d3dx;$(ProjectDir)library\detours;$(SolutionDir)external\xess\lib;$(SolutionDir)external\freetype;$(LibraryPath)</LibraryPath>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">
+-    <IncludePath>$(ProjectDir);$(ProjectDir)include\;$(SolutionDir)external\vulkan\include;$(SolutionDir)external\nvngx_dlss_sdk;$(SolutionDir)external\xess\inc\xess;$(SolutionDir)external\xess\inc\xell;$(SolutionDir)external\xess\inc\xess_fg;$(SolutionDir)external\FidelityFX-SDK\ffx-api\include\ffx_api;$(SolutionDir)external\simpleini;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)external\spdlog\include;$(SolutionDir)external\freetype;$(SolutionDir)external\streamline;$(SolutionDir)external\streamline1;$(SolutionDir)external\nvapi;$(SolutionDir)external\nlohmann;$(SolutionDir)external\fakenvapi;$(SolutionDir)external\magic_enum\include\magic_enum;$(SolutionDir)external\AntiLag2-SDK;$(SolutionDir)external\latencyflex;$(IncludePath)</IncludePath>
+-    <LibraryPath>$(ProjectDir)library\fsr2;$(ProjectDir)library\fsr2_212;$(ProjectDir)library\fsr31;$(ProjectDir)library\vulkan;$(ProjectDir)library\d3dx;$(ProjectDir)library\detours;$(SolutionDir)external\xess\lib;$(SolutionDir)external\freetype;$(LibraryPath)</LibraryPath>
+-  </PropertyGroup>
+-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+-    <ClCompile>
+-      <WarningLevel>Level3</WarningLevel>
+-      <SDLCheck>true</SDLCheck>
+-      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+-      <ConformanceMode>true</ConformanceMode>
+-      <PrecompiledHeader>Use</PrecompiledHeader>
+-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+-      <LanguageStandard>stdcpplatest</LanguageStandard>
+-    </ClCompile>
+-    <Link>
+-      <SubSystem>Windows</SubSystem>
+-      <GenerateDebugInformation>true</GenerateDebugInformation>
+-      <EnableUAC>false</EnableUAC>
+-      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
+-    </Link>
+-  </ItemDefinitionGroup>
+-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+-    <ClCompile>
+-      <WarningLevel>Level3</WarningLevel>
+-      <FunctionLevelLinking>true</FunctionLevelLinking>
+-      <IntrinsicFunctions>true</IntrinsicFunctions>
+-      <SDLCheck>true</SDLCheck>
+-      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+-      <ConformanceMode>true</ConformanceMode>
+-      <PrecompiledHeader>Use</PrecompiledHeader>
+-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+-      <LanguageStandard>stdcpplatest</LanguageStandard>
+-    </ClCompile>
+-    <Link>
+-      <SubSystem>Windows</SubSystem>
+-      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+-      <OptimizeReferences>true</OptimizeReferences>
+-      <GenerateDebugInformation>true</GenerateDebugInformation>
+-      <EnableUAC>false</EnableUAC>
+-      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
+-    </Link>
+-  </ItemDefinitionGroup>
+-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|Win32'">
+-    <ClCompile>
+-      <WarningLevel>Level3</WarningLevel>
+-      <FunctionLevelLinking>true</FunctionLevelLinking>
+-      <IntrinsicFunctions>true</IntrinsicFunctions>
+-      <SDLCheck>true</SDLCheck>
+-      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+-      <ConformanceMode>true</ConformanceMode>
+-      <PrecompiledHeader>Use</PrecompiledHeader>
+-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+-      <LanguageStandard>stdcpplatest</LanguageStandard>
+-    </ClCompile>
+-    <Link>
+-      <SubSystem>Windows</SubSystem>
+-      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+-      <OptimizeReferences>true</OptimizeReferences>
+-      <GenerateDebugInformation>true</GenerateDebugInformation>
+-      <EnableUAC>false</EnableUAC>
+-      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
+-    </Link>
+-  </ItemDefinitionGroup>
+-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
+-    <ClCompile>
+-      <WarningLevel>Level3</WarningLevel>
+-      <SDLCheck>true</SDLCheck>
+-      <PreprocessorDefinitions>_DEBUG;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+-      <ConformanceMode>true</ConformanceMode>
+-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+-      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+-      <RuntimeTypeInfo>false</RuntimeTypeInfo>
+-      <LanguageStandard>stdcpplatest</LanguageStandard>
+-      <PrecompiledHeader>Use</PrecompiledHeader>
+-      <PrecompiledHeaderOutputFile>$(IntDir)$(TargetName).pch</PrecompiledHeaderOutputFile>
+-      <AdditionalOptions>/w34996 %(AdditionalOptions)</AdditionalOptions>
+-    </ClCompile>
+-    <Link>
+-      <SubSystem>Windows</SubSystem>
+-      <GenerateDebugInformation>true</GenerateDebugInformation>
+-      <EnableUAC>false</EnableUAC>
+-      <AdditionalDependencies>winhttp.lib;WindowsApp.lib;Dbghelp.lib;dxgi.lib;d3d11.lib;d3d12.lib;vulkan-1.lib;dxguid.lib;freetype.lib;ffx_fsr2_api_x64d.lib;ffx_fsr2_api_dx11_x64d.lib;ffx_fsr2_api_dx12_x64d.lib;ffx_fsr2_api_vk_x64d.lib;ffx_fsr2_212_api_dx12_x64d.lib;ffx_fsr2_212_api_vk_x64d.lib;ffx_fsr2_212_api_x64d.lib;d3dcompiler.lib;d3dx11.lib;ffx_backend_dx11_x64d.lib;ffx_fsr3_x64d.lib;ffx_fsr3upscaler_x64d.lib;ffx_opticalflow_x64d.lib;ffx_frameinterpolation_x64d.lib;%(AdditionalDependencies)</AdditionalDependencies>
+-      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
+-      <DelayLoadDLLs>vulkan-1.dll;dxgi.dll;d3d12.dll;D3DCOMPILER_47.dll</DelayLoadDLLs>
+-      <StackReserveSize>
+-      </StackReserveSize>
+-      <StackCommitSize>
+-      </StackCommitSize>
+-      <AdditionalOptions>/ignore:4099</AdditionalOptions>
+-    </Link>
+-    <PreBuildEvent>
+-      <Command>
+-      </Command>
+-    </PreBuildEvent>
+-    <ResourceCompile>
+-      <PreprocessorDefinitions>_DEBUG ;_UNICODE;UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+-    </ResourceCompile>
+-  </ItemDefinitionGroup>
+-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+-    <ClCompile>
+-      <WarningLevel>Level3</WarningLevel>
+-      <SDLCheck>true</SDLCheck>
+-      <PreprocessorDefinitions>NDEBUG;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+-      <ConformanceMode>true</ConformanceMode>
+-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+-      <FloatingPointModel>Fast</FloatingPointModel>
+-      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+-      <LanguageStandard>stdcpplatest</LanguageStandard>
+-      <PrecompiledHeader>Use</PrecompiledHeader>
+-      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+-      <AdditionalOptions>/w34996 %(AdditionalOptions)</AdditionalOptions>
+-    </ClCompile>
+-    <Link>
+-      <SubSystem>Windows</SubSystem>
+-      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+-      <OptimizeReferences>true</OptimizeReferences>
+-      <GenerateDebugInformation>false</GenerateDebugInformation>
+-      <EnableUAC>false</EnableUAC>
+-      <AdditionalDependencies>winhttp.lib;WindowsApp.lib;Dbghelp.lib;dxgi.lib;d3d11.lib;d3d12.lib;vulkan-1.lib;dxguid.lib;freetype.lib;ffx_fsr2_api_x64.lib;ffx_fsr2_api_dx11_x64.lib;ffx_fsr2_api_dx12_x64.lib;ffx_fsr2_api_vk_x64.lib;ffx_fsr2_212_api_dx12_x64.lib;ffx_fsr2_212_api_vk_x64.lib;ffx_fsr2_212_api_x64.lib;d3dcompiler.lib;ffx_backend_dx11_x64.lib;ffx_fsr3_x64.lib;ffx_frameinterpolation_x64.lib;ffx_fsr3upscaler_x64.lib;ffx_opticalflow_x64.lib;%(AdditionalDependencies)</AdditionalDependencies>
+-      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
+-      <DelayLoadDLLs>vulkan-1.dll;dxgi.dll;d3d12.dll;D3DCOMPILER_47.dll</DelayLoadDLLs>
+-      <AdditionalOptions>/ignore:4099</AdditionalOptions>
+-    </Link>
+-    <PostBuildEvent>
+-      <Command>md $(SolutionDir)x64\Release\a\
+-move $(SolutionDir)x64\Release\$(TargetFileName) $(SolutionDir)x64\Release\a\
+-md $(SolutionDir)x64\Release\a\Licenses
+-del /Q $(SolutionDir)x64\Release\a\Licenses\*.*
+-copy $(SolutionDir)external\xess\LICENSE.txt $(SolutionDir)x64\Release\a\Licenses\XeSS_LICENSE.txt /Y
+-copy "$(SolutionDir)Licenses\RenoDX_ATTRIBUTION.txt" $(SolutionDir)x64\Release\a\Licenses\ /Y
+-copy "$(SolutionDir)Licenses\MFGUnlock_LICENSE.txt" $(SolutionDir)x64\Release\a\Licenses\ /Y
+-md $(SolutionDir)x64\Release\a\OptiScaler
+-copy $(SolutionDir)external\xess\bin\*.dll $(SolutionDir)x64\Release\a\OptiScaler\ /Y
+-copy $(SolutionDir)external\FidelityFX-SDK\docs\license.md $(SolutionDir)x64\Release\a\OptiScaler\Licenses\FidelityFX_v1_LICENSE.md /Y
+-copy $(SolutionDir)external\FidelityFX-SDK\PrebuiltSignedDLL\amd_fidelityfx_vk.dll $(SolutionDir)x64\Release\a\OptiScaler\ /Y
+-copy $(SolutionDir)external\FidelityFX-SDK-v2\Kits\FidelityFX\signedbin\amd_fidelityfx_loader_dx12.dll $(SolutionDir)x64\Release\a\OptiScaler\ /Y
+-copy $(SolutionDir)external\FidelityFX-SDK-v2\Kits\FidelityFX\signedbin\amd_fidelityfx_upscaler_dx12.dll $(SolutionDir)x64\Release\a\OptiScaler\ /Y
+-copy $(SolutionDir)external\FidelityFX-SDK-v2\Kits\FidelityFX\signedbin\amd_fidelityfx_framegeneration_dx12.dll $(SolutionDir)x64\Release\a\OptiScaler\ /Y
+-copy $(SolutionDir)external\FidelityFX-SDK-v2\docs\license.md $(SolutionDir)x64\Release\a\Licenses\FidelityFX_v2_LICENSE.md /Y
+-copy $(SolutionDir)OptiScaler.ini $(SolutionDir)x64\Release\a\ /Y
+-copy $(SolutionDir)setup_windows.bat $(SolutionDir)x64\Release\a\ /Y
+-copy $(SolutionDir)setup_linux.sh $(SolutionDir)x64\Release\a\ /Y
+-md $(SolutionDir)x64\Release\a\OptiScaler\D3D12_OptiScaler\
+-copy "$(SolutionDir)external\directx_agility_sdk\lib\*.dll" $(SolutionDir)x64\Release\a\OptiScaler\D3D12_OptiScaler\ /Y
+-copy "$(SolutionDir)external\directx_agility_sdk\LICENSE.txt" $(SolutionDir)x64\Release\a\Licenses\DirectX_LICENSE.txt /Y
+-copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y</Command>
+-    </PostBuildEvent>
+-    <PreBuildEvent>
+-      <Command>powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $date = Get-Date -Format 'yyyyMMdd_HHmmss'; $commit = (git -C '$(SolutionDir)' rev-parse --short HEAD 2&gt;$null); if (-not $commit) { $commit = 'unknown' }; function Write-Retry([string]$path, [string]$value) { for ($i = 0; $i -lt 30; $i++) { try { [System.IO.File]::WriteAllText($path, $value + [Environment]::NewLine, [System.Text.Encoding]::ASCII); return } catch [System.IO.IOException] { if ($i -eq 29) { throw }; Start-Sleep -Milliseconds 100 } } }; Write-Retry '$(ProjectDir)resource_build_date.h' ('#define VER_BUILD_DATE \"' + $date + '\"'); Write-Retry '$(ProjectDir)resource_build_commit.h' ('#define VER_BUILD_COMMIT \"' + $commit + '\"');"</Command>
+-    </PreBuildEvent>
+-  </ItemDefinitionGroup>
+-  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">
+-    <ClCompile>
+-      <WarningLevel>Level3</WarningLevel>
+-      <SDLCheck>true</SDLCheck>
+-      <PreprocessorDefinitions>NODEBUG;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+-      <ConformanceMode>true</ConformanceMode>
+-      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+-      <FloatingPointModel>Fast</FloatingPointModel>
+-      <LanguageStandard>stdcpplatest</LanguageStandard>
+-      <PrecompiledHeader>Use</PrecompiledHeader>
+-      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
+-      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+-      <AdditionalOptions>/w34996 %(AdditionalOptions)</AdditionalOptions>
+-    </ClCompile>
+-    <Link>
+-      <SubSystem>Windows</SubSystem>
+-      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+-      <OptimizeReferences>true</OptimizeReferences>
+-      <GenerateDebugInformation>true</GenerateDebugInformation>
+-      <EnableUAC>false</EnableUAC>
+-      <AdditionalDependencies>winhttp.lib;WindowsApp.lib;Dbghelp.lib;dxgi.lib;d3d11.lib;d3d12.lib;vulkan-1.lib;dxguid.lib;freetype.lib;ffx_fsr2_api_x64.lib;ffx_fsr2_api_dx11_x64.lib;ffx_fsr2_api_dx12_x64.lib;ffx_fsr2_api_vk_x64.lib;ffx_fsr2_212_api_dx12_x64.lib;ffx_fsr2_212_api_vk_x64.lib;ffx_fsr2_212_api_x64.lib;d3dcompiler.lib;ffx_backend_dx11_x64.lib;ffx_fsr3_x64.lib;ffx_frameinterpolation_x64.lib;ffx_fsr3upscaler_x64.lib;ffx_opticalflow_x64.lib;%(AdditionalDependencies)</AdditionalDependencies>
+-      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
+-      <DelayLoadDLLs>vulkan-1.dll;dxgi.dll;d3d12.dll;D3DCOMPILER_47.dll</DelayLoadDLLs>
+-      <AdditionalOptions>/ignore:4099</AdditionalOptions>
+-    </Link>
+-    <PostBuildEvent>
+-      <Command>powershell -Command "$timestamp = Get-Date -Format 'yyyyMMdd_HHmmss'; $fileName = '$(OutDir)OptiScaler_' + $timestamp + '.7z'; $backupFileName = '$(OutDir)OptiScaler_' + $timestamp + '_Backup.7z'; &amp; '7z.exe' a -t7z $fileName '$(TargetPath)'; &amp; '7z.exe' a -t7z $backupFileName '$(OutDir)$(TargetName).*'"</Command>
+-    </PostBuildEvent>
+-    <PreBuildEvent>
+-      <Command>powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $date = Get-Date -Format 'yyyyMMdd_HHmmss'; $commit = (git -C '$(SolutionDir)' rev-parse --short HEAD 2&gt;$null); if (-not $commit) { $commit = 'unknown' }; function Write-Retry([string]$path, [string]$value) { for ($i = 0; $i -lt 30; $i++) { try { [System.IO.File]::WriteAllText($path, $value + [Environment]::NewLine, [System.Text.Encoding]::ASCII); return } catch [System.IO.IOException] { if ($i -eq 29) { throw }; Start-Sleep -Milliseconds 100 } } }; Write-Retry '$(ProjectDir)resource_build_date.h' ('#define VER_BUILD_DATE \"' + $date + '\"'); Write-Retry '$(ProjectDir)resource_build_commit.h' ('#define VER_BUILD_COMMIT \"' + $commit + '\"');"</Command>
+-    </PreBuildEvent>
+-  </ItemDefinitionGroup>
+-  <PropertyGroup>
+-    <OptiScalerRtx40Mfg Condition="'$(OptiScalerRtx40Mfg)'==''">false</OptiScalerRtx40Mfg>
+-  </PropertyGroup>
+-  <PropertyGroup Condition="'$(OptiScalerRtx40Mfg)'=='true'">
+-    <OutDir>$(SolutionDir)$(Platform)\$(Configuration)-RTX40-MFG\</OutDir>
+-    <IntDir>$(Platform)\$(Configuration)-RTX40-MFG\</IntDir>
+-  </PropertyGroup>
+-  <ItemDefinitionGroup Condition="'$(OptiScalerRtx40Mfg)'=='true'">
+-    <ClCompile>
+-      <PreprocessorDefinitions>OPTISCALER_RTX40_MFG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+-    </ClCompile>
+-  </ItemDefinitionGroup>
+-  <Target Name="ValidateRtx40MfgFlag" BeforeTargets="PrepareForBuild">
+-    <Error Condition="'$(OptiScalerRtx40Mfg)'!='true' and '$(OptiScalerRtx40Mfg)'!='false'"
+-           Text="OptiScalerRtx40Mfg must be true or false." />
+-  </Target>
+-  <ItemGroup>
+-    <ClCompile Include="dlssnr\DlssNr_CompatibilityRuntime.cpp" />
+-    <ClCompile Include="dlssnr\DlssNr_CompatibilityRuntimePaths.cpp" />
+-    <ClInclude Include="dlssnr\DlssNr_CompatibilityRuntime.h" />
+-    <ClInclude Include="dlssnr\DlssNr_RuntimeImports.h" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <ClInclude Include="framegen\nvngx\Nvngx_Combo.h" />
+-    <ClInclude Include="fsr4\FSR4Upgrade.h" />
+-    <ClInclude Include="gpu_time\GpuTime_Dx11.h" />
+-    <ClInclude Include="gpu_time\GpuTime_Dx12.h" />
+-    <ClInclude Include="hooks\Amdxc64_Hooks.h" />
+-    <ClInclude Include="DllNames.h" />
+-    <ClInclude Include="BuildInfo.h" />
+-    <ClInclude Include="exports\d3d12.h" />
+-    <ClInclude Include="exports\dbghelp.h" />
+-    <ClInclude Include="exports\dxgi.h" />
+-    <ClInclude Include="exports\exports.h" />
+-    <ClInclude Include="exports\shared.h" />
+-    <ClInclude Include="exports\version.h" />
+-    <ClInclude Include="exports\winhttp.h" />
+-    <ClInclude Include="exports\wininet.h" />
+-    <ClInclude Include="exports\winmm.h" />
+-    <ClInclude Include="framegen\dlssg\DLSSG_Dx12.h" />
+-    <ClInclude Include="dlssnr\DlssNr_Exposure.h" />
+-    <ClInclude Include="gpu_time\Vitals.h" />
+-    <ClInclude Include="framegen\dlssg\MfgUnlock.h" />
+-    <ClInclude Include="framegen\dlssg\Kcd2Hdr.h" />
+-    <ClInclude Include="framegen\dlssg\MfgUnlockFlip.h" />
+-    <ClInclude Include="framegen\dlssg\MfgUnlockMethod.h" />
+-    <ClInclude Include="framegen\dlssg\MfgUnlockPlugin.h" />
+-    <ClInclude Include="framegen\dlssg\MfgUnlockProvider.h" />
+-    <ClInclude Include="framegen\dlssg\MfgUnlockPtx.h" />
+-    <ClInclude Include="dlssnr\PassProfiles.h" />
+-    <ClInclude Include="dlssnr\DlssNr_ModelParameters.h" />
+-    <ClInclude Include="framegen\ffx\FSRFG_Dx12.h" />
+-    <ClInclude Include="framegen\IFGFeature.h" />
+-    <ClInclude Include="framegen\IFGFeature_Dx12.h" />
+-    <ClInclude Include="framegen\nvngx\Nvngx_FG.h" />
+-    <ClInclude Include="fsr4\FSR4ModelSelection.h" />
+-    <ClInclude Include="hooks\D3D12_Hooks.h" />
+-    <ClInclude Include="hooks\DxgiFactory_Hooks.h" />
+-    <ClInclude Include="hooks\DxgiSwapchainSizing.h" />
+-    <ClInclude Include="hooks\DxgiFactory_WrappedCalls.h" />
+-    <ClInclude Include="hooks\Dxgi_Hooks.h" />
+-    <ClInclude Include="hooks\FG_Hooks.h" />
+-    <ClInclude Include="hooks\Hook_Utils.h" />
+-    <ClInclude Include="hooks\LibraryLoad_Hooks.h" />
+-    <ClInclude Include="hooks\CommandBuffer_StateTracker.h" />
+-    <ClInclude Include="framegen\nvngx\IFGNvngx.h" />
+-    <ClInclude Include="shaders\hud_copy\HudCopy_Vk.h" />
+-    <ClInclude Include="inputs\FG\Streamline_Inputs_Sl1_Dx12.h" />
+-    <ClInclude Include="include\device_info\device_info.hpp" />
+-    <ClInclude Include="inputs\FG\Upscaler_Inputs_Dx11wDx12.h" />
+-    <ClInclude Include="low_latency\input\input_common.h" />
+-    <ClInclude Include="low_latency\input\input_reflex.h" />
+-    <ClInclude Include="low_latency\input\input_xell.h" />
+-    <ClInclude Include="low_latency\input\input_antilag2.h" />
+-    <ClInclude Include="shaders\hud_copy\precompile\HudCopy_Shader_Vk.h" />
+-    <ClInclude Include="shaders\magnifier\Magnifier_Dx11.h" />
+-    <ClInclude Include="menu\input\input_system.h" />
+-    <ClInclude Include="menu\input\input_system_internal.h" />
+-    <ClInclude Include="framegen\nvngx\Nvngx_FFX.h" />
+-    <ClInclude Include="framegen\nvngx\Nvngx_Nukems.h" />
+-    <ClInclude Include="framegen\nvngx\Nvngx_DllProxy.h" />
+-    <ClInclude Include="framegen\nvngx\Nvngx_Arturs.h" />
+-    <ClInclude Include="shaders\hudless_compare_compute\HCC_Common.h" />
+-    <ClInclude Include="shaders\hudless_compare_compute\HCC_Dx12.h" />
+-    <ClInclude Include="hooks\Xell_Hooks.h" />
+-    <ClInclude Include="low_latency\ll_util.h" />
+-    <ClInclude Include="nvapi\fakenvapi\log.h" />
+-    <ClInclude Include="nvapi\fakenvapi\low_latency.h" />
+-    <ClInclude Include="low_latency\low_latency_tech\ll_antilag2.h" />
+-    <ClInclude Include="low_latency\low_latency_tech\ll_antilag_vk.h" />
+-    <ClInclude Include="low_latency\low_latency_tech\ll_latencyflex.h" />
+-    <ClInclude Include="low_latency\low_latency_tech\ll_xell.h" />
+-    <ClInclude Include="low_latency\low_latency_tech\low_latency_tech.h" />
+-    <ClInclude Include="nvapi\fakenvapi\nvapi_calls.h" />
+-    <ClInclude Include="proxies\Streamline_Proxy.h" />
+-    <ClInclude Include="shaders\magnifier\Magnifier_Common.h" />
+-    <ClInclude Include="shaders\magnifier\Magnifier_Dx12.h" />
+-    <ClInclude Include="shaders\magnifier\Magnifier_Vk.h" />
+-    <ClInclude Include="shaders\magnifier\precompile\Magnifier_Shader_Vk.h" />
+-    <ClInclude Include="shaders\rcas\precompile\da_das_sharpen_Shader.h" />
+-    <ClInclude Include="shaders\rcas\precompile\da_das_sharpen_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\rcas\precompile\da_das_sharpen_Shader_Vk.h" />
+-    <ClInclude Include="shaders\rcas\precompile\da_rcas_sharpen_Shader.h" />
+-    <ClInclude Include="shaders\rcas\precompile\da_rcas_sharpen_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\rcas\precompile\da_rcas_sharpen_Shader_Vk.h" />
+-    <ClInclude Include="shaders\rcas\precompile\RCAS_Shader.h" />
+-    <ClInclude Include="shaders\rcas\precompile\RCAS_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\rcas\precompile\RCAS_Shader_Vk.h" />
+-    <ClInclude Include="shaders\rcas\shaders\DA_DAS_Shader.h" />
+-    <ClInclude Include="shaders\rcas\shaders\DA_RCAS_Shader.h" />
+-    <ClInclude Include="shaders\rcas\shaders\RCAS_Shader.h" />
+-    <ClInclude Include="shaders\Shader_Common.h" />
+-    <ClInclude Include="misc\SkipSpoof.h" />
+-    <ClInclude Include="shaders\Shader_Dx11.h" />
+-    <ClInclude Include="spoofing\User32_Spoofing.h" />
+-    <ClInclude Include="hooks\VulkanwDx12_Hooks.h" />
+-    <ClInclude Include="misc\IdentifyGpu.h" />
+-    <ClInclude Include="inputs\FSR2_Dx11.h" />
+-    <ClInclude Include="inputs\FSR2_Vk.h" />
+-    <ClInclude Include="inputs\XeSS_Dx11.h" />
+-    <ClInclude Include="MathUtils.h" />
+-    <ClInclude Include="OptiTypes.h" />
+-    <ClInclude Include="shaders\depth_invert\DI_Common.h" />
+-    <ClInclude Include="shaders\depth_invert\DI_Dx12.h" />
+-    <ClInclude Include="shaders\depth_invert\precompiled\DI_Shader.h" />
+-    <ClInclude Include="shaders\depth_transfer\DT_Vk.h" />
+-    <ClInclude Include="shaders\depth_transfer\precompile\dt_int_Shader_Vk.h" />
+-    <ClInclude Include="shaders\depth_transfer\precompile\dt_Shader_Vk.h" />
+-    <ClInclude Include="shaders\format_transfer\precompile\FT_Shader.h" />
+-    <ClInclude Include="shaders\hud_copy\HudCopy_Common.h" />
+-    <ClInclude Include="shaders\hud_copy\HudCopy_Dx12.h" />
+-    <ClInclude Include="shaders\hud_copy\precompile\HudCopy_Shader.h" />
+-    <ClInclude Include="shaders\output_scaling\fsr1\ffx_fsr1.h" />
+-    <ClInclude Include="shaders\output_scaling\fsr1\FSR_EASU_Shader_Vk.h" />
+-    <ClInclude Include="shaders\output_scaling\OS_Vk.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_bicubic_Shader_Vk.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_catmull_Shader_Vk.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser2_Shader.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser2_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser2_Shader_Vk.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser3_Shader.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser3_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser3_Shader_Vk.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos2_Shader.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos2_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos2_Shader_Vk.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos3_Shader.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos3_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos3_Shader_Vk.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_magc_Shader_Vk.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcus_Shader_Vk.h" />
+-    <ClInclude Include="shaders\rcas\RCAS_Vk.h" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_Vk.h" />
+-    <ClInclude Include="dlssnr\DlssNrFeature_Vk.h" />
+-    <ClInclude Include="dlssnr\DlssNrFinished_Vk.h" />
+-    <ClInclude Include="shaders\render_ui\precompile\render_ui_pm_PShader.h" />
+-    <ClInclude Include="shaders\render_ui\precompile\render_ui_pm_VShader.h" />
+-    <ClInclude Include="shaders\render_ui\precompile\render_ui_PShader.h" />
+-    <ClInclude Include="shaders\render_ui\precompile\render_ui_VShader.h" />
+-    <ClInclude Include="shaders\render_ui\RUI_Common.h" />
+-    <ClInclude Include="shaders\render_ui\RUI_Dx12.h" />
+-    <ClInclude Include="shaders\resource_copy\precompile\rc_Shader_Vk.h" />
+-    <ClInclude Include="shaders\resource_copy\RC_Vk.h" />
+-    <ClInclude Include="shaders\Shader_Dx12.h" />
+-    <ClInclude Include="shaders\Shader_Dx12Utils.h" />
+-    <ClInclude Include="shaders\Shader_Vk.h" />
+-    <ClInclude Include="shaders\Shader_VkUtils.h" />
+-    <ClInclude Include="low_latency\input\input_uell.h" />
+-    <ClInclude Include="upscalers\fsr2_212\FSR2Feature_VkOnDx12_212.h" />
+-    <ClInclude Include="upscalers\ffx\FFXFeature_VkOn12.h" />
+-    <ClInclude Include="upscalers\fsr31\FSR31Feature.h" />
+-    <ClInclude Include="upscalers\IFeature_VkwDx12.h" />
+-    <ClInclude Include="upscaler_time\UpscalerTime_Vk.h" />
+-    <ClInclude Include="SysUtils.h" />
+-    <ClInclude Include="with_dx12\dx11_with_dx12.h" />
+-    <ClInclude Include="dlssnr\DlssNr_FinishedPictureBridge_Dx11.h" />
+-    <ClInclude Include="with_dx12\with_dx12.h" />
+-    <ClInclude Include="with_dx12\dx11_with_dx12_sc.h" />
+-    <ClInclude Include="with_dx12\vk_with_dx12_sc.h" />
+-    <ClInclude Include="misc\optishade_vulkan_inputs.h" />
+-    <ClInclude Include="misc\optishade_view.h" />
+-    <ClInclude Include="misc\optishade_xplane.h" />
+-    <ClInclude Include="misc\optishade_xplane_camera.h" />
+-    <ClInclude Include="misc\optishade_xplane_motion.h" />
+-    <ClInclude Include="misc\optishade_unwrap.h" />
+-    <ClInclude Include="misc\HiddenWindow.h" />
+-    <ClInclude Include="wrapped\wrapped_factory.h" />
+-    <ClInclude Include="include\spdlog_sink\debug_sink.h" />
+-    <ClInclude Include="inputs\FG\FSR3_Dx12_FG.h" />
+-    <ClInclude Include="inputs\FG\Streamline_Inputs_Dx12.h" />
+-    <ClInclude Include="framegen\xefg\XeFG_Dx12.h" />
+-    <ClInclude Include="hooks\Advapi32_Hooks.h" />
+-    <ClInclude Include="hooks\Crypt32_Hooks.h" />
+-    <ClInclude Include="hooks\Gdi32_Hooks.h" />
+-    <ClInclude Include="hooks\Kernel_Hooks.h" />
+-    <ClInclude Include="hooks\Ntdll_Hooks.h" />
+-    <ClInclude Include="hooks\Streamline_Hooks.h" />
+-    <ClInclude Include="hooks\Wintrust_Hooks.h" />
+-    <ClInclude Include="hudfix\Hudfix_Dx11.h" />
+-    <ClInclude Include="hudfix\Hudfix_Dx12.h" />
+-    <ClInclude Include="include\imgui\imgui_impl_dx11.h" />
+-    <ClInclude Include="include\imgui\imgui_impl_dx12.h" />
+-    <ClInclude Include="include\imgui\imgui_impl_uwp.h" />
+-    <ClInclude Include="include\imgui\imgui_impl_vulkan.h" />
+-    <ClInclude Include="include\imgui\imgui_impl_win32.h" />
+-    <ClInclude Include="include\sl.param\parameters.h" />
+-    <ClInclude Include="inputs\FfxApiExe_Dx12.h" />
+-    <ClInclude Include="inputs\FG\FfxApi_Dx12_FG.h" />
+-    <ClInclude Include="inputs\FfxApi_Vk.h" />
+-    <ClInclude Include="inputs\FG\Upscaler_Inputs_Dx12.h" />
+-    <ClInclude Include="inputs\NVNGX_DLSS.h" />
+-    <ClInclude Include="inputs\XeSS_Base.h" />
+-    <ClInclude Include="inputs\XeSS_Common.h" />
+-    <ClInclude Include="inputs\XeSS_Dbg.h" />
+-    <ClInclude Include="inputs\XeSS_Dx12.h" />
+-    <ClInclude Include="inputs\XeSS_Proxy.h" />
+-    <ClInclude Include="inputs\XeSS_Vulkan.h" />
+-    <ClInclude Include="menu\font\Hack_Compressed.h" />
+-    <ClInclude Include="misc\FrameLimit.h" />
+-    <ClInclude Include="misc\Quirks.h" />
+-    <ClInclude Include="OwnedMutex.h" />
+-    <ClInclude Include="proxies\D3D12_Proxy.h" />
+-    <ClInclude Include="proxies\Dxgi_Proxy.h" />
+-    <ClInclude Include="proxies\IGDExt_Proxy.h" />
+-    <ClInclude Include="proxies\Kernel32_Proxy.h" />
+-    <ClInclude Include="proxies\KernelBase_Proxy.h" />
+-    <ClInclude Include="proxies\XeFG_Proxy.h" />
+-    <ClInclude Include="proxies\XeLL_Proxy.h" />
+-    <ClInclude Include="proxies\Ntdll_Proxy.h" />
+-    <ClInclude Include="resource_tracking\ResTrack_dx11.h" />
+-    <ClInclude Include="resource_tracking\ResTrack_dx12.h" />
+-    <ClInclude Include="shaders\hudless_compare\HC_Common.h" />
+-    <ClInclude Include="shaders\hudless_compare\HC_Dx12.h" />
+-    <ClInclude Include="shaders\hudless_compare\precompile\hudless_compare_PShader.h" />
+-    <ClInclude Include="shaders\hudless_compare\precompile\hudless_compare_VShader.h" />
+-    <ClInclude Include="shaders\resource_flip\precompiled\RF_Shader.h" />
+-    <ClInclude Include="shaders\resource_flip\RF_Common.h" />
+-    <ClInclude Include="shaders\resource_flip\RF_Dx12.h" />
+-    <ClInclude Include="shaders\depth_scale\DS_Common.h" />
+-    <ClInclude Include="shaders\depth_scale\DS_Dx12.h" />
+-    <ClInclude Include="shaders\depth_scale\precompiled\DS_Shader.h" />
+-    <ClInclude Include="shaders\depth_transfer\DT_Common.h" />
+-    <ClInclude Include="shaders\depth_transfer\DT_Dx11.h" />
+-    <ClInclude Include="shaders\depth_transfer\precompile\dt_Shader_Dx11.h" />
+-    <ClInclude Include="spoofing\Dxgi_Spoofing.h" />
+-    <ClInclude Include="spoofing\Vulkan_Spoofing.h" />
+-    <ClInclude Include="upscalers\dlssd\DLSSDFeature.h" />
+-    <ClInclude Include="upscalers\dlssd\DLSSDFeature_Dx11.h" />
+-    <ClInclude Include="upscalers\dlssd\DLSSDFeature_Dx12.h" />
+-    <ClInclude Include="upscalers\dlssd\DLSSDFeature_Vk.h" />
+-    <ClInclude Include="upscalers\dlss\DLSSFeature.h" />
+-    <ClInclude Include="upscalers\dlss\DLSSFeature_Dx11.h" />
+-    <ClInclude Include="upscalers\dlss\DLSSFeature_Dx12.h" />
+-    <ClInclude Include="upscalers\dlss\DLSSFeature_VkOn12.h" />
+-    <ClInclude Include="upscalers\dlss\DLSSFeature_Vk.h" />
+-    <ClInclude Include="upscalers\FeatureProvider_Dx11.h" />
+-    <ClInclude Include="upscalers\FeatureProvider_Dx12.h" />
+-    <ClInclude Include="upscalers\FeatureProvider_Vk.h" />
+-    <ClInclude Include="upscalers\ffx\FFXFeature.h" />
+-    <ClInclude Include="upscalers\fsr31\FSR31Feature_Dx11.h" />
+-    <ClInclude Include="upscalers\ffx\FFXFeature_Dx11On12.h" />
+-    <ClInclude Include="upscalers\ffx\FFXFeature_Dx12.h" />
+-    <ClInclude Include="upscalers\ffx\FFXFeature_Vk.h" />
+-    <ClInclude Include="inputs\FfxApi_Dx12.h" />
+-    <ClInclude Include="inputs\FSR2_Dx12.h" />
+-    <ClInclude Include="inputs\FSR3_Dx12.h" />
+-    <ClInclude Include="include\imgui\imconfig.h" />
+-    <ClInclude Include="include\imgui\imgui.h" />
+-    <ClInclude Include="include\imgui\imgui_internal.h" />
+-    <ClInclude Include="include\imgui\imstb_rectpack.h" />
+-    <ClInclude Include="include\imgui\imstb_textedit.h" />
+-    <ClInclude Include="include\imgui\imstb_truetype.h" />
+-    <ClInclude Include="include\imgui\misc\freetype\imgui_freetype.h" />
+-    <ClInclude Include="nvapi\fakenvapi.h" />
+-    <ClInclude Include="proxies\FfxApi_Proxy.h" />
+-    <ClInclude Include="hooks\D3D11_Hooks.h" />
+-    <ClInclude Include="hooks\Vulkan_Hooks.h" />
+-    <ClInclude Include="nvapi\NvApiHooks.h" />
+-    <ClInclude Include="nvapi\NvApiTypes.h" />
+-    <ClInclude Include="nvapi\external\nvapi.h" />
+-    <ClInclude Include="upscalers\fsr2_212\FSR2Feature_212.h" />
+-    <ClInclude Include="upscalers\fsr2_212\FSR2Feature_Dx11On12_212.h" />
+-    <ClInclude Include="upscalers\fsr2_212\FSR2Feature_Dx12_212.h" />
+-    <ClInclude Include="upscalers\fsr2_212\FSR2Feature_Vk_212.h" />
+-    <ClInclude Include="Config.h" />
+-    <ClInclude Include="upscalers\fsr2\FSR2Feature.h" />
+-    <ClInclude Include="upscalers\fsr2\FSR2Feature_Dx11.h" />
+-    <ClInclude Include="upscalers\fsr2\FSR2Feature_Dx11On12.h" />
+-    <ClInclude Include="upscalers\fsr2\FSR2Feature_Dx12.h" />
+-    <ClInclude Include="upscalers\fsr2\FSR2Feature_Vk.h" />
+-    <ClInclude Include="upscalers\IFeature_Dx11.h" />
+-    <ClInclude Include="upscalers\IFeature_Dx12.h" />
+-    <ClInclude Include="upscalers\IFeature.h" />
+-    <ClInclude Include="upscalers\IFeature_Vk.h" />
+-    <ClInclude Include="detours\detours.h" />
+-    <ClInclude Include="dllmain.h" />
+-    <ClInclude Include="menu\menu_dx_base.h" />
+-    <ClInclude Include="menu\menu_common.h" />
+-    <ClInclude Include="menu\menu_dx11.h" />
+-    <ClInclude Include="menu\menu_dx12.h" />
+-    <ClInclude Include="menu\menu_overlay_base.h" />
+-    <ClInclude Include="menu\menu_overlay_dx.h" />
+-    <ClInclude Include="menu\menu_overlay_vk.h" />
+-    <ClInclude Include="wrapped\wrapped_swapchain.h" />
+-    <ClInclude Include="Logger.h" />
+-    <ClInclude Include="proxies\NVNGX_Proxy.h" />
+-    <ClInclude Include="output_scaling\OS_Dx11.h" />
+-    <ClInclude Include="pch.h" />
+-    <ClInclude Include="rcas\precompile\RCAS_Shader.h" />
+-    <ClInclude Include="rcas\RCAS_Common.h" />
+-    <ClInclude Include="rcas\RCAS_Dx11.h" />
+-    <ClInclude Include="rcas\RCAS_Dx12.h" />
+-    <ClInclude Include="hooks\Reflex_Hooks.h" />
+-    <ClInclude Include="resource.h" />
+-    <ClInclude Include="scanner\scanner.h" />
+-    <ClInclude Include="shaders\bias\Bias_Common.h" />
+-    <ClInclude Include="shaders\bias\Bias_Dx11.h" />
+-    <ClInclude Include="shaders\bias\Bias_Dx12.h" />
+-    <ClInclude Include="shaders\bias\precompile\Bias_Shader.h" />
+-    <ClInclude Include="shaders\bias\precompile\Bias_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\format_transfer\FT_Common.h" />
+-    <ClInclude Include="shaders\format_transfer\FT_Dx12.h" />
+-    <ClInclude Include="shaders\output_scaling\fsr1\FSR_EASU_Shader.h" />
+-    <ClInclude Include="shaders\output_scaling\fsr1\FSR_EASU_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\output_scaling\OS_Common.h" />
+-    <ClInclude Include="shaders\output_scaling\OS_Dx11.h" />
+-    <ClInclude Include="shaders\output_scaling\OS_Dx12.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_bicubic_Shader.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_bicubic_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_catmull_Shader.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_catmull_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_magc_Shader.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\bcds_magc_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\BCUS_Shader.h" />
+-    <ClInclude Include="shaders\output_scaling\precompile\BCUS_Shader_Dx11.h" />
+-    <ClInclude Include="shaders\rcas\RCAS_Common.h" />
+-    <ClInclude Include="shaders\rcas\RCAS_Dx11.h" />
+-    <ClInclude Include="shaders\rcas\RCAS_Dx12.h" />
+-    <ClInclude Include="State.h" />
+-    <ClInclude Include="upscalers\xess\XeSSFeature_Dx11on12.h" />
+-    <ClInclude Include="upscalers\xess\XeSSFeature_Vk.h" />
+-    <ClInclude Include="Util.h" />
+-    <ClInclude Include="version_check.h" />
+-    <ClInclude Include="upscalers\xess\XeSSFeature_Dx11.h" />
+-    <ClInclude Include="proxies\XeSS_Proxy.h" />
+-    <ClInclude Include="NVNGX_Parameter.h" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <ClCompile Include="framegen\nvngx\Nvngx_Combo.cpp" />
+-    <ClCompile Include="fsr4\FSR4Upgrade.cpp" />
+-    <ClCompile Include="gpu_time\GpuTime_Dx11.cpp" />
+-    <ClCompile Include="gpu_time\GpuTime_Dx12.cpp" />
+-    <ClCompile Include="hooks\Amdxc64_Hooks.cpp" />
+-    <ClCompile Include="framegen\dlssg\DLSSG_Dx12.cpp" />
+-    <ClCompile Include="framegen\dlssg\Kcd2Hdr.cpp" />
+-    <ClCompile Include="framegen\dlssg\MfgUnlock.cpp">
+-      <ExcludedFromBuild Condition="'$(OptiScalerRtx40Mfg)'!='true'">true</ExcludedFromBuild>
+-    </ClCompile>
+-    <ClCompile Include="framegen\ffx\FSRFG_Dx12.cpp" />
+-    <ClCompile Include="framegen\IFGFeature.cpp" />
+-    <ClCompile Include="framegen\IFGFeature_Dx12.cpp" />
+-    <ClCompile Include="framegen\nvngx\Nvngx_FG.cpp" />
+-    <ClCompile Include="fsr4\FSR4ModelSelection.cpp" />
+-    <ClCompile Include="hooks\D3D12_Hooks.cpp" />
+-    <ClCompile Include="hooks\DxgiFactory_Hooks.cpp" />
+-    <ClCompile Include="hooks\DxgiFactory_WrappedCalls.cpp" />
+-    <ClCompile Include="hooks\Dxgi_Hooks.cpp" />
+-    <ClCompile Include="hooks\FG_Hooks.cpp" />
+-    <ClCompile Include="hooks\Kernel_Hooks.cpp" />
+-    <ClCompile Include="hooks\LibraryLoad_Hooks.cpp" />
+-    <ClCompile Include="hooks\VulkanwDx12_Hooks.cpp" />
+-    <ClCompile Include="hooks\Xell_Hooks.cpp" />
+-    <ClCompile Include="shaders\hud_copy\HudCopy_Vk.cpp" />
+-    <ClCompile Include="inputs\FG\Streamline_Inputs_Sl1_Dx12.cpp" />
+-    <ClCompile Include="include\device_info\device_info.cpp" />
+-    <ClCompile Include="inputs\FG\Upscaler_Inputs_Dx11wDx12.cpp" />
+-    <ClCompile Include="low_latency\input\input_common.cpp" />
+-    <ClCompile Include="low_latency\input\input_reflex.cpp" />
+-    <ClCompile Include="low_latency\input\input_xell.cpp" />
+-    <ClCompile Include="low_latency\input\input_antilag2.cpp" />
+-    <ClCompile Include="shaders\magnifier\Magnifier_Dx11.cpp" />
+-    <ClCompile Include="menu\input\input_system.cpp" />
+-    <ClCompile Include="menu\input\input_system_cursor.cpp" />
+-    <ClCompile Include="menu\input\input_system_detours.cpp" />
+-    <ClCompile Include="menu\input\input_system_directinput.cpp" />
+-    <ClCompile Include="menu\input\input_system_gameinput.cpp" />
+-    <ClCompile Include="menu\input\input_system_hid.cpp" />
+-    <ClCompile Include="menu\input\input_system_messages.cpp" />
+-    <ClCompile Include="menu\input\input_system_raw.cpp" />
+-    <ClCompile Include="menu\input\input_system_window.cpp" />
+-    <ClCompile Include="menu\input\input_system_windows_hooks.cpp" />
+-    <ClCompile Include="menu\input\input_system_xinput.cpp" />
+-    <ClCompile Include="misc\IdentifyGpu.cpp" />
+-    <ClCompile Include="inputs\FSR2_Dx11.cpp" />
+-    <ClCompile Include="inputs\FSR2_Vk.cpp" />
+-    <ClCompile Include="inputs\XeSS_Dx11.cpp" />
+-    <ClCompile Include="low_latency\ll_util.cpp" />
+-    <ClCompile Include="nvapi\fakenvapi\log.cpp" />
+-    <ClCompile Include="nvapi\fakenvapi\low_latency.cpp" />
+-    <ClCompile Include="nvapi\fakenvapi\low_latency_d3d.cpp" />
+-    <ClCompile Include="low_latency\low_latency_tech\ll_antilag2.cpp" />
+-    <ClCompile Include="low_latency\low_latency_tech\ll_antilag_vk.cpp" />
+-    <ClCompile Include="low_latency\low_latency_tech\ll_latencyflex.cpp" />
+-    <ClCompile Include="low_latency\low_latency_tech\ll_xell.cpp" />
+-    <ClCompile Include="nvapi\fakenvapi\low_latency_vk.cpp" />
+-    <ClCompile Include="nvapi\fakenvapi\nvapi_calls.cpp" />
+-    <ClCompile Include="framegen\nvngx\Nvngx_FFX.cpp" />
+-    <ClCompile Include="framegen\nvngx\Nvngx_Nukems.cpp" />
+-    <ClCompile Include="framegen\nvngx\Nvngx_Arturs.cpp" />
+-    <ClCompile Include="NVNGX_Parameter.cpp" />
+-    <ClCompile Include="framegen\nvngx\Nvngx_DllProxy.cpp" />
+-    <ClCompile Include="OptiTypes.cpp" />
+-    <ClCompile Include="pch.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">Create</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="shaders\depth_invert\DI_Dx12.cpp" />
+-    <ClCompile Include="shaders\hudless_compare_compute\HCC_Dx12.cpp" />
+-    <ClCompile Include="shaders\hud_copy\HudCopy_Dx12.cpp" />
+-    <ClCompile Include="shaders\depth_transfer\DT_Vk.cpp" />
+-    <ClCompile Include="shaders\magnifier\Magnifier_Common.cpp" />
+-    <ClCompile Include="shaders\magnifier\Magnifier_Dx12.cpp" />
+-    <ClCompile Include="shaders\magnifier\Magnifier_Vk.cpp" />
+-    <ClCompile Include="shaders\output_scaling\OS_Vk.cpp" />
+-    <ClCompile Include="shaders\rcas\RCAS_Common.cpp" />
+-    <ClCompile Include="shaders\rcas\RCAS_Vk.cpp" />
+-    <ClCompile Include="shaders\Shader_Common.cpp" />
+-    <ClCompile Include="shaders\render_ui\RUI_Dx12.cpp" />
+-    <ClCompile Include="shaders\resource_copy\RC_Vk.cpp" />
+-    <ClCompile Include="shaders\Shader_Dx12.cpp" />
+-    <ClCompile Include="shaders\Shader_Vk.cpp" />
+-    <ClCompile Include="misc\SkipSpoof.cpp" />
+-    <ClCompile Include="shaders\Shader_Dx11.cpp" />
+-    <ClCompile Include="spoofing\Dxgi_Spoofing.cpp" />
+-    <ClCompile Include="spoofing\User32_Spoofing.cpp" />
+-    <ClCompile Include="spoofing\Vulkan_Spoofing.cpp" />
+-    <ClCompile Include="low_latency\input\input_uell.cpp" />
+-    <ClCompile Include="upscalers\fsr2_212\FSR2Feature_VkOnDx12_212.cpp" />
+-    <ClCompile Include="upscalers\ffx\FFXFeature_VkOn12.cpp" />
+-    <ClCompile Include="upscalers\fsr31\FSR31Feature.cpp" />
+-    <ClCompile Include="upscalers\IFeature_Vk.cpp" />
+-    <ClCompile Include="upscalers\IFeature_VkwDx12.cpp" />
+-    <ClCompile Include="upscaler_time\UpscalerTime_Vk.cpp" />
+-    <ClCompile Include="with_dx12\dx11_with_dx12.cpp" />
+-    <ClCompile Include="with_dx12\with_dx12.cpp" />
+-    <ClCompile Include="with_dx12\dx11_with_dx12_sc.cpp" />
+-    <ClCompile Include="with_dx12\vk_with_dx12_sc.cpp" />
+-    <ClCompile Include="misc\optishade_vulkan_inputs.cpp" />
+-    <ClCompile Include="misc\optishade_view.cpp" />
+-    <ClCompile Include="misc\optishade_xplane.cpp" />
+-    <ClCompile Include="misc\optishade_xplane_camera.cpp" />
+-    <ClCompile Include="misc\optishade_xplane_motion.cpp" />
+-    <ClCompile Include="wrapped\wrapped_factory.cpp" />
+-    <ClCompile Include="inputs\FG\FSR3_Dx12_FG.cpp" />
+-    <ClCompile Include="inputs\FG\Streamline_Inputs_Dx12.cpp" />
+-    <ClCompile Include="framegen\xefg\XeFG_Dx12.cpp" />
+-    <ClCompile Include="hooks\Streamline_Hooks.cpp" />
+-    <ClCompile Include="hudfix\Hudfix_Dx11.cpp" />
+-    <ClCompile Include="hudfix\Hudfix_Dx12.cpp" />
+-    <ClCompile Include="include\imgui\imgui_impl_dx11.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="include\imgui\imgui_impl_dx12.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="include\imgui\imgui_impl_uwp.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="include\imgui\imgui_impl_vulkan.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="include\imgui\imgui_impl_win32.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="include\sl.param\parameters.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="inputs\FfxApiExe_Dx12.cpp" />
+-    <ClCompile Include="inputs\FG\FfxApi_Dx12_FG.cpp" />
+-    <ClCompile Include="inputs\FfxApi_Vk.cpp" />
+-    <ClCompile Include="inputs\FG\Upscaler_Inputs_Dx12.cpp" />
+-    <ClCompile Include="inputs\XeSS_Base.cpp" />
+-    <ClCompile Include="inputs\XeSS_Common.cpp" />
+-    <ClCompile Include="inputs\XeSS_Dbg.cpp" />
+-    <ClCompile Include="inputs\XeSS_Vulkan.cpp" />
+-    <ClCompile Include="misc\FrameLimit.cpp" />
+-    <ClCompile Include="nvapi\fakenvapi.cpp" />
+-    <ClCompile Include="nvapi\NvApiHooks.cpp" />
+-    <ClCompile Include="nvapi\NvApiTypes.cpp" />
+-    <ClCompile Include="hooks\Reflex_Hooks.cpp" />
+-    <ClCompile Include="resource_tracking\ResTrack_dx11.cpp" />
+-    <ClCompile Include="resource_tracking\ResTrack_dx12.cpp" />
+-    <ClCompile Include="shaders\hudless_compare\HC_Dx12.cpp" />
+-    <ClCompile Include="shaders\resource_flip\RF_Dx12.cpp" />
+-    <ClCompile Include="shaders\depth_scale\DS_Dx12.cpp" />
+-    <ClCompile Include="shaders\depth_transfer\DT_Dx11.cpp" />
+-    <ClCompile Include="upscalers\dlssd\DLSSDFeature.cpp" />
+-    <ClCompile Include="upscalers\dlssd\DLSSDFeature_Dx11.cpp" />
+-    <ClCompile Include="upscalers\dlssd\DLSSDFeature_Dx12.cpp" />
+-    <ClCompile Include="upscalers\dlssd\DLSSDFeature_Vk.cpp" />
+-    <ClCompile Include="upscalers\dlss\DLSSFeature.cpp" />
+-    <ClCompile Include="upscalers\dlss\DLSSFeature_Dx11.cpp" />
+-    <ClCompile Include="upscalers\dlss\DLSSFeature_Dx11On12.cpp" />
+-    <ClCompile Include="upscalers\dlss\DLSSFeature_VkOn12.cpp" />
+-    <ClCompile Include="upscalers\dlss\DLSSFeature_Dx12.cpp" />
+-    <ClCompile Include="upscalers\dlss\DLSSFeature_Vk.cpp" />
+-    <ClCompile Include="upscalers\FeatureProvider_Dx11.cpp" />
+-    <ClCompile Include="upscalers\FeatureProvider_Dx12.cpp" />
+-    <ClCompile Include="upscalers\FeatureProvider_Vk.cpp" />
+-    <ClCompile Include="upscalers\fsr2_212\FSR2Feature_212.cpp" />
+-    <ClCompile Include="upscalers\fsr2_212\FSR2Feature_Dx11On12_212.cpp" />
+-    <ClCompile Include="upscalers\fsr2_212\FSR2Feature_Dx12_212.cpp" />
+-    <ClCompile Include="upscalers\fsr2_212\FSR2Feature_Vk_212.cpp" />
+-    <ClCompile Include="upscalers\ffx\FFXFeature.cpp" />
+-    <ClCompile Include="upscalers\fsr31\FSR31Feature_Dx11.cpp" />
+-    <ClCompile Include="upscalers\ffx\FFXFeature_Dx11On12.cpp" />
+-    <ClCompile Include="upscalers\ffx\FFXFeature_Dx12.cpp" />
+-    <ClCompile Include="upscalers\ffx\FFXFeature_Vk.cpp" />
+-    <ClCompile Include="upscalers\IFeature_Dx11.cpp" />
+-    <ClCompile Include="upscalers\IFeature_Dx11wDx12.cpp" />
+-    <ClInclude Include="upscalers\IFeature_Dx11wDx12.h" />
+-    <ClCompile Include="Config.cpp" />
+-    <ClCompile Include="upscalers\fsr2\FSR2Feature.cpp" />
+-    <ClCompile Include="upscalers\fsr2\FSR2Feature_Dx11.cpp" />
+-    <ClCompile Include="upscalers\fsr2\FSR2Feature_Dx11On12.cpp" />
+-    <ClCompile Include="upscalers\fsr2\FSR2Feature_Dx12.cpp" />
+-    <ClCompile Include="upscalers\fsr2\FSR2Feature_Vk.cpp" />
+-    <ClCompile Include="upscalers\IFeature.cpp" />
+-    <ClCompile Include="upscalers\IFeature_Dx12.cpp" />
+-    <ClCompile Include="inputs\FfxApi_Dx12.cpp" />
+-    <ClCompile Include="inputs\FSR2_Dx12.cpp" />
+-    <ClCompile Include="inputs\FSR3_Dx12.cpp" />
+-    <ClCompile Include="hooks\D3D11_Hooks.cpp" />
+-    <ClCompile Include="hooks\Vulkan_Hooks.cpp" />
+-    <ClCompile Include="menu\menu_common.cpp" />
+-    <ClCompile Include="menu\optishade_menu_host.cpp" />
+-    <ClCompile Include="menu\menu_dx_base.cpp" />
+-    <ClCompile Include="menu\menu_dx11.cpp" />
+-    <ClCompile Include="menu\menu_dx12.cpp" />
+-    <ClCompile Include="menu\menu_overlay_base.cpp" />
+-    <ClCompile Include="menu\menu_overlay_dx.cpp" />
+-    <ClCompile Include="menu\menu_overlay_vk.cpp" />
+-    <ClCompile Include="wrapped\wrapped_swapchain.cpp" />
+-    <ClCompile Include="include\imgui\imgui.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="include\imgui\imgui_draw.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="include\imgui\imgui_tables.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="include\imgui\imgui_widgets.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="include\imgui\misc\freetype\imgui_freetype.cpp">
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
+-      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
+-    </ClCompile>
+-    <ClCompile Include="Logger.cpp" />
+-    <ClCompile Include="inputs\NVNGX.cpp" />
+-    <ClCompile Include="inputs\NVNGX_DLSS_Dx11.cpp" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12.cpp" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_ActiveColor.h" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Vk.cpp" />
+-    <ClCompile Include="dlssnr\DlssNrFeature_Vk.cpp" />
+-    <ClCompile Include="dlssnr\DlssNrFinished_Vk.cpp" />
+-    <ClCompile Include="dlssnr\DlssNr_Proxy.cpp" />
+-    <ClCompile Include="dlssnr\DlssNr_Menu.cpp" />
+-    <ClCompile Include="inputs\NVNGX_DLSS_Dx12.cpp" />
+-    <ClCompile Include="BuildInfo.cpp" />
+-    <ClCompile Include="dllmain.cpp" />
+-    <ClCompile Include="inputs\NVNGX_DLSS_Vk.cpp" />
+-    <ClCompile Include="upscalers\xess\XeSSFeature.cpp" />
+-    <ClInclude Include="upscalers\xess\XeSSFeature.h" />
+-    <ClCompile Include="upscalers\xess\XeSSFeature_Dx11.cpp" />
+-    <ClCompile Include="upscalers\xess\XeSSFeature_Dx11on12.cpp" />
+-    <ClCompile Include="upscalers\xess\XeSSFeature_Dx12.cpp" />
+-    <ClInclude Include="upscalers\xess\XeSSFeature_Dx12.h" />
+-    <ClCompile Include="scanner\scanner.cpp" />
+-    <ClCompile Include="shaders\bias\Bias_Dx11.cpp" />
+-    <ClCompile Include="shaders\bias\Bias_Dx12.cpp" />
+-    <ClCompile Include="shaders\format_transfer\FT_Dx12.cpp" />
+-    <ClCompile Include="shaders\output_scaling\OS_Dx11.cpp" />
+-    <ClCompile Include="shaders\output_scaling\OS_Dx12.cpp" />
+-    <ClCompile Include="shaders\rcas\RCAS_Dx11.cpp" />
+-    <ClCompile Include="shaders\rcas\RCAS_Dx12.cpp" />
+-    <ClCompile Include="upscalers\xess\XeSSFeature_Vk.cpp" />
+-    <ClCompile Include="Util.cpp" />
+-    <ClCompile Include="version_check.cpp" />
+-    <ClCompile Include="inputs\XeSS_Debug.cpp" />
+-    <ClCompile Include="inputs\XeSS_Dx12.cpp" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <ResourceCompile Include="OptiScaler.rc">
+-      <PreprocessorDefinitions>OPTISCALER_BUILD_METADATA;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+-    </ResourceCompile>
+-  </ItemGroup>
+-  <ItemGroup>
+-    <None Include="shaders\magnifier\precompile\Magnifier_Shader_Vk.spv" />
+-    <None Include="Source.def" />
+-  </ItemGroup>
+-  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+-  <ImportGroup Label="ExtensionTargets">
+-  </ImportGroup>
+-  <ItemGroup>
+-    <ClInclude Include="dlssnr\DlssNr_Status.h" />
+-    <ClInclude Include="dlssnr\DlssNr_Proxy.h" />
+-    <ClInclude Include="dlssnr\DlssNr_PipelineUi.h" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_Dx12.h" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_Common.h" />
+-    <ClInclude Include="upscalers\ShaderPipeline_Dx12.h" />
+-    <ClInclude Include="upscalers\ShaderPipeline_Vk.h" />
+-    <ClInclude Include="dlssnr\DlssNrPipeline_Vk.h" />
+-    <ClCompile Include="dlssnr\DlssNr_Status.cpp" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <ClInclude Include="dlssnr\DlssNr.h" />
+-    <ClInclude Include="dlssnr\DlssNr_Capture.h" />
+-    <ClInclude Include="dlssnr\DlssNr_Readback.h" />
+-    <ClInclude Include="dlssnr\DlssNr_Image_Vk.h" />
+-    <ClInclude Include="dlssnr\DlssNr_PipelineCapture.h" />
+-    <ClCompile Include="dlssnr\DlssNr_GpuLifetime.cpp" />
+-    <ClInclude Include="dlssnr\DlssNr_GpuLifetime.h" />
+-    <ClInclude Include="dlssnr\DlssNr_HoldParameters_Dx12.h" />
+-    <ClCompile Include="dlssnr\DlssNr_MenuControls.cpp" />
+-    <ClCompile Include="dlssnr\DlssNr_MenuOverlay.cpp" />
+-    <ClInclude Include="dlssnr\DlssNr_MenuOverlay.h" />
+-    <ClInclude Include="dlssnr\DlssNr_MenuSections.h" />
+-    <ClCompile Include="dlssnr\DlssNr_Pipeline_Dx12.cpp" />
+-    <ClInclude Include="dlssnr\DlssNr_Pipeline_Dx12.h" />
+-    <ClInclude Include="dlssnr\DlssNr_Upscaler.h" />
+-    <ClInclude Include="dlssnr\DlssNr_VkExtensions.h" />
+-    <ClInclude Include="dlssnr\DlssNrFeature_Dx12.h" />
+-    <ClInclude Include="dlssnr\DlssNrFeature_Vk_Internal.h" />
+-    <ClCompile Include="dlssnr\DlssNrFeature_Vk_Model.cpp" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_GpuTime.h" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_Guides.h" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_SeamClock.h" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Upscaler_Dx12.cpp" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_Upscaler_Dx12.h" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_DeferredSr.cpp" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Enlarge.cpp" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_FinishedCompose.cpp" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_FinishedQueue.cpp" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Hold.cpp" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Late.cpp" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Resources.cpp" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Run.cpp" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_Dx12_State.h" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Status.cpp" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Models.cpp" />
+-  </ItemGroup>
+-  <ItemGroup>
+-  </ItemGroup>
+-  <ItemGroup>
+-    <ClInclude Include="dlssnr\DlssNr_Placement.h" />
+-    <ClInclude Include="dlssnr\DlssNr_FinishedReady.h" />
+-    <ClInclude Include="dlssnr\DlssNr_StreamlinePicture.h" />
+-    <ClCompile Include="dlssnr\DlssNr_StreamlinePicture.cpp" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <ClCompile Include="dlssnr\DlssNr_NgxDiagnostics.cpp" />
+-    <ClInclude Include="dlssnr\DlssNr_NgxDiagnostics.h" />
+-    <ClCompile Include="dlssnr\DlssNrFeature_Vk_Resources.cpp" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_ResidualPair.h" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Evaluate.cpp" />
+-    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Encode.cpp" />
+-    <ClInclude Include="shaders\dlssnr\DlssNr_Dx12_ModelState.h" />
+-  </ItemGroup>
+-  <ItemGroup>
+-    <ClInclude Include="shaders\dlssnr\DlssNr_Spatial.h" />
+-    <ClInclude Include="..\external\peripheral_warp\SpatialWarp.h" />
+-    <ClInclude Include="shaders\dlssnr\precompile\dlssnr_spatial_Shader.h" />
+-    <ClInclude Include="shaders\dlssnr\precompile\dlssnr_spatial_Shader_Vk.h" />
+-    <ClInclude Include="shaders\dlssnr\precompile\dlssnr_spatial_guides_Shader.h" />
+-    <ClInclude Include="shaders\dlssnr\precompile\dlssnr_spatial_guides_Shader_Vk.h" />
+-    <None Include="shaders\dlssnr\precompile\dlssnr_spatial.hlsl" />
+-    <None Include="shaders\dlssnr\precompile\dlssnr_spatial_warp.hlsli" />
+-  </ItemGroup>
+-</Project>
++<?xml version="1.0" encoding="utf-8"?>
++<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
++  <ItemGroup Label="ProjectConfigurations">
++    <ProjectConfiguration Include="Debug|Win32">
++      <Configuration>Debug</Configuration>
++      <Platform>Win32</Platform>
++    </ProjectConfiguration>
++    <ProjectConfiguration Include="ReleaseDebug|Win32">
++      <Configuration>ReleaseDebug</Configuration>
++      <Platform>Win32</Platform>
++    </ProjectConfiguration>
++    <ProjectConfiguration Include="ReleaseDebug|x64">
++      <Configuration>ReleaseDebug</Configuration>
++      <Platform>x64</Platform>
++    </ProjectConfiguration>
++    <ProjectConfiguration Include="Release|Win32">
++      <Configuration>Release</Configuration>
++      <Platform>Win32</Platform>
++    </ProjectConfiguration>
++    <ProjectConfiguration Include="Debug|x64">
++      <Configuration>Debug</Configuration>
++      <Platform>x64</Platform>
++    </ProjectConfiguration>
++    <ProjectConfiguration Include="Release|x64">
++      <Configuration>Release</Configuration>
++      <Platform>x64</Platform>
++    </ProjectConfiguration>
++  </ItemGroup>
++  <PropertyGroup Label="Globals">
++    <VCProjectVersion>16.0</VCProjectVersion>
++    <Keyword>Win32Proj</Keyword>
++    <ProjectGuid>{8d2b73fb-eecd-45ce-b8e5-335610462f58}</ProjectGuid>
++    <RootNamespace>OptiScaler</RootNamespace>
++    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
++  </PropertyGroup>
++  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
++    <ConfigurationType>DynamicLibrary</ConfigurationType>
++    <UseDebugLibraries>true</UseDebugLibraries>
++    <PlatformToolset>v143</PlatformToolset>
++    <CharacterSet>Unicode</CharacterSet>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
++    <ConfigurationType>DynamicLibrary</ConfigurationType>
++    <UseDebugLibraries>false</UseDebugLibraries>
++    <PlatformToolset>v143</PlatformToolset>
++    <WholeProgramOptimization>true</WholeProgramOptimization>
++    <CharacterSet>Unicode</CharacterSet>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|Win32'" Label="Configuration">
++    <ConfigurationType>DynamicLibrary</ConfigurationType>
++    <UseDebugLibraries>false</UseDebugLibraries>
++    <PlatformToolset>v143</PlatformToolset>
++    <WholeProgramOptimization>true</WholeProgramOptimization>
++    <CharacterSet>Unicode</CharacterSet>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
++    <ConfigurationType>DynamicLibrary</ConfigurationType>
++    <UseDebugLibraries>true</UseDebugLibraries>
++    <PlatformToolset>v143</PlatformToolset>
++    <CharacterSet>Unicode</CharacterSet>
++    <MSVCPreviewEnabled>false</MSVCPreviewEnabled>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
++    <ConfigurationType>DynamicLibrary</ConfigurationType>
++    <UseDebugLibraries>false</UseDebugLibraries>
++    <PlatformToolset>v143</PlatformToolset>
++    <WholeProgramOptimization>true</WholeProgramOptimization>
++    <CharacterSet>Unicode</CharacterSet>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'" Label="Configuration">
++    <ConfigurationType>DynamicLibrary</ConfigurationType>
++    <UseDebugLibraries>false</UseDebugLibraries>
++    <PlatformToolset>v143</PlatformToolset>
++    <WholeProgramOptimization>true</WholeProgramOptimization>
++    <CharacterSet>Unicode</CharacterSet>
++  </PropertyGroup>
++  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
++  <ImportGroup Label="ExtensionSettings">
++  </ImportGroup>
++  <ImportGroup Label="Shared">
++  </ImportGroup>
++  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
++    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
++  </ImportGroup>
++  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
++    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
++  </ImportGroup>
++  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|Win32'" Label="PropertySheets">
++    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
++  </ImportGroup>
++  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
++    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
++  </ImportGroup>
++  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
++    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
++  </ImportGroup>
++  <ImportGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'" Label="PropertySheets">
++    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
++  </ImportGroup>
++  <PropertyGroup Label="UserMacros" />
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
++    <IncludePath>$(SolutionDir)external\simpleini;$(SolutionDir)\external\nvngx_dlss_sdk;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)\external\vulkan\include;$(SolutionDir)\external\xess\inc\xess;$(IncludePath)</IncludePath>
++    <LibraryPath>$(SolutionDir)\external\xess\lib;$(LibraryPath)</LibraryPath>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
++    <IncludePath>$(SolutionDir)external\simpleini;$(SolutionDir)\external\nvngx_dlss_sdk;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)\external\vulkan\include;$(SolutionDir)\external\xess\inc\xess;$(IncludePath)</IncludePath>
++    <LibraryPath>$(SolutionDir)\external\xess\lib;$(LibraryPath)</LibraryPath>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|Win32'">
++    <IncludePath>$(SolutionDir)external\simpleini;$(SolutionDir)\external\nvngx_dlss_sdk;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)\external\vulkan\include;$(SolutionDir)\external\xess\inc\xess;$(IncludePath)</IncludePath>
++    <LibraryPath>$(SolutionDir)\external\xess\lib;$(LibraryPath)</LibraryPath>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
++    <IncludePath>$(ProjectDir);$(ProjectDir)include\;$(SolutionDir)external\vulkan\include;$(SolutionDir)external\nvngx_dlss_sdk;$(SolutionDir)external\xess\inc\xess;$(SolutionDir)external\xess\inc\xell;$(SolutionDir)external\xess\inc\xess_fg;$(SolutionDir)external\FidelityFX-SDK\ffx-api\include\ffx_api;$(SolutionDir)external\simpleini;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)external\spdlog\include;$(SolutionDir)external\freetype;$(SolutionDir)external\streamline;$(SolutionDir)external\streamline1;$(SolutionDir)external\nvapi;$(SolutionDir)external\nlohmann;$(SolutionDir)external\fakenvapi;$(SolutionDir)external\magic_enum\include\magic_enum;$(SolutionDir)external\AntiLag2-SDK;$(SolutionDir)external\latencyflex;$(IncludePath)</IncludePath>
++    <LibraryPath>$(ProjectDir)library\fsr2;$(ProjectDir)library\fsr2_212;$(ProjectDir)library\fsr31;$(ProjectDir)library\vulkan;$(ProjectDir)library\d3dx;$(ProjectDir)library\detours;$(SolutionDir)external\xess\lib;$(SolutionDir)external\freetype;$(LibraryPath)</LibraryPath>
++    <IntDir>.\x64\Debug\</IntDir>
++    <TargetExt>.dll</TargetExt>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
++    <IncludePath>$(ProjectDir);$(ProjectDir)include\;$(SolutionDir)external\vulkan\include;$(SolutionDir)external\nvngx_dlss_sdk;$(SolutionDir)external\xess\inc\xess;$(SolutionDir)external\xess\inc\xell;$(SolutionDir)external\xess\inc\xess_fg;$(SolutionDir)external\FidelityFX-SDK\ffx-api\include\ffx_api;$(SolutionDir)external\simpleini;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)external\spdlog\include;$(SolutionDir)external\freetype;$(SolutionDir)external\streamline;$(SolutionDir)external\streamline1;$(SolutionDir)external\nvapi;$(SolutionDir)external\nlohmann;$(SolutionDir)external\fakenvapi;$(SolutionDir)external\magic_enum\include\magic_enum;$(SolutionDir)external\AntiLag2-SDK;$(SolutionDir)external\latencyflex;$(IncludePath)</IncludePath>
++    <LibraryPath>$(ProjectDir)library\fsr2;$(ProjectDir)library\fsr2_212;$(ProjectDir)library\fsr31;$(ProjectDir)library\vulkan;$(ProjectDir)library\d3dx;$(ProjectDir)library\detours;$(SolutionDir)external\xess\lib;$(SolutionDir)external\freetype;$(LibraryPath)</LibraryPath>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">
++    <IncludePath>$(ProjectDir);$(ProjectDir)include\;$(SolutionDir)external\vulkan\include;$(SolutionDir)external\nvngx_dlss_sdk;$(SolutionDir)external\xess\inc\xess;$(SolutionDir)external\xess\inc\xell;$(SolutionDir)external\xess\inc\xess_fg;$(SolutionDir)external\FidelityFX-SDK\ffx-api\include\ffx_api;$(SolutionDir)external\simpleini;$(SolutionDir)external\unordered_dense\include;$(SolutionDir)external\spdlog\include;$(SolutionDir)external\freetype;$(SolutionDir)external\streamline;$(SolutionDir)external\streamline1;$(SolutionDir)external\nvapi;$(SolutionDir)external\nlohmann;$(SolutionDir)external\fakenvapi;$(SolutionDir)external\magic_enum\include\magic_enum;$(SolutionDir)external\AntiLag2-SDK;$(SolutionDir)external\latencyflex;$(IncludePath)</IncludePath>
++    <LibraryPath>$(ProjectDir)library\fsr2;$(ProjectDir)library\fsr2_212;$(ProjectDir)library\fsr31;$(ProjectDir)library\vulkan;$(ProjectDir)library\d3dx;$(ProjectDir)library\detours;$(SolutionDir)external\xess\lib;$(SolutionDir)external\freetype;$(LibraryPath)</LibraryPath>
++  </PropertyGroup>
++  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
++    <ClCompile>
++      <WarningLevel>Level3</WarningLevel>
++      <SDLCheck>true</SDLCheck>
++      <PreprocessorDefinitions>WIN32;_DEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <ConformanceMode>true</ConformanceMode>
++      <PrecompiledHeader>Use</PrecompiledHeader>
++      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
++      <LanguageStandard>stdcpplatest</LanguageStandard>
++    </ClCompile>
++    <Link>
++      <SubSystem>Windows</SubSystem>
++      <GenerateDebugInformation>true</GenerateDebugInformation>
++      <EnableUAC>false</EnableUAC>
++      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
++    </Link>
++  </ItemDefinitionGroup>
++  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
++    <ClCompile>
++      <WarningLevel>Level3</WarningLevel>
++      <FunctionLevelLinking>true</FunctionLevelLinking>
++      <IntrinsicFunctions>true</IntrinsicFunctions>
++      <SDLCheck>true</SDLCheck>
++      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <ConformanceMode>true</ConformanceMode>
++      <PrecompiledHeader>Use</PrecompiledHeader>
++      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
++      <LanguageStandard>stdcpplatest</LanguageStandard>
++    </ClCompile>
++    <Link>
++      <SubSystem>Windows</SubSystem>
++      <EnableCOMDATFolding>true</EnableCOMDATFolding>
++      <OptimizeReferences>true</OptimizeReferences>
++      <GenerateDebugInformation>true</GenerateDebugInformation>
++      <EnableUAC>false</EnableUAC>
++      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
++    </Link>
++  </ItemDefinitionGroup>
++  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|Win32'">
++    <ClCompile>
++      <WarningLevel>Level3</WarningLevel>
++      <FunctionLevelLinking>true</FunctionLevelLinking>
++      <IntrinsicFunctions>true</IntrinsicFunctions>
++      <SDLCheck>true</SDLCheck>
++      <PreprocessorDefinitions>WIN32;NDEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <ConformanceMode>true</ConformanceMode>
++      <PrecompiledHeader>Use</PrecompiledHeader>
++      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
++      <LanguageStandard>stdcpplatest</LanguageStandard>
++    </ClCompile>
++    <Link>
++      <SubSystem>Windows</SubSystem>
++      <EnableCOMDATFolding>true</EnableCOMDATFolding>
++      <OptimizeReferences>true</OptimizeReferences>
++      <GenerateDebugInformation>true</GenerateDebugInformation>
++      <EnableUAC>false</EnableUAC>
++      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
++    </Link>
++  </ItemDefinitionGroup>
++  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
++    <ClCompile>
++      <WarningLevel>Level3</WarningLevel>
++      <SDLCheck>true</SDLCheck>
++      <PreprocessorDefinitions>_DEBUG;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <ConformanceMode>true</ConformanceMode>
++      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
++      <MultiProcessorCompilation>true</MultiProcessorCompilation>
++      <RuntimeTypeInfo>false</RuntimeTypeInfo>
++      <LanguageStandard>stdcpplatest</LanguageStandard>
++      <PrecompiledHeader>Use</PrecompiledHeader>
++      <PrecompiledHeaderOutputFile>$(IntDir)$(TargetName).pch</PrecompiledHeaderOutputFile>
++      <AdditionalOptions>/w34996 %(AdditionalOptions)</AdditionalOptions>
++    </ClCompile>
++    <Link>
++      <SubSystem>Windows</SubSystem>
++      <GenerateDebugInformation>true</GenerateDebugInformation>
++      <EnableUAC>false</EnableUAC>
++      <AdditionalDependencies>winhttp.lib;WindowsApp.lib;Dbghelp.lib;dxgi.lib;d3d11.lib;d3d12.lib;vulkan-1.lib;dxguid.lib;freetype.lib;ffx_fsr2_api_x64d.lib;ffx_fsr2_api_dx11_x64d.lib;ffx_fsr2_api_dx12_x64d.lib;ffx_fsr2_api_vk_x64d.lib;ffx_fsr2_212_api_dx12_x64d.lib;ffx_fsr2_212_api_vk_x64d.lib;ffx_fsr2_212_api_x64d.lib;d3dcompiler.lib;d3dx11.lib;ffx_backend_dx11_x64d.lib;ffx_fsr3_x64d.lib;ffx_fsr3upscaler_x64d.lib;ffx_opticalflow_x64d.lib;ffx_frameinterpolation_x64d.lib;%(AdditionalDependencies)</AdditionalDependencies>
++      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
++      <DelayLoadDLLs>vulkan-1.dll;dxgi.dll;d3d12.dll;D3DCOMPILER_47.dll</DelayLoadDLLs>
++      <StackReserveSize>
++      </StackReserveSize>
++      <StackCommitSize>
++      </StackCommitSize>
++      <AdditionalOptions>/ignore:4099</AdditionalOptions>
++    </Link>
++    <PreBuildEvent>
++      <Command>
++      </Command>
++    </PreBuildEvent>
++    <ResourceCompile>
++      <PreprocessorDefinitions>_DEBUG ;_UNICODE;UNICODE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++    </ResourceCompile>
++  </ItemDefinitionGroup>
++  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
++    <ClCompile>
++      <WarningLevel>Level3</WarningLevel>
++      <SDLCheck>true</SDLCheck>
++      <PreprocessorDefinitions>NDEBUG;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <ConformanceMode>true</ConformanceMode>
++      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
++      <FloatingPointModel>Fast</FloatingPointModel>
++      <MultiProcessorCompilation>true</MultiProcessorCompilation>
++      <LanguageStandard>stdcpplatest</LanguageStandard>
++      <PrecompiledHeader>Use</PrecompiledHeader>
++      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
++      <AdditionalOptions>/w34996 %(AdditionalOptions)</AdditionalOptions>
++    </ClCompile>
++    <Link>
++      <SubSystem>Windows</SubSystem>
++      <EnableCOMDATFolding>true</EnableCOMDATFolding>
++      <OptimizeReferences>true</OptimizeReferences>
++      <GenerateDebugInformation>false</GenerateDebugInformation>
++      <EnableUAC>false</EnableUAC>
++      <AdditionalDependencies>winhttp.lib;WindowsApp.lib;Dbghelp.lib;dxgi.lib;d3d11.lib;d3d12.lib;vulkan-1.lib;dxguid.lib;freetype.lib;ffx_fsr2_api_x64.lib;ffx_fsr2_api_dx11_x64.lib;ffx_fsr2_api_dx12_x64.lib;ffx_fsr2_api_vk_x64.lib;ffx_fsr2_212_api_dx12_x64.lib;ffx_fsr2_212_api_vk_x64.lib;ffx_fsr2_212_api_x64.lib;d3dcompiler.lib;ffx_backend_dx11_x64.lib;ffx_fsr3_x64.lib;ffx_frameinterpolation_x64.lib;ffx_fsr3upscaler_x64.lib;ffx_opticalflow_x64.lib;%(AdditionalDependencies)</AdditionalDependencies>
++      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
++      <DelayLoadDLLs>vulkan-1.dll;dxgi.dll;d3d12.dll;D3DCOMPILER_47.dll</DelayLoadDLLs>
++      <AdditionalOptions>/ignore:4099</AdditionalOptions>
++    </Link>
++    <PostBuildEvent>
++      <Command>md $(SolutionDir)x64\Release\a\
++move $(SolutionDir)x64\Release\$(TargetFileName) $(SolutionDir)x64\Release\a\
++md $(SolutionDir)x64\Release\a\Licenses
++del /Q $(SolutionDir)x64\Release\a\Licenses\*.*
++copy $(SolutionDir)external\xess\LICENSE.txt $(SolutionDir)x64\Release\a\Licenses\XeSS_LICENSE.txt /Y
++copy "$(SolutionDir)Licenses\RenoDX_ATTRIBUTION.txt" $(SolutionDir)x64\Release\a\Licenses\ /Y
++copy "$(SolutionDir)Licenses\MFGUnlock_LICENSE.txt" $(SolutionDir)x64\Release\a\Licenses\ /Y
++md $(SolutionDir)x64\Release\a\OptiScaler
++copy $(SolutionDir)external\xess\bin\*.dll $(SolutionDir)x64\Release\a\OptiScaler\ /Y
++copy $(SolutionDir)external\FidelityFX-SDK\docs\license.md $(SolutionDir)x64\Release\a\OptiScaler\Licenses\FidelityFX_v1_LICENSE.md /Y
++copy $(SolutionDir)external\FidelityFX-SDK\PrebuiltSignedDLL\amd_fidelityfx_vk.dll $(SolutionDir)x64\Release\a\OptiScaler\ /Y
++copy $(SolutionDir)external\FidelityFX-SDK-v2\Kits\FidelityFX\signedbin\amd_fidelityfx_loader_dx12.dll $(SolutionDir)x64\Release\a\OptiScaler\ /Y
++copy $(SolutionDir)external\FidelityFX-SDK-v2\Kits\FidelityFX\signedbin\amd_fidelityfx_upscaler_dx12.dll $(SolutionDir)x64\Release\a\OptiScaler\ /Y
++copy $(SolutionDir)external\FidelityFX-SDK-v2\Kits\FidelityFX\signedbin\amd_fidelityfx_framegeneration_dx12.dll $(SolutionDir)x64\Release\a\OptiScaler\ /Y
++copy $(SolutionDir)external\FidelityFX-SDK-v2\docs\license.md $(SolutionDir)x64\Release\a\Licenses\FidelityFX_v2_LICENSE.md /Y
++copy $(SolutionDir)OptiScaler.ini $(SolutionDir)x64\Release\a\ /Y
++copy $(SolutionDir)setup_windows.bat $(SolutionDir)x64\Release\a\ /Y
++copy $(SolutionDir)setup_linux.sh $(SolutionDir)x64\Release\a\ /Y
++md $(SolutionDir)x64\Release\a\OptiScaler\D3D12_OptiScaler\
++copy "$(SolutionDir)external\directx_agility_sdk\lib\*.dll" $(SolutionDir)x64\Release\a\OptiScaler\D3D12_OptiScaler\ /Y
++copy "$(SolutionDir)external\directx_agility_sdk\LICENSE.txt" $(SolutionDir)x64\Release\a\Licenses\DirectX_LICENSE.txt /Y
++copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y</Command>
++    </PostBuildEvent>
++    <PreBuildEvent>
++      <Command>powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $date = Get-Date -Format 'yyyyMMdd_HHmmss'; $commit = (git -C '$(SolutionDir)' rev-parse --short HEAD 2&gt;$null); if (-not $commit) { $commit = 'unknown' }; function Write-Retry([string]$path, [string]$value) { for ($i = 0; $i -lt 30; $i++) { try { [System.IO.File]::WriteAllText($path, $value + [Environment]::NewLine, [System.Text.Encoding]::ASCII); return } catch [System.IO.IOException] { if ($i -eq 29) { throw }; Start-Sleep -Milliseconds 100 } } }; Write-Retry '$(ProjectDir)resource_build_date.h' ('#define VER_BUILD_DATE \"' + $date + '\"'); Write-Retry '$(ProjectDir)resource_build_commit.h' ('#define VER_BUILD_COMMIT \"' + $commit + '\"');"</Command>
++    </PreBuildEvent>
++  </ItemDefinitionGroup>
++  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">
++    <ClCompile>
++      <WarningLevel>Level3</WarningLevel>
++      <SDLCheck>true</SDLCheck>
++      <PreprocessorDefinitions>NODEBUG;_DISABLE_CONSTEXPR_MUTEX_CONSTRUCTOR;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++      <ConformanceMode>true</ConformanceMode>
++      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
++      <FloatingPointModel>Fast</FloatingPointModel>
++      <LanguageStandard>stdcpplatest</LanguageStandard>
++      <PrecompiledHeader>Use</PrecompiledHeader>
++      <FavorSizeOrSpeed>Speed</FavorSizeOrSpeed>
++      <MultiProcessorCompilation>true</MultiProcessorCompilation>
++      <AdditionalOptions>/w34996 %(AdditionalOptions)</AdditionalOptions>
++    </ClCompile>
++    <Link>
++      <SubSystem>Windows</SubSystem>
++      <EnableCOMDATFolding>true</EnableCOMDATFolding>
++      <OptimizeReferences>true</OptimizeReferences>
++      <GenerateDebugInformation>true</GenerateDebugInformation>
++      <EnableUAC>false</EnableUAC>
++      <AdditionalDependencies>winhttp.lib;WindowsApp.lib;Dbghelp.lib;dxgi.lib;d3d11.lib;d3d12.lib;vulkan-1.lib;dxguid.lib;freetype.lib;ffx_fsr2_api_x64.lib;ffx_fsr2_api_dx11_x64.lib;ffx_fsr2_api_dx12_x64.lib;ffx_fsr2_api_vk_x64.lib;ffx_fsr2_212_api_dx12_x64.lib;ffx_fsr2_212_api_vk_x64.lib;ffx_fsr2_212_api_x64.lib;d3dcompiler.lib;ffx_backend_dx11_x64.lib;ffx_fsr3_x64.lib;ffx_frameinterpolation_x64.lib;ffx_fsr3upscaler_x64.lib;ffx_opticalflow_x64.lib;%(AdditionalDependencies)</AdditionalDependencies>
++      <ModuleDefinitionFile>Source.def</ModuleDefinitionFile>
++      <DelayLoadDLLs>vulkan-1.dll;dxgi.dll;d3d12.dll;D3DCOMPILER_47.dll</DelayLoadDLLs>
++      <AdditionalOptions>/ignore:4099</AdditionalOptions>
++    </Link>
++    <PostBuildEvent>
++      <Command>powershell -Command "$timestamp = Get-Date -Format 'yyyyMMdd_HHmmss'; $fileName = '$(OutDir)OptiScaler_' + $timestamp + '.7z'; $backupFileName = '$(OutDir)OptiScaler_' + $timestamp + '_Backup.7z'; &amp; '7z.exe' a -t7z $fileName '$(TargetPath)'; &amp; '7z.exe' a -t7z $backupFileName '$(OutDir)$(TargetName).*'"</Command>
++    </PostBuildEvent>
++    <PreBuildEvent>
++      <Command>powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference='Stop'; $date = Get-Date -Format 'yyyyMMdd_HHmmss'; $commit = (git -C '$(SolutionDir)' rev-parse --short HEAD 2&gt;$null); if (-not $commit) { $commit = 'unknown' }; function Write-Retry([string]$path, [string]$value) { for ($i = 0; $i -lt 30; $i++) { try { [System.IO.File]::WriteAllText($path, $value + [Environment]::NewLine, [System.Text.Encoding]::ASCII); return } catch [System.IO.IOException] { if ($i -eq 29) { throw }; Start-Sleep -Milliseconds 100 } } }; Write-Retry '$(ProjectDir)resource_build_date.h' ('#define VER_BUILD_DATE \"' + $date + '\"'); Write-Retry '$(ProjectDir)resource_build_commit.h' ('#define VER_BUILD_COMMIT \"' + $commit + '\"');"</Command>
++    </PreBuildEvent>
++  </ItemDefinitionGroup>
++  <PropertyGroup>
++    <OptiScalerRtx40Mfg Condition="'$(OptiScalerRtx40Mfg)'==''">false</OptiScalerRtx40Mfg>
++  </PropertyGroup>
++  <PropertyGroup Condition="'$(OptiScalerRtx40Mfg)'=='true'">
++    <OutDir>$(SolutionDir)$(Platform)\$(Configuration)-RTX40-MFG\</OutDir>
++    <IntDir>$(Platform)\$(Configuration)-RTX40-MFG\</IntDir>
++  </PropertyGroup>
++  <ItemDefinitionGroup Condition="'$(OptiScalerRtx40Mfg)'=='true'">
++    <ClCompile>
++      <PreprocessorDefinitions>OPTISCALER_RTX40_MFG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++    </ClCompile>
++  </ItemDefinitionGroup>
++  <Target Name="ValidateRtx40MfgFlag" BeforeTargets="PrepareForBuild">
++    <Error Condition="'$(OptiScalerRtx40Mfg)'!='true' and '$(OptiScalerRtx40Mfg)'!='false'"
++           Text="OptiScalerRtx40Mfg must be true or false." />
++  </Target>
++  <ItemGroup>
++    <ClCompile Include="dlssnr\DlssNr_CompatibilityRuntime.cpp" />
++    <ClCompile Include="dlssnr\DlssNr_CompatibilityRuntimePaths.cpp" />
++    <ClInclude Include="dlssnr\DlssNr_CompatibilityRuntime.h" />
++    <ClInclude Include="dlssnr\DlssNr_RuntimeImports.h" />
++  </ItemGroup>
++  <ItemGroup>
++    <ClInclude Include="framegen\nvngx\Nvngx_Combo.h" />
++    <ClInclude Include="fsr4\FSR4Upgrade.h" />
++    <ClInclude Include="gpu_time\GpuTime_Dx11.h" />
++    <ClInclude Include="gpu_time\GpuTime_Dx12.h" />
++    <ClInclude Include="hooks\Amdxc64_Hooks.h" />
++    <ClInclude Include="DllNames.h" />
++    <ClInclude Include="BuildInfo.h" />
++    <ClInclude Include="exports\d3d12.h" />
++    <ClInclude Include="exports\dbghelp.h" />
++    <ClInclude Include="exports\dxgi.h" />
++    <ClInclude Include="exports\exports.h" />
++    <ClInclude Include="exports\shared.h" />
++    <ClInclude Include="exports\version.h" />
++    <ClInclude Include="exports\winhttp.h" />
++    <ClInclude Include="exports\wininet.h" />
++    <ClInclude Include="exports\winmm.h" />
++    <ClInclude Include="framegen\dlssg\DLSSG_Dx12.h" />
++    <ClInclude Include="dlssnr\DlssNr_Exposure.h" />
++    <ClInclude Include="gpu_time\Vitals.h" />
++    <ClInclude Include="framegen\dlssg\MfgUnlock.h" />
++    <ClInclude Include="framegen\dlssg\Kcd2Hdr.h" />
++    <ClInclude Include="framegen\dlssg\MfgUnlockFlip.h" />
++    <ClInclude Include="framegen\dlssg\MfgUnlockMethod.h" />
++    <ClInclude Include="framegen\dlssg\MfgUnlockPlugin.h" />
++    <ClInclude Include="framegen\dlssg\MfgUnlockProvider.h" />
++    <ClInclude Include="framegen\dlssg\MfgUnlockPtx.h" />
++    <ClInclude Include="dlssnr\PassProfiles.h" />
++    <ClInclude Include="dlssnr\DlssNr_ModelParameters.h" />
++    <ClInclude Include="framegen\ffx\FSRFG_Dx12.h" />
++    <ClInclude Include="framegen\IFGFeature.h" />
++    <ClInclude Include="framegen\IFGFeature_Dx12.h" />
++    <ClInclude Include="framegen\nvngx\Nvngx_FG.h" />
++    <ClInclude Include="fsr4\FSR4ModelSelection.h" />
++    <ClInclude Include="hooks\D3D12_Hooks.h" />
++    <ClInclude Include="hooks\DxgiFactory_Hooks.h" />
++    <ClInclude Include="hooks\DxgiSwapchainSizing.h" />
++    <ClInclude Include="hooks\DxgiFactory_WrappedCalls.h" />
++    <ClInclude Include="hooks\Dxgi_Hooks.h" />
++    <ClInclude Include="hooks\FG_Hooks.h" />
++    <ClInclude Include="hooks\Hook_Utils.h" />
++    <ClInclude Include="hooks\LibraryLoad_Hooks.h" />
++    <ClInclude Include="hooks\CommandBuffer_StateTracker.h" />
++    <ClInclude Include="framegen\nvngx\IFGNvngx.h" />
++    <ClInclude Include="shaders\hud_copy\HudCopy_Vk.h" />
++    <ClInclude Include="inputs\FG\Streamline_Inputs_Sl1_Dx12.h" />
++    <ClInclude Include="include\device_info\device_info.hpp" />
++    <ClInclude Include="inputs\FG\Upscaler_Inputs_Dx11wDx12.h" />
++    <ClInclude Include="low_latency\input\input_common.h" />
++    <ClInclude Include="low_latency\input\input_reflex.h" />
++    <ClInclude Include="low_latency\input\input_xell.h" />
++    <ClInclude Include="low_latency\input\input_antilag2.h" />
++    <ClInclude Include="shaders\hud_copy\precompile\HudCopy_Shader_Vk.h" />
++    <ClInclude Include="shaders\magnifier\Magnifier_Dx11.h" />
++    <ClInclude Include="menu\input\input_system.h" />
++    <ClInclude Include="menu\input\input_system_internal.h" />
++    <ClInclude Include="framegen\nvngx\Nvngx_FFX.h" />
++    <ClInclude Include="framegen\nvngx\Nvngx_Nukems.h" />
++    <ClInclude Include="framegen\nvngx\Nvngx_DllProxy.h" />
++    <ClInclude Include="framegen\nvngx\Nvngx_Arturs.h" />
++    <ClInclude Include="shaders\hudless_compare_compute\HCC_Common.h" />
++    <ClInclude Include="shaders\hudless_compare_compute\HCC_Dx12.h" />
++    <ClInclude Include="hooks\Xell_Hooks.h" />
++    <ClInclude Include="low_latency\ll_util.h" />
++    <ClInclude Include="nvapi\fakenvapi\log.h" />
++    <ClInclude Include="nvapi\fakenvapi\low_latency.h" />
++    <ClInclude Include="low_latency\low_latency_tech\ll_antilag2.h" />
++    <ClInclude Include="low_latency\low_latency_tech\ll_antilag_vk.h" />
++    <ClInclude Include="low_latency\low_latency_tech\ll_latencyflex.h" />
++    <ClInclude Include="low_latency\low_latency_tech\ll_xell.h" />
++    <ClInclude Include="low_latency\low_latency_tech\low_latency_tech.h" />
++    <ClInclude Include="nvapi\fakenvapi\nvapi_calls.h" />
++    <ClInclude Include="proxies\Streamline_Proxy.h" />
++    <ClInclude Include="shaders\magnifier\Magnifier_Common.h" />
++    <ClInclude Include="shaders\magnifier\Magnifier_Dx12.h" />
++    <ClInclude Include="shaders\magnifier\Magnifier_Vk.h" />
++    <ClInclude Include="shaders\magnifier\precompile\Magnifier_Shader_Vk.h" />
++    <ClInclude Include="shaders\rcas\precompile\da_das_sharpen_Shader.h" />
++    <ClInclude Include="shaders\rcas\precompile\da_das_sharpen_Shader_Dx11.h" />
++    <ClInclude Include="shaders\rcas\precompile\da_das_sharpen_Shader_Vk.h" />
++    <ClInclude Include="shaders\rcas\precompile\da_rcas_sharpen_Shader.h" />
++    <ClInclude Include="shaders\rcas\precompile\da_rcas_sharpen_Shader_Dx11.h" />
++    <ClInclude Include="shaders\rcas\precompile\da_rcas_sharpen_Shader_Vk.h" />
++    <ClInclude Include="shaders\rcas\precompile\RCAS_Shader.h" />
++    <ClInclude Include="shaders\rcas\precompile\RCAS_Shader_Dx11.h" />
++    <ClInclude Include="shaders\rcas\precompile\RCAS_Shader_Vk.h" />
++    <ClInclude Include="shaders\rcas\shaders\DA_DAS_Shader.h" />
++    <ClInclude Include="shaders\rcas\shaders\DA_RCAS_Shader.h" />
++    <ClInclude Include="shaders\rcas\shaders\RCAS_Shader.h" />
++    <ClInclude Include="shaders\Shader_Common.h" />
++    <ClInclude Include="misc\SkipSpoof.h" />
++    <ClInclude Include="shaders\Shader_Dx11.h" />
++    <ClInclude Include="spoofing\User32_Spoofing.h" />
++    <ClInclude Include="hooks\VulkanwDx12_Hooks.h" />
++    <ClInclude Include="misc\IdentifyGpu.h" />
++    <ClInclude Include="inputs\FSR2_Dx11.h" />
++    <ClInclude Include="inputs\FSR2_Vk.h" />
++    <ClInclude Include="inputs\XeSS_Dx11.h" />
++    <ClInclude Include="MathUtils.h" />
++    <ClInclude Include="OptiTypes.h" />
++    <ClInclude Include="shaders\depth_invert\DI_Common.h" />
++    <ClInclude Include="shaders\depth_invert\DI_Dx12.h" />
++    <ClInclude Include="shaders\depth_invert\precompiled\DI_Shader.h" />
++    <ClInclude Include="shaders\depth_transfer\DT_Vk.h" />
++    <ClInclude Include="shaders\depth_transfer\precompile\dt_int_Shader_Vk.h" />
++    <ClInclude Include="shaders\depth_transfer\precompile\dt_Shader_Vk.h" />
++    <ClInclude Include="shaders\format_transfer\precompile\FT_Shader.h" />
++    <ClInclude Include="shaders\hud_copy\HudCopy_Common.h" />
++    <ClInclude Include="shaders\hud_copy\HudCopy_Dx12.h" />
++    <ClInclude Include="shaders\hud_copy\precompile\HudCopy_Shader.h" />
++    <ClInclude Include="shaders\output_scaling\fsr1\ffx_fsr1.h" />
++    <ClInclude Include="shaders\output_scaling\fsr1\FSR_EASU_Shader_Vk.h" />
++    <ClInclude Include="shaders\output_scaling\OS_Vk.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_bicubic_Shader_Vk.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_catmull_Shader_Vk.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser2_Shader.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser2_Shader_Dx11.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser2_Shader_Vk.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser3_Shader.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser3_Shader_Dx11.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_kaiser3_Shader_Vk.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos2_Shader.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos2_Shader_Dx11.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos2_Shader_Vk.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos3_Shader.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos3_Shader_Dx11.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_lanczos3_Shader_Vk.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_magc_Shader_Vk.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcus_Shader_Vk.h" />
++    <ClInclude Include="shaders\rcas\RCAS_Vk.h" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_Vk.h" />
++    <ClInclude Include="dlssnr\DlssNrFeature_Vk.h" />
++    <ClInclude Include="dlssnr\DlssNrFinished_Vk.h" />
++    <ClInclude Include="shaders\render_ui\precompile\render_ui_pm_PShader.h" />
++    <ClInclude Include="shaders\render_ui\precompile\render_ui_pm_VShader.h" />
++    <ClInclude Include="shaders\render_ui\precompile\render_ui_PShader.h" />
++    <ClInclude Include="shaders\render_ui\precompile\render_ui_VShader.h" />
++    <ClInclude Include="shaders\render_ui\RUI_Common.h" />
++    <ClInclude Include="shaders\render_ui\RUI_Dx12.h" />
++    <ClInclude Include="shaders\resource_copy\precompile\rc_Shader_Vk.h" />
++    <ClInclude Include="shaders\resource_copy\RC_Vk.h" />
++    <ClInclude Include="shaders\Shader_Dx12.h" />
++    <ClInclude Include="shaders\Shader_Dx12Utils.h" />
++    <ClInclude Include="shaders\Shader_Vk.h" />
++    <ClInclude Include="shaders\Shader_VkUtils.h" />
++    <ClInclude Include="low_latency\input\input_uell.h" />
++    <ClInclude Include="upscalers\fsr2_212\FSR2Feature_VkOnDx12_212.h" />
++    <ClInclude Include="upscalers\ffx\FFXFeature_VkOn12.h" />
++    <ClInclude Include="upscalers\fsr31\FSR31Feature.h" />
++    <ClInclude Include="upscalers\IFeature_VkwDx12.h" />
++    <ClInclude Include="upscaler_time\UpscalerTime_Vk.h" />
++    <ClInclude Include="SysUtils.h" />
++    <ClInclude Include="with_dx12\dx11_with_dx12.h" />
++    <ClInclude Include="dlssnr\DlssNr_FinishedPictureBridge_Dx11.h" />
++    <ClInclude Include="with_dx12\with_dx12.h" />
++    <ClInclude Include="with_dx12\dx11_with_dx12_sc.h" />
++    <ClInclude Include="with_dx12\vk_with_dx12_sc.h" />
++    <ClInclude Include="misc\optishade_vulkan_inputs.h" />
++    <ClInclude Include="misc\optishade_power_control.h" />
++    <ClInclude Include="misc\optishade_view.h" />
++    <ClInclude Include="misc\optishade_xplane.h" />
++    <ClInclude Include="misc\optishade_xplane_camera.h" />
++    <ClInclude Include="misc\optishade_xplane_motion.h" />
++    <ClInclude Include="misc\optishade_unwrap.h" />
++    <ClInclude Include="misc\HiddenWindow.h" />
++    <ClInclude Include="wrapped\wrapped_factory.h" />
++    <ClInclude Include="include\spdlog_sink\debug_sink.h" />
++    <ClInclude Include="inputs\FG\FSR3_Dx12_FG.h" />
++    <ClInclude Include="inputs\FG\Streamline_Inputs_Dx12.h" />
++    <ClInclude Include="framegen\xefg\XeFG_Dx12.h" />
++    <ClInclude Include="hooks\Advapi32_Hooks.h" />
++    <ClInclude Include="hooks\Crypt32_Hooks.h" />
++    <ClInclude Include="hooks\Gdi32_Hooks.h" />
++    <ClInclude Include="hooks\Kernel_Hooks.h" />
++    <ClInclude Include="hooks\Ntdll_Hooks.h" />
++    <ClInclude Include="hooks\Streamline_Hooks.h" />
++    <ClInclude Include="hooks\Wintrust_Hooks.h" />
++    <ClInclude Include="hudfix\Hudfix_Dx11.h" />
++    <ClInclude Include="hudfix\Hudfix_Dx12.h" />
++    <ClInclude Include="include\imgui\imgui_impl_dx11.h" />
++    <ClInclude Include="include\imgui\imgui_impl_dx12.h" />
++    <ClInclude Include="include\imgui\imgui_impl_uwp.h" />
++    <ClInclude Include="include\imgui\imgui_impl_vulkan.h" />
++    <ClInclude Include="include\imgui\imgui_impl_win32.h" />
++    <ClInclude Include="include\sl.param\parameters.h" />
++    <ClInclude Include="inputs\FfxApiExe_Dx12.h" />
++    <ClInclude Include="inputs\FG\FfxApi_Dx12_FG.h" />
++    <ClInclude Include="inputs\FfxApi_Vk.h" />
++    <ClInclude Include="inputs\FG\Upscaler_Inputs_Dx12.h" />
++    <ClInclude Include="inputs\NVNGX_DLSS.h" />
++    <ClInclude Include="inputs\XeSS_Base.h" />
++    <ClInclude Include="inputs\XeSS_Common.h" />
++    <ClInclude Include="inputs\XeSS_Dbg.h" />
++    <ClInclude Include="inputs\XeSS_Dx12.h" />
++    <ClInclude Include="inputs\XeSS_Proxy.h" />
++    <ClInclude Include="inputs\XeSS_Vulkan.h" />
++    <ClInclude Include="menu\font\Hack_Compressed.h" />
++    <ClInclude Include="misc\FrameLimit.h" />
++    <ClInclude Include="misc\Quirks.h" />
++    <ClInclude Include="OwnedMutex.h" />
++    <ClInclude Include="proxies\D3D12_Proxy.h" />
++    <ClInclude Include="proxies\Dxgi_Proxy.h" />
++    <ClInclude Include="proxies\IGDExt_Proxy.h" />
++    <ClInclude Include="proxies\Kernel32_Proxy.h" />
++    <ClInclude Include="proxies\KernelBase_Proxy.h" />
++    <ClInclude Include="proxies\XeFG_Proxy.h" />
++    <ClInclude Include="proxies\XeLL_Proxy.h" />
++    <ClInclude Include="proxies\Ntdll_Proxy.h" />
++    <ClInclude Include="resource_tracking\ResTrack_dx11.h" />
++    <ClInclude Include="resource_tracking\ResTrack_dx12.h" />
++    <ClInclude Include="shaders\hudless_compare\HC_Common.h" />
++    <ClInclude Include="shaders\hudless_compare\HC_Dx12.h" />
++    <ClInclude Include="shaders\hudless_compare\precompile\hudless_compare_PShader.h" />
++    <ClInclude Include="shaders\hudless_compare\precompile\hudless_compare_VShader.h" />
++    <ClInclude Include="shaders\resource_flip\precompiled\RF_Shader.h" />
++    <ClInclude Include="shaders\resource_flip\RF_Common.h" />
++    <ClInclude Include="shaders\resource_flip\RF_Dx12.h" />
++    <ClInclude Include="shaders\depth_scale\DS_Common.h" />
++    <ClInclude Include="shaders\depth_scale\DS_Dx12.h" />
++    <ClInclude Include="shaders\depth_scale\precompiled\DS_Shader.h" />
++    <ClInclude Include="shaders\depth_transfer\DT_Common.h" />
++    <ClInclude Include="shaders\depth_transfer\DT_Dx11.h" />
++    <ClInclude Include="shaders\depth_transfer\precompile\dt_Shader_Dx11.h" />
++    <ClInclude Include="spoofing\Dxgi_Spoofing.h" />
++    <ClInclude Include="spoofing\Vulkan_Spoofing.h" />
++    <ClInclude Include="upscalers\dlssd\DLSSDFeature.h" />
++    <ClInclude Include="upscalers\dlssd\DLSSDFeature_Dx11.h" />
++    <ClInclude Include="upscalers\dlssd\DLSSDFeature_Dx12.h" />
++    <ClInclude Include="upscalers\dlssd\DLSSDFeature_Vk.h" />
++    <ClInclude Include="upscalers\dlss\DLSSFeature.h" />
++    <ClInclude Include="upscalers\dlss\DLSSFeature_Dx11.h" />
++    <ClInclude Include="upscalers\dlss\DLSSFeature_Dx12.h" />
++    <ClInclude Include="upscalers\dlss\DLSSFeature_VkOn12.h" />
++    <ClInclude Include="upscalers\dlss\DLSSFeature_Vk.h" />
++    <ClInclude Include="upscalers\FeatureProvider_Dx11.h" />
++    <ClInclude Include="upscalers\FeatureProvider_Dx12.h" />
++    <ClInclude Include="upscalers\FeatureProvider_Vk.h" />
++    <ClInclude Include="upscalers\ffx\FFXFeature.h" />
++    <ClInclude Include="upscalers\fsr31\FSR31Feature_Dx11.h" />
++    <ClInclude Include="upscalers\ffx\FFXFeature_Dx11On12.h" />
++    <ClInclude Include="upscalers\ffx\FFXFeature_Dx12.h" />
++    <ClInclude Include="upscalers\ffx\FFXFeature_Vk.h" />
++    <ClInclude Include="inputs\FfxApi_Dx12.h" />
++    <ClInclude Include="inputs\FSR2_Dx12.h" />
++    <ClInclude Include="inputs\FSR3_Dx12.h" />
++    <ClInclude Include="include\imgui\imconfig.h" />
++    <ClInclude Include="include\imgui\imgui.h" />
++    <ClInclude Include="include\imgui\imgui_internal.h" />
++    <ClInclude Include="include\imgui\imstb_rectpack.h" />
++    <ClInclude Include="include\imgui\imstb_textedit.h" />
++    <ClInclude Include="include\imgui\imstb_truetype.h" />
++    <ClInclude Include="include\imgui\misc\freetype\imgui_freetype.h" />
++    <ClInclude Include="nvapi\fakenvapi.h" />
++    <ClInclude Include="proxies\FfxApi_Proxy.h" />
++    <ClInclude Include="hooks\D3D11_Hooks.h" />
++    <ClInclude Include="hooks\Vulkan_Hooks.h" />
++    <ClInclude Include="nvapi\NvApiHooks.h" />
++    <ClInclude Include="nvapi\NvApiTypes.h" />
++    <ClInclude Include="nvapi\external\nvapi.h" />
++    <ClInclude Include="upscalers\fsr2_212\FSR2Feature_212.h" />
++    <ClInclude Include="upscalers\fsr2_212\FSR2Feature_Dx11On12_212.h" />
++    <ClInclude Include="upscalers\fsr2_212\FSR2Feature_Dx12_212.h" />
++    <ClInclude Include="upscalers\fsr2_212\FSR2Feature_Vk_212.h" />
++    <ClInclude Include="Config.h" />
++    <ClInclude Include="upscalers\fsr2\FSR2Feature.h" />
++    <ClInclude Include="upscalers\fsr2\FSR2Feature_Dx11.h" />
++    <ClInclude Include="upscalers\fsr2\FSR2Feature_Dx11On12.h" />
++    <ClInclude Include="upscalers\fsr2\FSR2Feature_Dx12.h" />
++    <ClInclude Include="upscalers\fsr2\FSR2Feature_Vk.h" />
++    <ClInclude Include="upscalers\IFeature_Dx11.h" />
++    <ClInclude Include="upscalers\IFeature_Dx12.h" />
++    <ClInclude Include="upscalers\IFeature.h" />
++    <ClInclude Include="upscalers\IFeature_Vk.h" />
++    <ClInclude Include="detours\detours.h" />
++    <ClInclude Include="dllmain.h" />
++    <ClInclude Include="menu\menu_dx_base.h" />
++    <ClInclude Include="menu\menu_common.h" />
++    <ClInclude Include="menu\menu_dx11.h" />
++    <ClInclude Include="menu\menu_dx12.h" />
++    <ClInclude Include="menu\menu_overlay_base.h" />
++    <ClInclude Include="menu\menu_overlay_dx.h" />
++    <ClInclude Include="menu\menu_overlay_vk.h" />
++    <ClInclude Include="wrapped\wrapped_swapchain.h" />
++    <ClInclude Include="Logger.h" />
++    <ClInclude Include="proxies\NVNGX_Proxy.h" />
++    <ClInclude Include="output_scaling\OS_Dx11.h" />
++    <ClInclude Include="pch.h" />
++    <ClInclude Include="rcas\precompile\RCAS_Shader.h" />
++    <ClInclude Include="rcas\RCAS_Common.h" />
++    <ClInclude Include="rcas\RCAS_Dx11.h" />
++    <ClInclude Include="rcas\RCAS_Dx12.h" />
++    <ClInclude Include="hooks\Reflex_Hooks.h" />
++    <ClInclude Include="resource.h" />
++    <ClInclude Include="scanner\scanner.h" />
++    <ClInclude Include="shaders\bias\Bias_Common.h" />
++    <ClInclude Include="shaders\bias\Bias_Dx11.h" />
++    <ClInclude Include="shaders\bias\Bias_Dx12.h" />
++    <ClInclude Include="shaders\bias\precompile\Bias_Shader.h" />
++    <ClInclude Include="shaders\bias\precompile\Bias_Shader_Dx11.h" />
++    <ClInclude Include="shaders\format_transfer\FT_Common.h" />
++    <ClInclude Include="shaders\format_transfer\FT_Dx12.h" />
++    <ClInclude Include="shaders\output_scaling\fsr1\FSR_EASU_Shader.h" />
++    <ClInclude Include="shaders\output_scaling\fsr1\FSR_EASU_Shader_Dx11.h" />
++    <ClInclude Include="shaders\output_scaling\OS_Common.h" />
++    <ClInclude Include="shaders\output_scaling\OS_Dx11.h" />
++    <ClInclude Include="shaders\output_scaling\OS_Dx12.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_bicubic_Shader.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_bicubic_Shader_Dx11.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_catmull_Shader.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_catmull_Shader_Dx11.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_magc_Shader.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\bcds_magc_Shader_Dx11.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\BCUS_Shader.h" />
++    <ClInclude Include="shaders\output_scaling\precompile\BCUS_Shader_Dx11.h" />
++    <ClInclude Include="shaders\rcas\RCAS_Common.h" />
++    <ClInclude Include="shaders\rcas\RCAS_Dx11.h" />
++    <ClInclude Include="shaders\rcas\RCAS_Dx12.h" />
++    <ClInclude Include="State.h" />
++    <ClInclude Include="upscalers\xess\XeSSFeature_Dx11on12.h" />
++    <ClInclude Include="upscalers\xess\XeSSFeature_Vk.h" />
++    <ClInclude Include="Util.h" />
++    <ClInclude Include="version_check.h" />
++    <ClInclude Include="upscalers\xess\XeSSFeature_Dx11.h" />
++    <ClInclude Include="proxies\XeSS_Proxy.h" />
++    <ClInclude Include="NVNGX_Parameter.h" />
++  </ItemGroup>
++  <ItemGroup>
++    <ClCompile Include="framegen\nvngx\Nvngx_Combo.cpp" />
++    <ClCompile Include="fsr4\FSR4Upgrade.cpp" />
++    <ClCompile Include="gpu_time\GpuTime_Dx11.cpp" />
++    <ClCompile Include="gpu_time\GpuTime_Dx12.cpp" />
++    <ClCompile Include="hooks\Amdxc64_Hooks.cpp" />
++    <ClCompile Include="framegen\dlssg\DLSSG_Dx12.cpp" />
++    <ClCompile Include="framegen\dlssg\Kcd2Hdr.cpp" />
++    <ClCompile Include="framegen\dlssg\MfgUnlock.cpp">
++      <ExcludedFromBuild Condition="'$(OptiScalerRtx40Mfg)'!='true'">true</ExcludedFromBuild>
++    </ClCompile>
++    <ClCompile Include="framegen\ffx\FSRFG_Dx12.cpp" />
++    <ClCompile Include="framegen\IFGFeature.cpp" />
++    <ClCompile Include="framegen\IFGFeature_Dx12.cpp" />
++    <ClCompile Include="framegen\nvngx\Nvngx_FG.cpp" />
++    <ClCompile Include="fsr4\FSR4ModelSelection.cpp" />
++    <ClCompile Include="hooks\D3D12_Hooks.cpp" />
++    <ClCompile Include="hooks\DxgiFactory_Hooks.cpp" />
++    <ClCompile Include="hooks\DxgiFactory_WrappedCalls.cpp" />
++    <ClCompile Include="hooks\Dxgi_Hooks.cpp" />
++    <ClCompile Include="hooks\FG_Hooks.cpp" />
++    <ClCompile Include="hooks\Kernel_Hooks.cpp" />
++    <ClCompile Include="hooks\LibraryLoad_Hooks.cpp" />
++    <ClCompile Include="hooks\VulkanwDx12_Hooks.cpp" />
++    <ClCompile Include="hooks\Xell_Hooks.cpp" />
++    <ClCompile Include="shaders\hud_copy\HudCopy_Vk.cpp" />
++    <ClCompile Include="inputs\FG\Streamline_Inputs_Sl1_Dx12.cpp" />
++    <ClCompile Include="include\device_info\device_info.cpp" />
++    <ClCompile Include="inputs\FG\Upscaler_Inputs_Dx11wDx12.cpp" />
++    <ClCompile Include="low_latency\input\input_common.cpp" />
++    <ClCompile Include="low_latency\input\input_reflex.cpp" />
++    <ClCompile Include="low_latency\input\input_xell.cpp" />
++    <ClCompile Include="low_latency\input\input_antilag2.cpp" />
++    <ClCompile Include="shaders\magnifier\Magnifier_Dx11.cpp" />
++    <ClCompile Include="menu\input\input_system.cpp" />
++    <ClCompile Include="menu\input\input_system_cursor.cpp" />
++    <ClCompile Include="menu\input\input_system_detours.cpp" />
++    <ClCompile Include="menu\input\input_system_directinput.cpp" />
++    <ClCompile Include="menu\input\input_system_gameinput.cpp" />
++    <ClCompile Include="menu\input\input_system_hid.cpp" />
++    <ClCompile Include="menu\input\input_system_messages.cpp" />
++    <ClCompile Include="menu\input\input_system_raw.cpp" />
++    <ClCompile Include="menu\input\input_system_window.cpp" />
++    <ClCompile Include="menu\input\input_system_windows_hooks.cpp" />
++    <ClCompile Include="menu\input\input_system_xinput.cpp" />
++    <ClCompile Include="misc\IdentifyGpu.cpp" />
++    <ClCompile Include="inputs\FSR2_Dx11.cpp" />
++    <ClCompile Include="inputs\FSR2_Vk.cpp" />
++    <ClCompile Include="inputs\XeSS_Dx11.cpp" />
++    <ClCompile Include="low_latency\ll_util.cpp" />
++    <ClCompile Include="nvapi\fakenvapi\log.cpp" />
++    <ClCompile Include="nvapi\fakenvapi\low_latency.cpp" />
++    <ClCompile Include="nvapi\fakenvapi\low_latency_d3d.cpp" />
++    <ClCompile Include="low_latency\low_latency_tech\ll_antilag2.cpp" />
++    <ClCompile Include="low_latency\low_latency_tech\ll_antilag_vk.cpp" />
++    <ClCompile Include="low_latency\low_latency_tech\ll_latencyflex.cpp" />
++    <ClCompile Include="low_latency\low_latency_tech\ll_xell.cpp" />
++    <ClCompile Include="nvapi\fakenvapi\low_latency_vk.cpp" />
++    <ClCompile Include="nvapi\fakenvapi\nvapi_calls.cpp" />
++    <ClCompile Include="framegen\nvngx\Nvngx_FFX.cpp" />
++    <ClCompile Include="framegen\nvngx\Nvngx_Nukems.cpp" />
++    <ClCompile Include="framegen\nvngx\Nvngx_Arturs.cpp" />
++    <ClCompile Include="NVNGX_Parameter.cpp" />
++    <ClCompile Include="framegen\nvngx\Nvngx_DllProxy.cpp" />
++    <ClCompile Include="OptiTypes.cpp" />
++    <ClCompile Include="pch.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Create</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">Create</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Create</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="shaders\depth_invert\DI_Dx12.cpp" />
++    <ClCompile Include="shaders\hudless_compare_compute\HCC_Dx12.cpp" />
++    <ClCompile Include="shaders\hud_copy\HudCopy_Dx12.cpp" />
++    <ClCompile Include="shaders\depth_transfer\DT_Vk.cpp" />
++    <ClCompile Include="shaders\magnifier\Magnifier_Common.cpp" />
++    <ClCompile Include="shaders\magnifier\Magnifier_Dx12.cpp" />
++    <ClCompile Include="shaders\magnifier\Magnifier_Vk.cpp" />
++    <ClCompile Include="shaders\output_scaling\OS_Vk.cpp" />
++    <ClCompile Include="shaders\rcas\RCAS_Common.cpp" />
++    <ClCompile Include="shaders\rcas\RCAS_Vk.cpp" />
++    <ClCompile Include="shaders\Shader_Common.cpp" />
++    <ClCompile Include="shaders\render_ui\RUI_Dx12.cpp" />
++    <ClCompile Include="shaders\resource_copy\RC_Vk.cpp" />
++    <ClCompile Include="shaders\Shader_Dx12.cpp" />
++    <ClCompile Include="shaders\Shader_Vk.cpp" />
++    <ClCompile Include="misc\SkipSpoof.cpp" />
++    <ClCompile Include="shaders\Shader_Dx11.cpp" />
++    <ClCompile Include="spoofing\Dxgi_Spoofing.cpp" />
++    <ClCompile Include="spoofing\User32_Spoofing.cpp" />
++    <ClCompile Include="spoofing\Vulkan_Spoofing.cpp" />
++    <ClCompile Include="low_latency\input\input_uell.cpp" />
++    <ClCompile Include="upscalers\fsr2_212\FSR2Feature_VkOnDx12_212.cpp" />
++    <ClCompile Include="upscalers\ffx\FFXFeature_VkOn12.cpp" />
++    <ClCompile Include="upscalers\fsr31\FSR31Feature.cpp" />
++    <ClCompile Include="upscalers\IFeature_Vk.cpp" />
++    <ClCompile Include="upscalers\IFeature_VkwDx12.cpp" />
++    <ClCompile Include="upscaler_time\UpscalerTime_Vk.cpp" />
++    <ClCompile Include="with_dx12\dx11_with_dx12.cpp" />
++    <ClCompile Include="with_dx12\with_dx12.cpp" />
++    <ClCompile Include="with_dx12\dx11_with_dx12_sc.cpp" />
++    <ClCompile Include="with_dx12\vk_with_dx12_sc.cpp" />
++    <ClCompile Include="misc\optishade_vulkan_inputs.cpp" />
++    <ClCompile Include="misc\optishade_view.cpp" />
++    <ClCompile Include="misc\optishade_xplane.cpp" />
++    <ClCompile Include="misc\optishade_xplane_camera.cpp" />
++    <ClCompile Include="misc\optishade_xplane_motion.cpp" />
++    <ClCompile Include="wrapped\wrapped_factory.cpp" />
++    <ClCompile Include="inputs\FG\FSR3_Dx12_FG.cpp" />
++    <ClCompile Include="inputs\FG\Streamline_Inputs_Dx12.cpp" />
++    <ClCompile Include="framegen\xefg\XeFG_Dx12.cpp" />
++    <ClCompile Include="hooks\Streamline_Hooks.cpp" />
++    <ClCompile Include="hudfix\Hudfix_Dx11.cpp" />
++    <ClCompile Include="hudfix\Hudfix_Dx12.cpp" />
++    <ClCompile Include="include\imgui\imgui_impl_dx11.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="include\imgui\imgui_impl_dx12.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="include\imgui\imgui_impl_uwp.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="include\imgui\imgui_impl_vulkan.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="include\imgui\imgui_impl_win32.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="include\sl.param\parameters.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="inputs\FfxApiExe_Dx12.cpp" />
++    <ClCompile Include="inputs\FG\FfxApi_Dx12_FG.cpp" />
++    <ClCompile Include="inputs\FfxApi_Vk.cpp" />
++    <ClCompile Include="inputs\FG\Upscaler_Inputs_Dx12.cpp" />
++    <ClCompile Include="inputs\XeSS_Base.cpp" />
++    <ClCompile Include="inputs\XeSS_Common.cpp" />
++    <ClCompile Include="inputs\XeSS_Dbg.cpp" />
++    <ClCompile Include="inputs\XeSS_Vulkan.cpp" />
++    <ClCompile Include="misc\FrameLimit.cpp" />
++    <ClCompile Include="nvapi\fakenvapi.cpp" />
++    <ClCompile Include="nvapi\NvApiHooks.cpp" />
++    <ClCompile Include="nvapi\NvApiTypes.cpp" />
++    <ClCompile Include="hooks\Reflex_Hooks.cpp" />
++    <ClCompile Include="resource_tracking\ResTrack_dx11.cpp" />
++    <ClCompile Include="resource_tracking\ResTrack_dx12.cpp" />
++    <ClCompile Include="shaders\hudless_compare\HC_Dx12.cpp" />
++    <ClCompile Include="shaders\resource_flip\RF_Dx12.cpp" />
++    <ClCompile Include="shaders\depth_scale\DS_Dx12.cpp" />
++    <ClCompile Include="shaders\depth_transfer\DT_Dx11.cpp" />
++    <ClCompile Include="upscalers\dlssd\DLSSDFeature.cpp" />
++    <ClCompile Include="upscalers\dlssd\DLSSDFeature_Dx11.cpp" />
++    <ClCompile Include="upscalers\dlssd\DLSSDFeature_Dx12.cpp" />
++    <ClCompile Include="upscalers\dlssd\DLSSDFeature_Vk.cpp" />
++    <ClCompile Include="upscalers\dlss\DLSSFeature.cpp" />
++    <ClCompile Include="upscalers\dlss\DLSSFeature_Dx11.cpp" />
++    <ClCompile Include="upscalers\dlss\DLSSFeature_Dx11On12.cpp" />
++    <ClCompile Include="upscalers\dlss\DLSSFeature_VkOn12.cpp" />
++    <ClCompile Include="upscalers\dlss\DLSSFeature_Dx12.cpp" />
++    <ClCompile Include="upscalers\dlss\DLSSFeature_Vk.cpp" />
++    <ClCompile Include="upscalers\FeatureProvider_Dx11.cpp" />
++    <ClCompile Include="upscalers\FeatureProvider_Dx12.cpp" />
++    <ClCompile Include="upscalers\FeatureProvider_Vk.cpp" />
++    <ClCompile Include="upscalers\fsr2_212\FSR2Feature_212.cpp" />
++    <ClCompile Include="upscalers\fsr2_212\FSR2Feature_Dx11On12_212.cpp" />
++    <ClCompile Include="upscalers\fsr2_212\FSR2Feature_Dx12_212.cpp" />
++    <ClCompile Include="upscalers\fsr2_212\FSR2Feature_Vk_212.cpp" />
++    <ClCompile Include="upscalers\ffx\FFXFeature.cpp" />
++    <ClCompile Include="upscalers\fsr31\FSR31Feature_Dx11.cpp" />
++    <ClCompile Include="upscalers\ffx\FFXFeature_Dx11On12.cpp" />
++    <ClCompile Include="upscalers\ffx\FFXFeature_Dx12.cpp" />
++    <ClCompile Include="upscalers\ffx\FFXFeature_Vk.cpp" />
++    <ClCompile Include="upscalers\IFeature_Dx11.cpp" />
++    <ClCompile Include="upscalers\IFeature_Dx11wDx12.cpp" />
++    <ClInclude Include="upscalers\IFeature_Dx11wDx12.h" />
++    <ClCompile Include="Config.cpp" />
++    <ClCompile Include="upscalers\fsr2\FSR2Feature.cpp" />
++    <ClCompile Include="upscalers\fsr2\FSR2Feature_Dx11.cpp" />
++    <ClCompile Include="upscalers\fsr2\FSR2Feature_Dx11On12.cpp" />
++    <ClCompile Include="upscalers\fsr2\FSR2Feature_Dx12.cpp" />
++    <ClCompile Include="upscalers\fsr2\FSR2Feature_Vk.cpp" />
++    <ClCompile Include="upscalers\IFeature.cpp" />
++    <ClCompile Include="upscalers\IFeature_Dx12.cpp" />
++    <ClCompile Include="inputs\FfxApi_Dx12.cpp" />
++    <ClCompile Include="inputs\FSR2_Dx12.cpp" />
++    <ClCompile Include="inputs\FSR3_Dx12.cpp" />
++    <ClCompile Include="hooks\D3D11_Hooks.cpp" />
++    <ClCompile Include="hooks\Vulkan_Hooks.cpp" />
++    <ClCompile Include="menu\menu_common.cpp" />
++    <ClCompile Include="menu\optishade_menu_host.cpp" />
++    <ClCompile Include="menu\menu_dx_base.cpp" />
++    <ClCompile Include="menu\menu_dx11.cpp" />
++    <ClCompile Include="menu\menu_dx12.cpp" />
++    <ClCompile Include="menu\menu_overlay_base.cpp" />
++    <ClCompile Include="menu\menu_overlay_dx.cpp" />
++    <ClCompile Include="menu\menu_overlay_vk.cpp" />
++    <ClCompile Include="wrapped\wrapped_swapchain.cpp" />
++    <ClCompile Include="include\imgui\imgui.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="include\imgui\imgui_draw.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="include\imgui\imgui_tables.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="include\imgui\imgui_widgets.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="include\imgui\misc\freetype\imgui_freetype.cpp">
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='ReleaseDebug|x64'">NotUsing</PrecompiledHeader>
++      <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='Release|x64'">NotUsing</PrecompiledHeader>
++    </ClCompile>
++    <ClCompile Include="Logger.cpp" />
++    <ClCompile Include="inputs\NVNGX.cpp" />
++    <ClCompile Include="inputs\NVNGX_DLSS_Dx11.cpp" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12.cpp" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_ActiveColor.h" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Vk.cpp" />
++    <ClCompile Include="dlssnr\DlssNrFeature_Vk.cpp" />
++    <ClCompile Include="dlssnr\DlssNrFinished_Vk.cpp" />
++    <ClCompile Include="dlssnr\DlssNr_Proxy.cpp" />
++    <ClCompile Include="dlssnr\DlssNr_Menu.cpp" />
++    <ClCompile Include="inputs\NVNGX_DLSS_Dx12.cpp" />
++    <ClCompile Include="BuildInfo.cpp" />
++    <ClCompile Include="dllmain.cpp" />
++    <ClCompile Include="inputs\NVNGX_DLSS_Vk.cpp" />
++    <ClCompile Include="upscalers\xess\XeSSFeature.cpp" />
++    <ClInclude Include="upscalers\xess\XeSSFeature.h" />
++    <ClCompile Include="upscalers\xess\XeSSFeature_Dx11.cpp" />
++    <ClCompile Include="upscalers\xess\XeSSFeature_Dx11on12.cpp" />
++    <ClCompile Include="upscalers\xess\XeSSFeature_Dx12.cpp" />
++    <ClInclude Include="upscalers\xess\XeSSFeature_Dx12.h" />
++    <ClCompile Include="scanner\scanner.cpp" />
++    <ClCompile Include="shaders\bias\Bias_Dx11.cpp" />
++    <ClCompile Include="shaders\bias\Bias_Dx12.cpp" />
++    <ClCompile Include="shaders\format_transfer\FT_Dx12.cpp" />
++    <ClCompile Include="shaders\output_scaling\OS_Dx11.cpp" />
++    <ClCompile Include="shaders\output_scaling\OS_Dx12.cpp" />
++    <ClCompile Include="shaders\rcas\RCAS_Dx11.cpp" />
++    <ClCompile Include="shaders\rcas\RCAS_Dx12.cpp" />
++    <ClCompile Include="upscalers\xess\XeSSFeature_Vk.cpp" />
++    <ClCompile Include="Util.cpp" />
++    <ClCompile Include="version_check.cpp" />
++    <ClCompile Include="inputs\XeSS_Debug.cpp" />
++    <ClCompile Include="inputs\XeSS_Dx12.cpp" />
++  </ItemGroup>
++  <ItemGroup>
++    <ResourceCompile Include="OptiScaler.rc">
++      <PreprocessorDefinitions>OPTISCALER_BUILD_METADATA;%(PreprocessorDefinitions)</PreprocessorDefinitions>
++    </ResourceCompile>
++  </ItemGroup>
++  <ItemGroup>
++    <None Include="shaders\magnifier\precompile\Magnifier_Shader_Vk.spv" />
++    <None Include="Source.def" />
++  </ItemGroup>
++  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
++  <ImportGroup Label="ExtensionTargets">
++  </ImportGroup>
++  <ItemGroup>
++    <ClInclude Include="dlssnr\DlssNr_Status.h" />
++    <ClInclude Include="dlssnr\DlssNr_Proxy.h" />
++    <ClInclude Include="dlssnr\DlssNr_PipelineUi.h" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_Dx12.h" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_Common.h" />
++    <ClInclude Include="upscalers\ShaderPipeline_Dx12.h" />
++    <ClInclude Include="upscalers\ShaderPipeline_Vk.h" />
++    <ClInclude Include="dlssnr\DlssNrPipeline_Vk.h" />
++    <ClCompile Include="dlssnr\DlssNr_Status.cpp" />
++  </ItemGroup>
++  <ItemGroup>
++    <ClInclude Include="dlssnr\DlssNr.h" />
++    <ClInclude Include="dlssnr\DlssNr_Capture.h" />
++    <ClInclude Include="dlssnr\DlssNr_Readback.h" />
++    <ClInclude Include="dlssnr\DlssNr_Image_Vk.h" />
++    <ClInclude Include="dlssnr\DlssNr_PipelineCapture.h" />
++    <ClCompile Include="dlssnr\DlssNr_GpuLifetime.cpp" />
++    <ClInclude Include="dlssnr\DlssNr_GpuLifetime.h" />
++    <ClInclude Include="dlssnr\DlssNr_HoldParameters_Dx12.h" />
++    <ClCompile Include="dlssnr\DlssNr_MenuControls.cpp" />
++    <ClCompile Include="dlssnr\DlssNr_MenuOverlay.cpp" />
++    <ClInclude Include="dlssnr\DlssNr_MenuOverlay.h" />
++    <ClInclude Include="dlssnr\DlssNr_MenuSections.h" />
++    <ClCompile Include="dlssnr\DlssNr_Pipeline_Dx12.cpp" />
++    <ClInclude Include="dlssnr\DlssNr_Pipeline_Dx12.h" />
++    <ClInclude Include="dlssnr\DlssNr_Upscaler.h" />
++    <ClInclude Include="dlssnr\DlssNr_VkExtensions.h" />
++    <ClInclude Include="dlssnr\DlssNrFeature_Dx12.h" />
++    <ClInclude Include="dlssnr\DlssNrFeature_Vk_Internal.h" />
++    <ClCompile Include="dlssnr\DlssNrFeature_Vk_Model.cpp" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_GpuTime.h" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_Guides.h" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_SeamClock.h" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Upscaler_Dx12.cpp" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_Upscaler_Dx12.h" />
++  </ItemGroup>
++  <ItemGroup>
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_DeferredSr.cpp" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Enlarge.cpp" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_FinishedCompose.cpp" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_FinishedQueue.cpp" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Hold.cpp" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Late.cpp" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Resources.cpp" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Run.cpp" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_Dx12_State.h" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Status.cpp" />
++  </ItemGroup>
++  <ItemGroup>
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Models.cpp" />
++  </ItemGroup>
++  <ItemGroup>
++  </ItemGroup>
++  <ItemGroup>
++    <ClInclude Include="dlssnr\DlssNr_Placement.h" />
++    <ClInclude Include="dlssnr\DlssNr_FinishedReady.h" />
++    <ClInclude Include="dlssnr\DlssNr_StreamlinePicture.h" />
++    <ClCompile Include="dlssnr\DlssNr_StreamlinePicture.cpp" />
++  </ItemGroup>
++  <ItemGroup>
++    <ClCompile Include="dlssnr\DlssNr_NgxDiagnostics.cpp" />
++    <ClInclude Include="dlssnr\DlssNr_NgxDiagnostics.h" />
++    <ClCompile Include="dlssnr\DlssNrFeature_Vk_Resources.cpp" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_ResidualPair.h" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Evaluate.cpp" />
++    <ClCompile Include="shaders\dlssnr\DlssNr_Dx12_Encode.cpp" />
++    <ClInclude Include="shaders\dlssnr\DlssNr_Dx12_ModelState.h" />
++  </ItemGroup>
++  <ItemGroup>
++    <ClInclude Include="shaders\dlssnr\DlssNr_Spatial.h" />
++    <ClInclude Include="..\external\peripheral_warp\SpatialWarp.h" />
++    <ClInclude Include="shaders\dlssnr\precompile\dlssnr_spatial_Shader.h" />
++    <ClInclude Include="shaders\dlssnr\precompile\dlssnr_spatial_Shader_Vk.h" />
++    <ClInclude Include="shaders\dlssnr\precompile\dlssnr_spatial_guides_Shader.h" />
++    <ClInclude Include="shaders\dlssnr\precompile\dlssnr_spatial_guides_Shader_Vk.h" />
++    <None Include="shaders\dlssnr\precompile\dlssnr_spatial.hlsl" />
++    <None Include="shaders\dlssnr\precompile\dlssnr_spatial_warp.hlsli" />
++  </ItemGroup>
++</Project>
+diff --git a/OptiScaler/misc/FrameLimit.cpp b/OptiScaler/misc/FrameLimit.cpp
+--- a/OptiScaler/misc/FrameLimit.cpp
++++ b/OptiScaler/misc/FrameLimit.cpp
+@@ -1,449 +1,320 @@
+-#include "pch.h"
+-#include "FrameLimit.h"
+-
+-#include "Config.h"
+-
+-#include "optishade_neural_status.h"
+-#include "optishade_view.h"
+-
+-#include <algorithm>
+-#include <atomic>
+-#include <chrono>
+-#include <iterator>
+-// #include "hooks/D3D11Hooks.h"
+-
+-inline uint64_t FrameLimit::get_timestamp()
+-{
+-    FILETIME fileTime;
+-    GetSystemTimePreciseAsFileTime(&fileTime);
+-
+-    uint64_t time = (static_cast<uint64_t>(fileTime.dwHighDateTime) << 32) | fileTime.dwLowDateTime;
+-
+-    return time * 100;
+-}
+-
+-// https://learn.microsoft.com/en-us/windows/win32/sync/using-waitable-timer-objects
+-inline int FrameLimit::timer_sleep(int64_t hundred_ns)
+-{
+-    static HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+-    LARGE_INTEGER due_time;
+-
+-    due_time.QuadPart = -hundred_ns;
+-
+-    if (!timer)
+-        return 1;
+-
+-    if (!SetWaitableTimerEx(timer, &due_time, 0, NULL, NULL, NULL, 0))
+-        return 2;
+-
+-    if (WaitForSingleObject(timer, 1000) != WAIT_OBJECT_0)
+-        return 3;
+-
+-    return 0;
+-};
+-
+-inline int FrameLimit::busywait_sleep(int64_t ns)
+-{
+-    auto current_time = get_timestamp();
+-    auto wait_until = current_time + ns;
+-    while (current_time < wait_until)
+-    {
+-        current_time = get_timestamp();
+-    }
+-    return 0;
+-}
+-
+-inline int FrameLimit::combined_sleep(int64_t ns)
+-{
+-    constexpr int64_t busywait_threshold = 2'000'000; // 2ms
+-    int status {};
+-    auto current_time = get_timestamp();
+-    if (ns <= busywait_threshold)
+-        status = busywait_sleep(ns);
+-    else
+-        status = timer_sleep((ns - busywait_threshold) / 100);
+-
+-    if (int64_t sleep_deviation = ns - (get_timestamp() - current_time); sleep_deviation > 0 && !status)
+-        status = busywait_sleep(sleep_deviation);
+-
+-    return status;
+-}
+-
+-// OptiShade: the power guard. Neural rendering keeps a card at its power limit for as long as there are frames to make.
+-// While it runs, the card's power is read once a second (NVIDIA's own nvml.dll, read only, no thread) and held near what
+-// the user chose: first by the model's own resolution and passes, down to one pass at half of what they set, then by the frame rate.
+-namespace
+-{
+-struct Nvml
+-{
+-    bool tried = false;
+-    void* device = nullptr;
+-    unsigned int limit = 0; // watts, the card's own default
+-    int (*power)(void*, unsigned int*) = nullptr;
+-    int (*present)(void*, unsigned int*) = nullptr; // the limit the card works to now
+-    struct Busy
+-    {
+-        unsigned int gpu, memory;
+-    };
+-    int (*busy)(void*, Busy*) = nullptr; // percent
+-
+-    void Start()
+-    {
+-        tried = true;
+-        wchar_t system[MAX_PATH] = {};
+-        GetSystemDirectoryW(system, MAX_PATH);
+-        const auto module = LoadLibraryExW((std::wstring(system) + L"\\nvml.dll").c_str(), nullptr,
+-                                           LOAD_LIBRARY_SEARCH_SYSTEM32);
+-        if (module == nullptr)
+-            return;
+-        const auto get = [&](const char* name) { return GetProcAddress(module, name); };
+-        const auto init = reinterpret_cast<int (*)()>(get("nvmlInit_v2"));
+-        const auto count = reinterpret_cast<int (*)(unsigned int*)>(get("nvmlDeviceGetCount_v2"));
+-        const auto handle = reinterpret_cast<int (*)(unsigned int, void**)>(get("nvmlDeviceGetHandleByIndex_v2"));
+-        const auto standard = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetPowerManagementDefaultLimit"));
+-        power = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetPowerUsage"));
+-        present = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetEnforcedPowerLimit"));
+-        busy = reinterpret_cast<int (*)(void*, Busy*)>(get("nvmlDeviceGetUtilizationRates"));
+-        unsigned int devices = 0;
+-        if (init == nullptr || count == nullptr || handle == nullptr || power == nullptr || init() != 0 ||
+-            count(&devices) != 0)
+-            return;
+-        // With several cards, the one working hardest now is the game's.
+-        unsigned int most = 0;
+-        for (unsigned int i = 0; i < devices; ++i)
+-        {
+-            void* candidate = nullptr;
+-            unsigned int now = 0;
+-            if (handle(i, &candidate) != 0 || power(candidate, &now) != 0 || now < most)
+-                continue;
+-            most = now;
+-            device = candidate;
+-        }
+-        unsigned int milliwatts = 0;
+-        if (device != nullptr && standard != nullptr && standard(device, &milliwatts) == 0)
+-            limit = milliwatts / 1000;
+-    }
+-};
+-
+-Nvml nvml;
+-std::atomic<float> modelFactor { 1.0f };
+-std::atomic<float> fpsCap { 0.0f };
+-std::atomic<int> lastPower { -1 };
+-std::atomic<int> lastTarget { 0 };
+-std::atomic<int> cardLimit { 0 };
+-std::atomic<unsigned int> mostPasses { 99 };
+-std::atomic<bool> spent { false };
+-std::atomic<unsigned int> worked { 0 };
+-std::atomic<bool> vr { false };
+-
+-// A VR runtime is in the game, or the model steadily works on two pictures a frame. A moment of two is only an upscaler
+-// that was made again.
+-bool InVr()
+-{
+-    static int two = 0;
+-    two = OptiShadeNeuralStatus::pictures.load(std::memory_order_relaxed) >= 2 ? two + 1 : 0;
+-    return OptiShadeView::Vr() || two >= 5;
+-}
+-
+-// What the model gives, in order: its size, then its extra passes, then its size again.
+-struct Step
+-{
+-    float factor;
+-    unsigned int passes;
+-};
+-constexpr Step STEPS[] = { { 1.0f, 99 }, { 0.75f, 99 }, { 0.67f, 99 }, { 0.67f, 1 }, { 0.5f, 1 } };
+-constexpr int LAST = (int) std::size(STEPS) - 1;
+-
+-// The next step in either direction: the one that only takes passes away does nothing with one pass.
+-int Next(int step, int by)
+-{
+-    int next = step + by;
+-    if (next > 0 && next < LAST && STEPS[next].factor == STEPS[next - by].factor &&
+-        Config::Instance()->DlssNrPasses.value_or_default() <= 1)
+-        next += by;
+-    return std::clamp(next, 0, LAST);
+-}
+-
+-void Take(int step)
+-{
+-    modelFactor = STEPS[step].factor;
+-    mostPasses = STEPS[step].passes;
+-}
+-// What the card uses with nothing to draw, roughly: the part a lower frame rate doesn't take away.
+-constexpr float REST = 80.0f;
+-} // namespace
+-
+-float PowerGuard::ModelFactor() { return modelFactor.load(std::memory_order_relaxed); }
+-unsigned int PowerGuard::MostPasses() { return mostPasses.load(std::memory_order_relaxed); }
+-void PowerGuard::Worked() { worked.fetch_add(1, std::memory_order_relaxed); }
+-bool PowerGuard::Vr() { return vr.load(std::memory_order_relaxed); }
+-bool PowerGuard::Spent() { return spent.load(std::memory_order_relaxed); }
+-float PowerGuard::FpsCap() { return fpsCap.load(std::memory_order_relaxed); }
+-int PowerGuard::Power() { return lastPower.load(std::memory_order_relaxed); }
+-int PowerGuard::Target() { return lastTarget.load(std::memory_order_relaxed); }
+-int PowerGuard::CardLimit() { return cardLimit.load(std::memory_order_relaxed); }
+-
+-void PowerGuard::Frame()
+-{
+-    using clock = std::chrono::steady_clock;
+-    static clock::time_point lastFrame {}, window {}, changed {}, nextRead {};
+-    static int frames = 0, step = 0;
+-    static float fps = 0.0f, smooth = 0.0f, over = 0.0f, under = 0.0f, wellUnder = 0.0f;
+-    // The model alone (the default): a card with nothing holding it spends what the model saves on more frames, at the
+-    // same power. So the frame rate is kept where it was with the full model, and the saving is power. Never lower.
+-    static float kept = 0.0f;                          // frames a second with the full model, here and now
+-    static float saved[std::size(STEPS)] = {};         // milliseconds each step takes off a frame, as measured
+-    static bool learning = false;                      // just stepped: what does it give, without a limit
+-    static float learnt = 0.0f, learntFrames = 0.0f;
+-
+-    const auto now = clock::now();
+-    // More than one place can ask for the same frame's limit.
+-    if (now - lastFrame < std::chrono::microseconds(700))
+-        return;
+-    lastFrame = now;
+-    ++frames;
+-    const float seconds = std::chrono::duration<float>(now - window).count();
+-    if (seconds >= 1.0f)
+-    {
+-        fps = seconds < 5.0f ? static_cast<float>(frames) / seconds : 0.0f;
+-        frames = 0;
+-        window = now;
+-    }
+-    if (now < nextRead)
+-        return;
+-    nextRead = now + std::chrono::seconds(1);
+-
+-    auto* config = Config::Instance();
+-    const int percent = config->DlssNrCoolTarget.value_or_default();
+-    const bool on = percent > 0 && config->DlssNrEnabled.value_or_default();
+-    if (on && !nvml.tried)
+-        nvml.Start();
+-    unsigned int milliwatts = 0;
+-    if (!on || nvml.device == nullptr || nvml.limit == 0 || nvml.power(nvml.device, &milliwatts) != 0)
+-    {
+-        step = 0;
+-        kept = 0.0f;
+-        learning = false;
+-        std::fill(std::begin(saved), std::end(saved), 0.0f);
+-        smooth = over = under = wellUnder = 0.0f;
+-        Take(0);
+-        spent = false;
+-        fpsCap = 0.0f;
+-        lastPower = -1;
+-        lastTarget = 0;
+-        cardLimit = 0;
+-        return;
+-    }
+-
+-    const float watts = static_cast<float>(milliwatts) / 1000.0f;
+-    smooth = smooth <= 0.0f ? watts : smooth * 0.5f + watts * 0.5f;
+-    const float target = static_cast<float>(nvml.limit) * static_cast<float>(std::clamp(percent, 30, 100)) / 100.0f;
+-    lastPower = static_cast<int>(smooth);
+-    lastTarget = static_cast<int>(target);
+-
+-    // The card is held to this by its own driver already: that costs far fewer frames, so nothing is taken away here.
+-    unsigned int enforced = 0;
+-    if (nvml.present != nullptr && nvml.present(nvml.device, &enforced) == 0 && enforced > 0 &&
+-        static_cast<float>(enforced) / 1000.0f <= target * 1.03f)
+-    {
+-        if (cardLimit.exchange(static_cast<int>(enforced / 1000)) == 0)
+-            LOG_WARN("Power guard: the card's own limit is {} W, so nothing is held back here", enforced / 1000);
+-        step = 0;
+-        kept = 0.0f;
+-        learning = false;
+-        over = under = wellUnder = 0.0f;
+-        Take(0);
+-        spent = false;
+-        fpsCap = 0.0f;
+-        return;
+-    }
+-    cardLimit = 0;
+-
+-    over = smooth > target * 1.03f ? over + 1.0f : 0.0f;
+-    under = std::min(smooth, watts) < target * 0.95f ? under + 1.0f : 0.0f;
+-    wellUnder = smooth < target * 0.68f ? wellUnder + 1.0f : 0.0f;
+-    const float since = std::chrono::duration<float>(now - changed).count();
+-    const float floor = std::max(20.0f, config->DlssNrCoolMinFps.value_or_default());
+-    const int first = config->DlssNrCoolFirst.value_or_default();
+-    const bool inVr = InVr();
+-    vr = inVr;
+-    const bool mayHoldFrames = (first == 0 || first == 1) && !inVr;
+-    // Holding frames in VR is stutter in the headset: only the model may give way there.
+-    if (inVr)
+-    {
+-        fpsCap = 0.0f;
+-        learning = false;
+-    }
+-    const float cap = fpsCap.load();
+-    if (smooth <= target * 1.03f || step < LAST)
+-        spent = false;
+-
+-    // Pausing, loading and alt-tabbing aren't what it is for.
+-    if (fps < 5.0f)
+-        return;
+-
+-    // The model isn't working (loading, a menu, just switched on): nothing to learn or to hold yet.
+-    static unsigned int seen = 0, workedFor = 0;
+-    const unsigned int done = worked.load(std::memory_order_relaxed);
+-    workedFor = done != seen ? workedFor + 1 : 0;
+-    seen = done;
+-    if (workedFor < 5)
+-    {
+-        kept = 0.0f;
+-        over = under = wellUnder = 0.0f;
+-        learning = false;
+-        fpsCap = 0.0f;
+-        return;
+-    }
+-
+-    if (!mayHoldFrames && !inVr)
+-    {
+-        if (learning)
+-        {
+-            // The first seconds are the model being made again.
+-            if (since >= 3.0f)
+-            {
+-                learnt += fps;
+-                learntFrames += 1.0f;
+-            }
+-            if (learntFrames < 3.0f)
+-                return;
+-            const float natural = learnt / learntFrames;
+-            learning = false;
+-            saved[step] = std::clamp(1000.0f / std::max(kept, 5.0f) - 1000.0f / natural, saved[step > 0 ? step - 1 : 0],
+-                                     60.0f);
+-            kept = std::max(20.0f, 1000.0f / (1000.0f / natural + saved[step]));
+-            fpsCap = kept;
+-            changed = now;
+-            over = under = 0.0f;
+-            LOG_WARN("Power guard: {:.0f} frames a second with the full model, {:.0f} without the limit now: kept at {:.0f}",
+-                     kept, natural, kept);
+-            return;
+-        }
+-        // Nothing holds the frame rate now, so it shows what the full model would give in this scene.
+-        if (cap <= 0.0f || fps < cap * 0.92f)
+-        {
+-            const float full = step == 0 ? fps : 1000.0f / (1000.0f / fps + saved[step]);
+-            kept = kept <= 0.0f ? full : kept * 0.7f + full * 0.3f;
+-        }
+-        // Held: how long the card really works on a frame says what this scene could do. Straight up, slowly down.
+-        else if (Nvml::Busy load {}; step > 0 && nvml.busy != nullptr && nvml.busy(nvml.device, &load) == 0 && load.gpu > 5)
+-        {
+-            const float full = 1000.0f / (10.0f * static_cast<float>(std::min(load.gpu, 100u)) / fps + saved[step]);
+-            kept = full > kept ? full : kept * 0.9f + full * 0.1f;
+-            if (kept > cap * 1.02f)
+-            {
+-                fpsCap = kept;
+-                changed = now;
+-                return;
+-            }
+-        }
+-    }
+-
+-    if (over >= 3.0f && since >= 4.0f)
+-    {
+-        const float least = std::max(20.0f, kept);
+-        if (!mayHoldFrames && !inVr && step > 0 && (cap <= 0.0f || cap > least * 1.01f))
+-        {
+-            // More frames than the full model gave: those first.
+-            const float base = cap > 0.0f ? std::min(cap, fps) : fps;
+-            fpsCap = std::max(least, base * std::clamp((target - REST) / std::max(1.0f, smooth - REST), 0.85f, 0.99f));
+-        }
+-        else if (first != 1 && step < LAST)
+-        {
+-            // The model is made again at its new size: a short hitch, so one step at a time.
+-            if (since < 8.0f)
+-                return;
+-            // Far over: not the first one alone.
+-            step = mayHoldFrames && smooth > target * 1.15f && step < 2 ? 2 : Next(step, 1);
+-            Take(step);
+-            if (!mayHoldFrames && !inVr)
+-            {
+-                learning = true;
+-                learnt = learntFrames = 0.0f;
+-                fpsCap = 0.0f;
+-            }
+-            LOG_WARN("Power guard: {} W with {} W wanted, the model works at {}%{}", (int) smooth, (int) target,
+-                     (int) (STEPS[step].factor * 100.0f), STEPS[step].passes == 1 ? " with one pass" : "");
+-        }
+-        else if (!mayHoldFrames)
+-        {
+-            // The model is as low as it goes, and the frames of the full model are the user's.
+-            if (!spent.exchange(true))
+-                LOG_WARN("Power guard: {} W with {} W wanted and the model can't go lower. The card's own limit holds it.",
+-                         (int) smooth, (int) target);
+-            return;
+-        }
+-        else
+-        {
+-            const float base = cap > 0.0f ? std::min(cap, fps) : fps;
+-            const float wanted = base * std::clamp((target - REST) / std::max(1.0f, smooth - REST), 0.85f, 0.99f);
+-            const float next = std::max(floor, wanted);
+-            if (cap > 0.0f && next >= cap - 0.1f)
+-                return; // at the floor already
+-            if (cap <= 0.0f)
+-                LOG_WARN("Power guard: {} W with {} W wanted, the frame rate is held at about {:.0f}", (int) smooth,
+-                         (int) target, next);
+-            fpsCap = next;
+-        }
+-        changed = now;
+-        over = 0.0f;
+-    }
+-    else if (cap > 0.0f && under >= 1.0f && since >= 1.0f)
+-    {
+-        // The game doesn't reach the cap any more: it isn't needed.
+-        if (cap > fps * 1.3f)
+-        {
+-            fpsCap = 0.0f;
+-            LOG_INFO("Power guard: the frame rate is free again");
+-        }
+-        else
+-        {
+-            // Power to spare: most of the way at once, not a step at a time.
+-            const float room = (target * 0.98f - REST) / std::max(10.0f, std::min(smooth, watts) - REST);
+-            fpsCap = cap * std::clamp(1.0f + (room - 1.0f) * 0.7f, 1.03f, 2.0f);
+-        }
+-        changed = now;
+-        under = 0.0f;
+-    }
+-    else if (cap <= 0.0f && step > 0 && wellUnder >= 30.0f && since >= 30.0f)
+-    {
+-        step = Next(step, -1);
+-        Take(step);
+-        changed = now;
+-        wellUnder = 0.0f;
+-        LOG_INFO("Power guard: the model works at {}% again", (int) (STEPS[step].factor * 100.0f));
+-    }
+-}
+-
+-void FrameLimit::sleep(bool fgActive)
+-{
+-    PowerGuard::Frame();
+-    if (const float guarded = PowerGuard::FpsCap(); guarded > 0.0f)
+-    {
+-        const auto interval = static_cast<uint64_t>(1'000'000'000.0 / guarded);
+-        static uint64_t previous = 0;
+-        const uint64_t spent = get_timestamp() - previous;
+-        if (spent < interval)
+-            combined_sleep(static_cast<int64_t>(interval - spent));
+-        previous = get_timestamp();
+-    }
+-
+-    if (auto fpsCap = Config::Instance()->FramerateLimit.value_or_default(); fpsCap != 0.0f)
+-    {
+-        uint64_t min_interval_us = std::clamp((uint64_t) (1'000'000 / fpsCap), 0ULL, 100'000'000ULL);
+-
+-        if (fgActive)
+-            min_interval_us *= 2;
+-
+-        static uint64_t previous_frame_time = 0;
+-        uint64_t current_time = get_timestamp();
+-        uint64_t frame_time = current_time - previous_frame_time;
+-        if (frame_time < 1000 * min_interval_us)
+-        {
+-            if (auto res = combined_sleep(min_interval_us * 1000 - frame_time); res)
+-                LOG_ERROR("Sleep command failed: {}", res);
+-        }
+-        previous_frame_time = get_timestamp();
+-    }
+-}
++#include "pch.h"
++#include "FrameLimit.h"
++
++#include "Config.h"
++
++#include "optishade_neural_status.h"
++#include "optishade_power_control.h"
++#include "optishade_view.h"
++
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++// #include "hooks/D3D11Hooks.h"
++
++inline uint64_t FrameLimit::get_timestamp()
++{
++    FILETIME fileTime;
++    GetSystemTimePreciseAsFileTime(&fileTime);
++
++    uint64_t time = (static_cast<uint64_t>(fileTime.dwHighDateTime) << 32) | fileTime.dwLowDateTime;
++
++    return time * 100;
++}
++
++// https://learn.microsoft.com/en-us/windows/win32/sync/using-waitable-timer-objects
++inline int FrameLimit::timer_sleep(int64_t hundred_ns)
++{
++    static HANDLE timer = CreateWaitableTimerExW(NULL, NULL, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
++    LARGE_INTEGER due_time;
++
++    due_time.QuadPart = -hundred_ns;
++
++    if (!timer)
++        return 1;
++
++    if (!SetWaitableTimerEx(timer, &due_time, 0, NULL, NULL, NULL, 0))
++        return 2;
++
++    if (WaitForSingleObject(timer, 1000) != WAIT_OBJECT_0)
++        return 3;
++
++    return 0;
++};
++
++inline int FrameLimit::busywait_sleep(int64_t ns)
++{
++    auto current_time = get_timestamp();
++    auto wait_until = current_time + ns;
++    while (current_time < wait_until)
++    {
++        current_time = get_timestamp();
++    }
++    return 0;
++}
++
++inline int FrameLimit::combined_sleep(int64_t ns)
++{
++    constexpr int64_t busywait_threshold = 2'000'000; // 2ms
++    int status {};
++    auto current_time = get_timestamp();
++    if (ns <= busywait_threshold)
++        status = busywait_sleep(ns);
++    else
++        status = timer_sleep((ns - busywait_threshold) / 100);
++
++    if (int64_t sleep_deviation = ns - (get_timestamp() - current_time); sleep_deviation > 0 && !status)
++        status = busywait_sleep(sleep_deviation);
++
++    return status;
++}
++
++// OptiShade: the power guard. Neural rendering keeps a card at its power limit for as long as there are frames to make.
++// While it runs, the card's power is read once a second (NVIDIA's own nvml.dll, read only, no thread) and held near what
++// the user chose: first by the model's own resolution and passes, down to one pass at half of what they set, then by the frame rate.
++namespace
++{
++struct Nvml
++{
++    bool tried = false;
++    void* device = nullptr;
++    unsigned int limit = 0; // watts, the card's own default
++    int (*power)(void*, unsigned int*) = nullptr;
++    int (*present)(void*, unsigned int*) = nullptr; // the limit the card works to now
++    struct Busy
++    {
++        unsigned int gpu, memory;
++    };
++    int (*busy)(void*, Busy*) = nullptr; // percent
++
++    void Start()
++    {
++        tried = true;
++        wchar_t system[MAX_PATH] = {};
++        GetSystemDirectoryW(system, MAX_PATH);
++        const auto module = LoadLibraryExW((std::wstring(system) + L"\\nvml.dll").c_str(), nullptr,
++                                           LOAD_LIBRARY_SEARCH_SYSTEM32);
++        if (module == nullptr)
++            return;
++        const auto get = [&](const char* name) { return GetProcAddress(module, name); };
++        const auto init = reinterpret_cast<int (*)()>(get("nvmlInit_v2"));
++        const auto count = reinterpret_cast<int (*)(unsigned int*)>(get("nvmlDeviceGetCount_v2"));
++        const auto handle = reinterpret_cast<int (*)(unsigned int, void**)>(get("nvmlDeviceGetHandleByIndex_v2"));
++        const auto standard = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetPowerManagementDefaultLimit"));
++        power = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetPowerUsage"));
++        present = reinterpret_cast<int (*)(void*, unsigned int*)>(get("nvmlDeviceGetEnforcedPowerLimit"));
++        busy = reinterpret_cast<int (*)(void*, Busy*)>(get("nvmlDeviceGetUtilizationRates"));
++        unsigned int devices = 0;
++        if (init == nullptr || count == nullptr || handle == nullptr || power == nullptr || init() != 0 ||
++            count(&devices) != 0)
++            return;
++        // With several cards, the one working hardest now is the game's.
++        unsigned int most = 0;
++        for (unsigned int i = 0; i < devices; ++i)
++        {
++            void* candidate = nullptr;
++            unsigned int now = 0;
++            if (handle(i, &candidate) != 0 || power(candidate, &now) != 0 || now < most)
++                continue;
++            most = now;
++            device = candidate;
++        }
++        unsigned int milliwatts = 0;
++        if (device != nullptr && standard != nullptr && standard(device, &milliwatts) == 0)
++            limit = milliwatts / 1000;
++    }
++};
++
++Nvml nvml;
++std::atomic<float> modelFactor { 1.0f };
++std::atomic<float> fpsCap { 0.0f };
++std::atomic<int> lastPower { -1 };
++std::atomic<int> lastTarget { 0 };
++std::atomic<int> cardLimit { 0 };
++std::atomic<unsigned int> mostPasses { 99 };
++std::atomic<bool> spent { false };
++std::atomic<unsigned int> worked { 0 };
++std::atomic<bool> vr { false };
++
++// A VR runtime is in the game, or the model steadily works on two pictures a frame. A moment of two is only an upscaler
++// that was made again.
++bool InVr()
++{
++    static int two = 0;
++    two = OptiShadeNeuralStatus::pictures.load(std::memory_order_relaxed) >= 2 ? two + 1 : 0;
++    return OptiShadeView::Vr() || two >= 5;
++}
++
++OptiShadePower::Control control;
++
++// What the rest of OptiShade reads.
++void Share()
++{
++    modelFactor = control.Factor();
++    mostPasses = control.Passes();
++    fpsCap = control.Cap();
++    spent = control.Spent();
++}
++} // namespace
++
++float PowerGuard::ModelFactor() { return modelFactor.load(std::memory_order_relaxed); }
++unsigned int PowerGuard::MostPasses() { return mostPasses.load(std::memory_order_relaxed); }
++void PowerGuard::Worked() { worked.fetch_add(1, std::memory_order_relaxed); }
++bool PowerGuard::Vr() { return vr.load(std::memory_order_relaxed); }
++bool PowerGuard::Spent() { return spent.load(std::memory_order_relaxed); }
++float PowerGuard::FpsCap() { return fpsCap.load(std::memory_order_relaxed); }
++int PowerGuard::Power() { return lastPower.load(std::memory_order_relaxed); }
++int PowerGuard::Target() { return lastTarget.load(std::memory_order_relaxed); }
++int PowerGuard::CardLimit() { return cardLimit.load(std::memory_order_relaxed); }
++
++void PowerGuard::Frame()
++{
++    using clock = std::chrono::steady_clock;
++    static clock::time_point lastFrame {}, window {}, nextRead {};
++    static int frames = 0, chosen = 0;
++    static float fps = 0.0f;
++
++    const auto now = clock::now();
++    // More than one place can ask for the same frame's limit.
++    if (now - lastFrame < std::chrono::microseconds(700))
++        return;
++    lastFrame = now;
++    ++frames;
++    const float seconds = std::chrono::duration<float>(now - window).count();
++    if (seconds >= 1.0f)
++    {
++        fps = seconds < 5.0f ? static_cast<float>(frames) / seconds : 0.0f;
++        frames = 0;
++        window = now;
++    }
++    if (now < nextRead)
++        return;
++    nextRead = now + std::chrono::seconds(1);
++
++    auto* config = Config::Instance();
++    const int percent = config->DlssNrCoolTarget.value_or_default();
++    const bool on = percent > 0 && config->DlssNrEnabled.value_or_default();
++    if (on && !nvml.tried)
++        nvml.Start();
++    unsigned int milliwatts = 0;
++    if (!on || nvml.device == nullptr || nvml.limit == 0 || nvml.power(nvml.device, &milliwatts) != 0)
++    {
++        control.Reset();
++        Share();
++        lastPower = -1;
++        lastTarget = 0;
++        cardLimit = 0;
++        chosen = 0;
++        return;
++    }
++
++    const float watts = static_cast<float>(milliwatts) / 1000.0f;
++    const float target = static_cast<float>(nvml.limit) * static_cast<float>(std::clamp(percent, 30, 100)) / 100.0f;
++    lastTarget = static_cast<int>(target);
++    if (chosen != percent)
++    {
++        chosen = percent;
++        LOG_WARN("Power guard: {}% chosen, {} W of the card's {} W", percent, (int) target, nvml.limit);
++    }
++
++    // The card is held to this by its own driver already: that costs far fewer frames, so nothing is taken away here.
++    unsigned int enforced = 0;
++    if (nvml.present != nullptr && nvml.present(nvml.device, &enforced) == 0 && enforced > 0 &&
++        static_cast<float>(enforced) / 1000.0f <= target * 1.03f)
++    {
++        if (cardLimit.exchange(static_cast<int>(enforced / 1000)) == 0)
++            LOG_WARN("Power guard: the card's own limit is {} W, so nothing is held back here", enforced / 1000);
++        control.Release();
++        Share();
++        lastPower = static_cast<int>(watts);
++        return;
++    }
++    cardLimit = 0;
++
++    // The model isn't working for a few seconds yet: loading, a menu, just switched on.
++    static unsigned int seen = 0, workedFor = 0;
++    const unsigned int done = worked.load(std::memory_order_relaxed);
++    workedFor = done != seen ? workedFor + 1 : 0;
++    seen = done;
++
++    const bool inVr = InVr();
++    vr = inVr;
++    OptiShadePower::Input in;
++    in.now = std::chrono::duration<double>(now.time_since_epoch()).count();
++    in.watts = watts;
++    in.limit = static_cast<float>(nvml.limit);
++    in.percent = percent;
++    in.fps = fps;
++    if (Nvml::Busy load {}; nvml.busy != nullptr && nvml.busy(nvml.device, &load) == 0)
++        in.busy = static_cast<int>(load.gpu);
++    in.working = workedFor >= 5;
++    in.vr = inVr;
++    in.first = config->DlssNrCoolFirst.value_or_default();
++    in.floor = config->DlssNrCoolMinFps.value_or_default();
++    in.passes = static_cast<unsigned int>(std::max(1, (int) config->DlssNrPasses.value_or_default()));
++
++    const float before = control.Smooth();
++    const auto event = control.Tick(in);
++    Share();
++    lastPower = static_cast<int>(control.Smooth());
++
++    const int size = static_cast<int>(control.Factor() * 100.0f + 0.5f);
++    const char* one = control.Passes() == 1 ? " with one pass" : "";
++    switch (event)
++    {
++    case OptiShadePower::Event::Lower:
++        LOG_WARN("Power guard: {} W with {} W wanted, the model works at {}%{}", (int) control.Smooth(), (int) target,
++                 size, one);
++        break;
++    case OptiShadePower::Event::Higher:
++        LOG_WARN("Power guard: {} W with {} W wanted leaves room, the model works at {}%{} again",
++                 (int) control.Smooth(), (int) target, size, one);
++        break;
++    case OptiShadePower::Event::Learnt:
++        LOG_WARN("Power guard: model at {}%{}: {} W, {:.0f} frames a second, the card busy {}%, the full model would give {:.0f}",
++                 size, one, (int) control.Smooth(), fps, in.busy, control.Kept());
++        break;
++    case OptiShadePower::Event::Held:
++        LOG_WARN("Power guard: {} W with {} W wanted, the frame rate is held at about {:.0f}", (int) before, (int) target,
++                 control.Cap());
++        break;
++    case OptiShadePower::Event::Spent:
++        LOG_WARN("Power guard: {} W with {} W wanted and the model can't go lower. The card's own limit holds it.",
++                 (int) control.Smooth(), (int) target);
++        break;
++    default:
++        break;
++    }
++}
++
++void FrameLimit::sleep(bool fgActive)
++{
++    PowerGuard::Frame();
++    if (const float guarded = PowerGuard::FpsCap(); guarded > 0.0f)
++    {
++        const auto interval = static_cast<uint64_t>(1'000'000'000.0 / guarded);
++        static uint64_t previous = 0;
++        const uint64_t spent = get_timestamp() - previous;
++        if (spent < interval)
++            combined_sleep(static_cast<int64_t>(interval - spent));
++        previous = get_timestamp();
++    }
++
++    if (auto fpsCap = Config::Instance()->FramerateLimit.value_or_default(); fpsCap != 0.0f)
++    {
++        uint64_t min_interval_us = std::clamp((uint64_t) (1'000'000 / fpsCap), 0ULL, 100'000'000ULL);
++
++        if (fgActive)
++            min_interval_us *= 2;
++
++        static uint64_t previous_frame_time = 0;
++        uint64_t current_time = get_timestamp();
++        uint64_t frame_time = current_time - previous_frame_time;
++        if (frame_time < 1000 * min_interval_us)
++        {
++            if (auto res = combined_sleep(min_interval_us * 1000 - frame_time); res)
++                LOG_ERROR("Sleep command failed: {}", res);
++        }
++        previous_frame_time = get_timestamp();
++    }
++}
+diff --git a/OptiScaler/misc/optishade_power_control.h b/OptiScaler/misc/optishade_power_control.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_power_control.h
+@@ -0,0 +1,280 @@
++#pragma once
++
++// OptiShade: what the power guard decides, once a second, from what it reads. Nothing here touches the card, the game or
++// the clock, so it is also run on its own against stand-in cards (native/power-test).
++//
++// The model gives way first: its size, then its extra passes, then its size again. Every step is measured on the card's
++// own time for a frame, so what the full model would give in this scene is known, whether the card or the rest of the PC
++// sets the frame rate. By default frames are never held below that; above it they would only cost power.
++
++#include <algorithm>
++#include <cmath>
++#include <cstddef>
++#include <iterator>
++
++namespace OptiShadePower
++{
++struct Step
++{
++    float factor;
++    unsigned int passes;
++};
++inline constexpr Step STEPS[] = { { 1.0f, 99 }, { 0.75f, 99 }, { 0.67f, 99 }, { 0.67f, 1 }, { 0.5f, 1 } };
++inline constexpr int LAST = static_cast<int>(std::size(STEPS)) - 1;
++
++// What a card uses with nothing to draw, roughly: the part a lower frame rate doesn't take away.
++inline constexpr float REST = 80.0f;
++
++struct Input
++{
++    double now = 0.0;     // seconds
++    float watts = 0.0f;   // what the card uses
++    float limit = 0.0f;   // the card's standard limit
++    int percent = 0;      // of it, what the user wants
++    float fps = 0.0f;     // frames the game made in the last second
++    int busy = -1;        // percent of the time the card worked; -1: not known
++    bool working = false; // the model has been making pictures for a few seconds
++    bool vr = false;
++    int first = 2;        // 0: the model then frames, 1: frames, 2: only the model
++    float floor = 30.0f;  // frames a second never gone under when frames are held
++    unsigned int passes = 1; // the user's own setting
++};
++
++enum class Event
++{
++    None,
++    Lower,  // the model was made smaller
++    Higher, // and larger again
++    Learnt, // what that step gives is known
++    Held,   // frames are held now
++    Spent,  // nothing left to give
++};
++
++class Control
++{
++  public:
++    float Factor() const { return STEPS[step].factor; }
++    unsigned int Passes() const { return STEPS[step].passes; }
++    int StepNow() const { return step; }
++    float Cap() const { return cap; }
++    bool Spent() const { return spent; }
++    float Smooth() const { return smooth; }
++    float Target() const { return target; }
++    float Kept() const { return kept; }
++
++    void Reset() { *this = Control(); }
++
++    // The card is held by its own driver: nothing is taken away here.
++    void Release()
++    {
++        const float keep = smooth;
++        Reset();
++        smooth = keep;
++    }
++
++    Event Tick(const Input& in)
++    {
++        smooth = smooth <= 0.0f ? in.watts : smooth * 0.5f + in.watts * 0.5f;
++        const float wanted = in.limit * static_cast<float>(std::clamp(in.percent, 30, 100)) / 100.0f;
++        if (target > 0.0f && std::abs(wanted - target) > 1.0f)
++        {
++            // Another level was chosen: it is followed at once.
++            over = under = room = 0.0f;
++            spent = false;
++            stepAt = std::min(stepAt, in.now - 8.0);
++            capAt = std::min(capAt, in.now - 4.0);
++            patience = 8.0f;
++        }
++        target = wanted;
++
++        over = smooth > target * 1.03f ? over + 1.0f : 0.0f;
++        under = std::min(smooth, in.watts) < target * 0.95f ? under + 1.0f : 0.0f;
++        if (in.vr)
++            cap = 0.0f;
++        if (smooth <= target * 1.03f || step < LAST)
++            spent = false;
++
++        // Pausing, loading and alt-tabbing aren't what it is for, and with no model there is nothing to learn or hold.
++        if (in.fps < 5.0f || !in.working)
++        {
++            over = under = room = 0.0f;
++            if (!in.working)
++            {
++                card = kept = cap = 0.0f;
++                learning = false;
++            }
++            return Event::None;
++        }
++
++        const bool holds = (in.first == 0 || in.first == 1) && !in.vr;
++        const bool keeps = !holds && !in.vr;
++        const float sinceStep = static_cast<float>(in.now - stepAt);
++        const float sinceCap = static_cast<float>(in.now - capAt);
++
++        // Milliseconds the card works on one frame. The frame rate alone only says that while the card sets it.
++        const float frame = in.busy > 5 ? 10.0f * static_cast<float>(std::min(in.busy, 100)) / in.fps : 1000.0f / in.fps;
++
++        if (learning)
++        {
++            // The first seconds are the model being made again.
++            if (sinceStep < 3.5f)
++                return Event::None;
++            learnt += frame;
++            learntWatts += in.watts;
++            learntCount += 1.0f;
++            if (learntCount < 3.0f)
++                return Event::None;
++            learning = false;
++            card = learnt / learntCount;
++            saved[step] = step == 0 ? 0.0f : std::clamp(full - card, 0.0f, 60.0f);
++            const float gave = (wattsBefore - learntWatts / learntCount) * (cameFrom < step ? 1.0f : -1.0f);
++            // What each of the steps between cost or gave.
++            const int low = std::min(cameFrom, step), high = std::max(cameFrom, step);
++            for (int i = low + 1; i <= high; ++i)
++                drop[i] = std::max(5.0f, gave / static_cast<float>(high - low));
++            if (keeps)
++            {
++                kept = 1000.0f / (card + saved[step]);
++                if (step > 0)
++                    cap = std::max(20.0f, kept);
++                capAt = in.now;
++            }
++            over = under = room = 0.0f;
++            return Event::Learnt;
++        }
++
++        // What the full model would give in this scene: up in a few seconds, down slowly.
++        card = card <= 0.0f ? frame : card * 0.5f + frame * 0.5f;
++        if (keeps)
++        {
++            const float now = 1000.0f / (card + saved[step]);
++            kept = kept <= 0.0f ? now : kept + (now - kept) * (now > kept || cap <= 0.0f || in.fps < cap * 0.92f ? 0.5f : 0.05f);
++            if (cap > 0.0f && step > 0 && kept > cap * 1.02f)
++                cap = kept;
++        }
++        const float least = keeps ? std::max(20.0f, kept) : std::max(20.0f, in.floor);
++
++        if (over >= 3.0f)
++        {
++            // More frames than the full model gave: those first. Only where there are any.
++            if (keeps && step > 0 && in.fps > least * 1.03f && (cap <= 0.0f || cap > least * 1.01f))
++            {
++                if (sinceCap < 3.0f)
++                    return Event::None;
++                const bool fresh = cap <= 0.0f;
++                cap = std::max(least, (fresh ? in.fps : std::min(cap, in.fps)) * Ratio());
++                capAt = in.now;
++                over = 0.0f;
++                return fresh ? Event::Held : Event::None;
++            }
++            if (in.first != 1 && step < LAST)
++            {
++                // The model is made again at its new size, with a short hitch, so a step at a time, two when far over.
++                if (sinceStep < 8.0f)
++                    return Event::None;
++                int to = Next(step, 1, in.passes);
++                if (smooth > target * 1.2f && to < LAST)
++                    to = Next(to, 1, in.passes);
++                // Just raised and over again: longer before the next try.
++                if (raised && sinceStep < 40.0f)
++                    patience = std::min(300.0f, std::max(patience, 15.0f) * 2.0f);
++                Take(to, in);
++                if (keeps && cap <= 0.0f)
++                    cap = std::max(20.0f, kept);
++                return Event::Lower;
++            }
++            if (!holds)
++            {
++                // As low as it goes, and the frames of the full model are the user's.
++                over = 3.0f;
++                if (spent)
++                    return Event::None;
++                spent = true;
++                return Event::Spent;
++            }
++            if (sinceCap < 4.0f)
++                return Event::None;
++            const float next = std::max(least, (cap > 0.0f ? std::min(cap, in.fps) : in.fps) * Ratio());
++            if (cap > 0.0f && next >= cap - 0.1f)
++                return Event::None; // at the floor already
++            const bool fresh = cap <= 0.0f;
++            cap = next;
++            capAt = in.now;
++            over = 0.0f;
++            return fresh ? Event::Held : Event::None;
++        }
++
++        // Room for a larger model, as measured when it was taken away. Frames beyond the full model's don't count.
++        if (step > 0 && in.first != 1 && (keeps || in.vr || cap <= 0.0f))
++        {
++            const float ofTheFull = keeps && kept > 0.0f ? std::min(1.0f, kept / in.fps) : 1.0f;
++            const float then = REST + (smooth - REST) * ofTheFull + (drop[step] > 0.0f ? drop[step] : in.limit * 0.12f);
++            room = then < target * 0.97f ? room + 1.0f : 0.0f;
++            if (room >= 5.0f && sinceStep >= std::max(8.0f, patience))
++            {
++                Take(Next(step, -1, in.passes), in);
++                raised = true;
++                if (keeps)
++                    cap = step > 0 ? std::max(20.0f, kept) : 0.0f;
++                return Event::Higher;
++            }
++        }
++
++        if (cap > 0.0f && under >= 1.0f && sinceCap >= 1.0f)
++        {
++            // The game doesn't reach it any more: it isn't needed.
++            if (cap > in.fps * 1.3f)
++                cap = 0.0f;
++            else if (in.fps > cap * 0.92f)
++            {
++                // Power to spare: most of the way at once.
++                const float more = (target * 0.98f - REST) / std::max(10.0f, std::min(smooth, in.watts) - REST);
++                cap *= std::clamp(1.0f + (more - 1.0f) * 0.7f, 1.03f, 2.0f);
++            }
++            capAt = in.now;
++            under = 0.0f;
++        }
++        return Event::None;
++    }
++
++  private:
++    float Ratio() const { return std::clamp((target - REST) / std::max(1.0f, smooth - REST), 0.85f, 0.99f); }
++
++    // The next step in either direction: the one that only takes passes away does nothing with one pass.
++    static int Next(int from, int by, unsigned int passes)
++    {
++        int next = from + by;
++        if (next > 0 && next < LAST && passes <= 1 && STEPS[next].passes != 99 &&
++            STEPS[next].factor == STEPS[next - 1].factor)
++            next += by;
++        return std::clamp(next, 0, LAST);
++    }
++
++    void Take(int to, const Input& in)
++    {
++        full = card + saved[step];
++        cameFrom = step;
++        wattsBefore = smooth;
++        step = to;
++        stepAt = in.now;
++        learning = true;
++        learnt = learntWatts = learntCount = 0.0f;
++        over = under = room = 0.0f;
++        raised = false;
++    }
++
++    int step = 0;
++    float smooth = 0.0f, target = 0.0f, over = 0.0f, under = 0.0f, room = 0.0f;
++    float cap = 0.0f;  // frames a second, 0: not held
++    float kept = 0.0f; // what the full model would give, here and now
++    float card = 0.0f; // milliseconds the card works on a frame
++    float saved[std::size(STEPS)] = {}; // of that, what each step takes off
++    float drop[std::size(STEPS)] = {};  // watts each step gave
++    bool spent = false, raised = false;
++    double stepAt = -1000.0, capAt = -1000.0;
++    float patience = 15.0f; // seconds before a larger model is tried again
++    bool learning = false;
++    int cameFrom = 0;
++    float full = 0.0f, wattsBefore = 0.0f, learnt = 0.0f, learntWatts = 0.0f, learntCount = 0.0f;
++};
++} // namespace OptiShadePower

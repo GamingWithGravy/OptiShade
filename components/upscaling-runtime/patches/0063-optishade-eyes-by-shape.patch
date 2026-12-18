@@ -1,0 +1,82 @@
+diff --git a/OptiScaler/misc/optishade_view.cpp b/OptiScaler/misc/optishade_view.cpp
+--- a/OptiScaler/misc/optishade_view.cpp
++++ b/OptiScaler/misc/optishade_view.cpp
+@@ -22,6 +22,12 @@ static_assert(Classify(true, 2558, 1440, 2560, 1440) == Kind::Screen);
+ static_assert(Classify(true, 2496, 2688, 2560, 1440) == Kind::Eye);
+ static_assert(Classify(true, 2560, 2688, 2560, 1440) == Kind::Eye);
+ static_assert(Classify(true, 2496, 2688, 0, 0) == Kind::Screen); // nothing known about the screen yet
++// Before the upscaler: the screen's picture at its render size is still the screen's, an eye's is still an eye's.
++static_assert(OptiShadeView::ClassifyShape(true, 1505, 847, 2560, 1440) == Kind::Screen);
++static_assert(OptiShadeView::ClassifyShape(true, 2305, 965, 3440, 1440) == Kind::Screen);
++static_assert(OptiShadeView::ClassifyShape(true, 1321, 1422, 2560, 1440) == Kind::Eye);
++static_assert(OptiShadeView::ClassifyShape(true, 2560, 1440, 2560, 1440) == Kind::Screen);
++static_assert(OptiShadeView::ClassifyShape(false, 1321, 1422, 2560, 1440) == Kind::Screen);
+ 
+ // The file name of this PC's OpenXR runtime. It is only in a game's process once the game asked for VR.
+ std::wstring OpenXrRuntime()
+@@ -107,3 +113,9 @@ OptiShadeView::Kind OptiShadeView::Of(uint32_t width, uint32_t height)
+     const auto& state = State::Instance();
+     return Classify(Vr(), width, height, (uint32_t) state.screenWidth, (uint32_t) state.screenHeight);
+ }
++
++OptiShadeView::Kind OptiShadeView::OfShape(uint32_t width, uint32_t height)
++{
++    const auto& state = State::Instance();
++    return ClassifyShape(Vr(), width, height, (uint32_t) state.screenWidth, (uint32_t) state.screenHeight);
++}
+diff --git a/OptiScaler/misc/optishade_view.h b/OptiScaler/misc/optishade_view.h
+--- a/OptiScaler/misc/optishade_view.h
++++ b/OptiScaler/misc/optishade_view.h
+@@ -23,10 +23,22 @@ constexpr Kind Classify(bool vr, uint32_t width, uint32_t height, uint32_t scree
+     return near_(width, screenWidth) && near_(height, screenHeight) ? Kind::Screen : Kind::Eye;
+ }
+ 
++// A picture before the upscaler is smaller than the one shown but keeps its shape: the screen's keeps the screen's,
++// an eye's the headset's (near square). Its size can't say which it is; its shape can.
++constexpr Kind ClassifyShape(bool vr, uint32_t width, uint32_t height, uint32_t screenWidth, uint32_t screenHeight)
++{
++    if (!vr || width == 0 || height == 0 || screenWidth == 0 || screenHeight == 0)
++        return Kind::Screen;
++    const uint64_t a = (uint64_t) width * screenHeight, b = (uint64_t) height * screenWidth;
++    return (a > b ? a - b : b - a) * 100u <= b ? Kind::Screen : Kind::Eye; // the same shape within 1 %
++}
++
+ // The game asked for VR in this run: a VR runtime is in its process. It stays, games keep their runtime.
+ bool Vr();
+ 
+ Kind Of(uint32_t width, uint32_t height);
++// For a picture before the upscaler (see ClassifyShape).
++Kind OfShape(uint32_t width, uint32_t height);
+ 
+ // What each picture is made of, noted in VR only. Facts for OptiShade's headset part, which reads them in this process
+ // (OptiShadeViewStamps). Addresses tell pictures apart and are never followed. Nothing here changes a picture.
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+@@ -24,7 +24,13 @@ auto DlssNr_Dx12::State::Run(ID3D12GraphicsCommandList* cmdList, ID3D12Resource*
+         // look for one at start) changes nothing.
+         static std::atomic<ULONGLONG> eyesAt { 0 };
+         const ULONGLONG now = GetTickCount64();
+-        if (OptiShadeView::Of((uint32_t) asked.Width, asked.Height) == OptiShadeView::Kind::Eye)
++        // Before the upscaler the picture is at the game's render size (the screen's was taken for an eye's, so the
++        // screen's copy wasn't left out in VR): told apart by the size it is upscaled to, or else by its shape.
++        // Left out here, the upscaler gets the game's own picture, as when this pass fails.
++        const auto kind = !frame.BeforeUpscale ? OptiShadeView::Of((uint32_t) asked.Width, asked.Height)
++                          : frame.OutputWidth && frame.OutputHeight ? OptiShadeView::Of(frame.OutputWidth, frame.OutputHeight)
++                                                                    : OptiShadeView::OfShape((uint32_t) asked.Width, asked.Height);
++        if (kind == OptiShadeView::Kind::Eye)
+             eyesAt = now;
+         else if (OptiShadeView::Vr() && eyesAt != 0 && now - eyesAt < 2000)
+         {
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Status.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Status.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Status.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Status.cpp
+@@ -54,7 +54,7 @@ void Window()
+         { return count == 0 ? "none" : count + 2 >= item.asked ? "all" : "some"; };
+         // Which picture it is, where there can be more than the screen's.
+         const char* where = !OptiShadeView::Vr() ? ""
+-                            : OptiShadeView::Of(item.width, item.height) == OptiShadeView::Kind::Eye ? " (eye)"
++                            : OptiShadeView::OfShape(item.width, item.height) == OptiShadeView::Kind::Eye ? " (eye)"
+                                                                                                     : " (screen)";
+         kinds.push_back(where + std::to_string(item.width) + "x" + std::to_string(item.height) + share(item.changed) +
+                         share(item.resets) + (item.skipped ? item.reason : ""));

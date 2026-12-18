@@ -1,0 +1,22 @@
+diff --git a/OptiScaler/dllmain.cpp b/OptiScaler/dllmain.cpp
+index 729e01db..0cd27027 100644
+--- a/OptiScaler/dllmain.cpp
++++ b/OptiScaler/dllmain.cpp
+@@ -171,7 +171,7 @@ static void RunAgilityUpgrade(HMODULE dx12Module)
+             {
+                 std::wstring widePath = Config::Instance()->MainDllPath.value();
+                 widePath = std::filesystem::relative(widePath, Util::ExePath().parent_path());
+-                widePath = widePath + L"\\D3D12_OptiScaler\\";
++                widePath = widePath + L"\\OptiShade\\D3D12\\"; // OptiShade: OptiShade's own folder
+ 
+                 // Properly convert wstring → string
+                 int size = WideCharToMultiByte(CP_UTF8, 0, widePath.c_str(), -1, nullptr, 0, nullptr, nullptr);
+@@ -905,7 +905,7 @@ static void CheckWorkingMode()
+ 
+         if (d3d12AgilityModule == nullptr && Config::Instance()->FsrAgilitySDKUpgrade.value_or_default())
+         {
+-            path = optiDllPath / L"D3D12_OptiScaler" / L"D3D12Core.dll";
++            path = optiDllPath / L"OptiShade" / L"D3D12" / L"D3D12Core.dll"; // OptiShade: OptiShade's own folder
+             d3d12AgilityModule = NtdllProxy::LoadLibraryExW_Ldr(path.c_str(), NULL, 0);
+         }
+ 

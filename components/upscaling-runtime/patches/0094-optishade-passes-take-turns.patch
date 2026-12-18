@@ -1,0 +1,337 @@
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -362,6 +362,7 @@
+             DlssNrFeedSmoothing.set_from_config(readBool("DlssNr", "FeedSmoothing"));
+             DlssNrHalfRate.set_from_config(readBool("DlssNr", "HalfRate"));
+             DlssNrStillSaving.set_from_config(readBool("DlssNr", "StillSaving"));
++            DlssNrTakeTurns.set_from_config(readBool("DlssNr", "TakeTurns"));
+             DlssNrFeedStandsBy.set_from_config(readBool("DlssNr", "FeedStandsBy"));
+             DlssNrNight.set_from_config(readFloat("DlssNr", "Night"));
+             DlssNrCoolTarget.set_from_config(readInt("DlssNr", "CoolTarget"));
+@@ -1341,6 +1342,7 @@
+                      GetBoolValue(Instance()->DlssNrFeedSmoothing.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "HalfRate", GetBoolValue(Instance()->DlssNrHalfRate.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "StillSaving", GetBoolValue(Instance()->DlssNrStillSaving.value_for_config()).c_str());
++        ini.SetValue("DlssNr", "TakeTurns", GetBoolValue(Instance()->DlssNrTakeTurns.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "FeedStandsBy",
+                      GetBoolValue(Instance()->DlssNrFeedStandsBy.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "Night", GetFloatValue(Instance()->DlssNrNight.value_for_config()).c_str());
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -337,6 +337,8 @@
+     CustomOptional<bool> DlssNrHalfRate { false };
+     // OptiShade: fewer model runs while the view is still (a test, off unless turned on)
+     CustomOptional<bool> DlssNrStillSaving { false };
++    // OptiShade: the passes take turns, one a frame (a test, off unless turned on)
++    CustomOptional<bool> DlssNrTakeTurns { false };
+     // OptiShade: the game has an upscaler of its own; the neural feed is there for when it isn't used. Set by the launcher.
+     CustomOptional<bool> DlssNrFeedStandsBy { false };
+     // OptiShade: dark scenes, 0 as the model leaves them, 1 all of it (optishade_night.hlsl).
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -216,6 +216,10 @@
+         return put(out, capacity, OptiShadeMemory::GuardSpent() ? "1" : "0");
+     if (k == "nr.halfRate")
+         return put(out, capacity, config->DlssNrHalfRate.value_or_default() ? "1" : "0");
++    if (k == "nr.turns")
++        return put(out, capacity, config->DlssNrTakeTurns.value_or_default() ? "1" : "0");
++    if (k == "nr.turnsNow")
++        return put(out, capacity, std::to_string(OptiShadeNeuralStatus::turns.load()));
+     if (k == "nr.still")
+         return put(out, capacity, config->DlssNrStillSaving.value_or_default() ? "1" : "0");
+     if (k == "nr.stillNow")
+@@ -424,6 +428,8 @@
+         config->DlssNrHalfRate = i != 0;
+     else if (k == "nr.still")
+         config->DlssNrStillSaving = i != 0;
++    else if (k == "nr.turns")
++        config->DlssNrTakeTurns = i != 0;
+     else if (k == "nr.feedSmoothing")
+         config->DlssNrFeedSmoothing = i != 0;
+     else if (k == "nr.beforeUpscale")
+diff --git a/OptiScaler/misc/optishade_neural_status.h b/OptiScaler/misc/optishade_neural_status.h
+--- a/OptiScaler/misc/optishade_neural_status.h
++++ b/OptiScaler/misc/optishade_neural_status.h
+@@ -19,6 +19,7 @@
+ inline std::atomic<int> hdrInput { -1 }; // -1 not known yet, 0 SDR, 1 linear HDR
+ inline std::atomic<unsigned long long> carried { 0 }; // when a frame last had the edit of the one before
+ inline std::atomic<bool> dark { false }; // a dark scene, shown to the model brighter
++inline std::atomic<unsigned int> turns { 0 }; // passes taking turns: each runs on one frame in this many (0: off)
+ inline std::atomic<unsigned int> stillEvery { 0 }; // fewer runs while the view is still: the model runs 1 frame in this many (0: off)
+ inline std::atomic<int> pictures { 0 };  // pictures the model changed in the last moment: 2 in VR, one for each eye
+ 
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h
+@@ -106,6 +106,18 @@
+     float carryScaleX = 1, carryScaleY = 1;
+     unsigned long long runs = 0, carryMotionRun = 0, carryTime = 0;
+     unsigned int carryEvery = 1;
++    // OptiShade: passes take turns (optishade_carry.cpp). The motion from this frame back 2 to TurnMax frames (turnNow,
++    // in this frame's scale) and the frame before's (turnKept), so a pass that ran some frames ago carries its edit,
++    // and gets its own history, over exactly that many frames.
++    static constexpr unsigned int TurnMax = 5;
++    ID3D12Resource* turnKept[TurnMax + 1] {};
++    ID3D12Resource* turnNow[TurnMax + 1] {};
++    GuideRegion turnRegion {};
++    float turnScaleX = 1, turnScaleY = 1;
++    unsigned long long turnRun = 0;
++    unsigned int turnHave = 0;  // frames back the kept motion goes (0: none)
++    unsigned int turnValid = 1; // this frame: motion is known back this many frames
++    unsigned int turnEvery = 1; // each pass runs on one frame in this many
+     // OptiShade: fewer runs while the view is still (optishade_carry.cpp): the motion meter and its readback
+     ID3D12Resource* stillMeter = nullptr;
+     ID3D12Resource* stillBack = nullptr;
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Resources.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Resources.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Resources.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Resources.cpp
+@@ -244,6 +244,7 @@
+     ReleaseSpatialResources();
+     ReleaseCarry();
+     ReleaseStill();
++    ReleaseTurns();
+     ReleaseNight();
+     nr.spatialSignatureValid = false;
+     nr.spatialFallback = false;
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+@@ -482,10 +482,15 @@
+     // OptiShade: fewer runs while the view is still (a test): where the model runs on the game's frames, how often
+     // follows how much the picture moves; all passes run together on the frames it runs, as with frame generation.
+     const bool still = cfg.DlssNrStillSaving.value_or_default() && !spatial && !nr.heldActive && shown == 1;
++    // OptiShade: passes take turns (a test): with two or more passes on the game's frames, one pass runs each frame and
++    // the others carry their edits; with fewer runs while still, a turn can be longer still.
++    const bool turns = cfg.DlssNrTakeTurns.value_or_default() && effectivePasses >= 2 && !spatial && !nr.heldActive &&
++                       shown == 1;
++    unsigned int calm = 1;
+     if (still)
+     {
+-        const unsigned int calm = StillEvery(cmdList, device, motionIn, guides.motion, frame);
+-        if (calm > 1)
++        calm = StillEvery(cmdList, device, motionIn, guides.motion, frame);
++        if (calm > 1 && !turns)
+         {
+             every = (std::max)(every, calm);
+             nr.carryTogether = true;
+@@ -493,9 +498,15 @@
+     }
+     else if (nr.stillMeter != nullptr)
+         ReleaseStill();
+-    const bool halfRate = PrepareCarry(device, every, modelWidth, modelHeight, effectivePasses, motionIn, still) &&
++    if (turns)
++        every = std::clamp((std::max)(effectivePasses, calm), 2u, DlssNr::Detail::ModelStateDx12::TurnMax);
++    const bool turning = turns && PrepareTurns(cmdList, device, every, motionIn, guides.motion, frame);
++    if (!turning && nr.turnKept[1] != nullptr)
++        ReleaseTurns();
++    OptiShadeNeuralStatus::turns = turning ? every : 0;
++    const bool halfRate = PrepareCarry(device, every, modelWidth, modelHeight, effectivePasses, motionIn, still || turning) &&
+                           every >= 2;
+-    const bool joined = halfRate && !nr.reset && JoinMotion(cmdList, motionIn, guides.motion, frame);
++    const bool joined = halfRate && !turning && !nr.reset && JoinMotion(cmdList, motionIn, guides.motion, frame);
+     nr.carryHave = joined;
+     bool anyCarried = false;
+ 
+@@ -505,16 +516,21 @@
+         bool evaluated = false;
+         modelFrame.color = passInput;
+         modelFrame.output = passOutput;
+-        const bool carried = halfRate && !nr.reset && CarryDue(pass) && // OptiShade
+-                             CarryEdit(cmdList, pass, passInput, motionIn, passOutput, guides.motion, frame, modelWidth,
+-                                       modelHeight);
++        const bool carried = halfRate && !nr.reset && // OptiShade
++                             (turning ? !TurnRuns(pass) && TurnCarry(cmdList, pass, passInput, motionIn, passOutput,
++                                                                     guides.motion, frame, modelWidth, modelHeight)
++                                      : CarryDue(pass) && CarryEdit(cmdList, pass, passInput, motionIn, passOutput,
++                                                                    guides.motion, frame, modelWidth, modelHeight));
+         anyCarried |= carried;
+         if (!carried)
+         {
+             const bool two = joined && nr.carry[pass].ran != 0 && nr.carry[pass].ran + 2 <= nr.runs;
+-            modelFrame.motion = two ? nr.carryJoined : motionIn;
++            // Taking turns: the model's history is of its own last frame, this many back.
++            ID3D12Resource* back = turning ? TurnMotion(TurnGap(pass)) : two ? nr.carryJoined : nullptr;
++            modelFrame.motion = back != nullptr ? back : motionIn;
+             if (!spatial)
+-                modelFrame.guides.motion = two ? DlssNr::GuideRegion { 0, 0, guides.motion.width, guides.motion.height }
++                modelFrame.guides.motion = back != nullptr
++                                               ? DlssNr::GuideRegion { 0, 0, guides.motion.width, guides.motion.height }
+                                                : guides.motion;
+             result = static_cast<int>(nr.models[pass].Run(cmdList, device, modelFrame, PassSettings(cfg, pass),
+                                                           frame.SubmissionEpoch, &evaluated));
+@@ -554,7 +570,9 @@
+     if (joined)
+         Barrier(cmdList, nr.carryJoined, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
+                 D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+-    if (anyCarried)
++    if (turning)
++        KeepTurns(cmdList, motionIn, guides.motion, frame);
++    else if (anyCarried)
+         KeepMotion(cmdList, motionIn, guides.motion, frame);
+ 
+     ngxTime->End(cmdList);
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h
+@@ -160,6 +160,18 @@
+                     const DlssNrFrameInfo& frame);
+     void KeepEdit(ID3D12GraphicsCommandList* cmdList, unsigned int pass, ID3D12Resource* shown,
+                   ID3D12Resource* answer, unsigned int width, unsigned int height);
++    // OptiShade: passes take turns, one a frame (optishade_carry.cpp)
++    void ReleaseTurns();
++    bool PrepareTurns(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, unsigned int every,
++                      ID3D12Resource* motion, const DlssNr::GuideRegion& region, const DlssNrFrameInfo& frame);
++    bool TurnRuns(unsigned int pass) const; // this pass runs now (else its edit is carried)
++    unsigned int TurnGap(unsigned int pass) const;
++    ID3D12Resource* TurnMotion(unsigned int gap) const; // motion back `gap` frames (2..), at the corner of its texture
++    bool TurnCarry(ID3D12GraphicsCommandList* cmdList, unsigned int pass, ID3D12Resource* shown, ID3D12Resource* motion,
++                   ID3D12Resource* answer, const DlssNr::GuideRegion& region, const DlssNrFrameInfo& frame,
++                   unsigned int width, unsigned int height);
++    void KeepTurns(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* motion, const DlssNr::GuideRegion& region,
++                   const DlssNrFrameInfo& frame);
+     // OptiShade: how often the model runs while the view is still, from the game's motion (1, 2 or 3 frames)
+     unsigned int StillEvery(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, ID3D12Resource* motion,
+                             const DlssNr::GuideRegion& region, const DlssNrFrameInfo& frame);
+diff --git a/OptiScaler/shaders/dlssnr/optishade_carry.cpp b/OptiScaler/shaders/dlssnr/optishade_carry.cpp
+--- a/OptiScaler/shaders/dlssnr/optishade_carry.cpp
++++ b/OptiScaler/shaders/dlssnr/optishade_carry.cpp
+@@ -28,6 +28,136 @@
+ }
+ } // namespace
+ 
++void DlssNr_Dx12::State::ReleaseTurns()
++{
++    for (unsigned int g = 0; g <= DlssNr::Detail::ModelStateDx12::TurnMax; ++g)
++    {
++        ParkNrResource(nr.turnKept[g]);
++        ParkNrResource(nr.turnNow[g]);
++    }
++    nr.turnHave = 0;
++    nr.turnValid = 1;
++    nr.turnRun = 0;
++}
++
++// Passes take turns: each pass runs on its own frame of `every` and its edit is carried on the others. The motion back
++// 2..every frames is joined from the frame before's (kept) and this frame's: a few small passes over the motion.
++bool DlssNr_Dx12::State::PrepareTurns(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, unsigned int every,
++                                      ID3D12Resource* motion, const DlssNr::GuideRegion& region,
++                                      const DlssNrFrameInfo& frame)
++{
++    constexpr unsigned int MAX = DlssNr::Detail::ModelStateDx12::TurnMax;
++    every = std::clamp(every, 2u, MAX);
++    nr.turnEvery = every;
++    nr.turnValid = 1;
++    if (!shader.CarryReady())
++        return false;
++    const auto desc = motion->GetDesc();
++    if (!Same(nr.turnKept[1], desc.Width, desc.Height))
++    {
++        ReleaseTurns();
++        LOG_WARN("Neural rendering: the passes take turns, one in {} frames each", every);
++    }
++    for (unsigned int g = 1; g <= MAX; ++g)
++    {
++        for (auto** texture : { &nr.turnKept[g], &nr.turnNow[g] })
++            if (*texture == nullptr)
++                *texture = CreateScratch(device, DXGI_FORMAT_R16G16_FLOAT, (unsigned int) desc.Width, desc.Height);
++        if (nr.turnKept[g] == nullptr || nr.turnNow[g] == nullptr)
++        {
++            ReleaseTurns();
++            return false;
++        }
++    }
++    // A pause or a jump: nothing kept is of the frame before.
++    if (nr.turnRun + 1 != nr.runs || nr.reset || frame.Reset)
++        nr.turnHave = 0;
++    const unsigned int reach = (std::min)(every, nr.turnHave + 1);
++    for (unsigned int g = 2; g <= reach; ++g)
++    {
++        auto join = MotionConstants(region, frame);
++        join.mode = OptiShadeCarry::JoinMotion;
++        join.keptRatioX = nr.turnScaleX / frame.MvScaleX;
++        join.keptRatioY = nr.turnScaleY / frame.MvScaleY;
++        join.keptWidth = nr.turnRegion.width;
++        join.keptHeight = nr.turnRegion.height;
++        Barrier(cmdList, nr.turnKept[g - 1], WRITE, READ);
++        const bool joined = shader.DispatchCarry(cmdList, join, motion, nr.turnKept[g - 1], motion, nr.turnNow[g]);
++        Barrier(cmdList, nr.turnKept[g - 1], READ, WRITE);
++        if (!joined)
++            break;
++        Barrier(cmdList, nr.turnNow[g], WRITE, READ);
++        nr.turnValid = g;
++    }
++    return true;
++}
++
++unsigned int DlssNr_Dx12::State::TurnGap(unsigned int pass) const
++{
++    const auto ran = nr.carry[pass].ran;
++    return ran == 0 || ran >= nr.runs ? 0u : static_cast<unsigned int>(nr.runs - ran);
++}
++
++bool DlssNr_Dx12::State::TurnRuns(unsigned int pass) const
++{
++    const unsigned int gap = TurnGap(pass);
++    // Never ran, its turn, overdue, or its motion back that far isn't known: it runs.
++    return gap == 0 || (nr.runs + pass) % nr.turnEvery == 0 || gap >= nr.turnEvery || gap > nr.turnValid;
++}
++
++ID3D12Resource* DlssNr_Dx12::State::TurnMotion(unsigned int gap) const
++{
++    return gap >= 2 && gap <= nr.turnValid ? nr.turnNow[gap] : nullptr;
++}
++
++bool DlssNr_Dx12::State::TurnCarry(ID3D12GraphicsCommandList* cmdList, unsigned int pass, ID3D12Resource* shown,
++                                   ID3D12Resource* motion, ID3D12Resource* answer, const DlssNr::GuideRegion& region,
++                                   const DlssNrFrameInfo& frame, unsigned int width, unsigned int height)
++{
++    const unsigned int gap = TurnGap(pass);
++    auto carry = MotionConstants(region, frame);
++    if (gap >= 2)
++    {
++        motion = TurnMotion(gap);
++        if (motion == nullptr)
++            return false;
++        carry.regionX = carry.regionY = 0;
++    }
++    carry.mode = OptiShadeCarry::Carry;
++    carry.width = width;
++    carry.height = height;
++    auto* edit = nr.carry[pass].edit;
++    Barrier(cmdList, edit, WRITE, READ);
++    const bool carried = shader.DispatchCarry(cmdList, carry, shown, edit, motion, answer);
++    Barrier(cmdList, edit, READ, WRITE);
++    if (carried)
++        OptiShadeNeuralStatus::carried = GetTickCount64();
++    return carried;
++}
++
++// After the passes: this frame's motion back 1..every-1 frames is kept for the next one.
++void DlssNr_Dx12::State::KeepTurns(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* motion,
++                                   const DlssNr::GuideRegion& region, const DlssNrFrameInfo& frame)
++{
++    for (unsigned int g = 2; g <= nr.turnValid; ++g)
++        Barrier(cmdList, nr.turnNow[g], READ, WRITE);
++    auto keep = MotionConstants(region, frame);
++    keep.mode = OptiShadeCarry::KeepMotion;
++    if (!shader.DispatchCarry(cmdList, keep, motion, nullptr, motion, nr.turnKept[1]))
++    {
++        nr.turnHave = 0;
++        return;
++    }
++    // Back 2 and more: what was joined this frame becomes the frame before's.
++    for (unsigned int g = 2; g <= nr.turnValid && g < nr.turnEvery; ++g)
++        std::swap(nr.turnKept[g], nr.turnNow[g]);
++    nr.turnHave = (std::min)(nr.turnValid, nr.turnEvery - 1);
++    nr.turnScaleX = frame.MvScaleX;
++    nr.turnScaleY = frame.MvScaleY;
++    nr.turnRegion = region;
++    nr.turnRun = nr.runs;
++}
++
+ void DlssNr_Dx12::State::ReleaseStill()
+ {
+     ParkNrResource(nr.stillMeter);

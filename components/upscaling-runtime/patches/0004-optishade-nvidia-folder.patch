@@ -1,0 +1,30 @@
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index 74f4efd6..9026c308 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -879,6 +879,9 @@ bool Config::Reload(std::filesystem::path iniPath)
+             NvngxPath.set_from_config(readWString("Libraries", "NvngxPath"));
+             NVNGX_DLSS_Library.set_from_config(readWString("Libraries", "NvngxDlssPath"));
+             DLSSFeaturePath.set_from_config(readWString("Libraries", "NvngxFeaturePath"));
++            // OptiShade: a relative folder (OptiShade\NVIDIA) is beside this DLL, not the working folder.
++            if (DLSSFeaturePath.has_value() && !std::filesystem::path(DLSSFeaturePath.value()).has_root_path())
++                DLSSFeaturePath.set_from_config((Util::DllPath().parent_path() / DLSSFeaturePath.value()).wstring());
+             NvapiDllPath.set_from_config(readWString("Libraries", "NvapiPath"));
+ 
+             FfxDx12Path.set_from_config(readWString("Libraries", "FfxDx12Path"));
+@@ -892,6 +895,15 @@ bool Config::Reload(std::filesystem::path iniPath)
+             XeSSLibrary.set_from_config(readWString("Libraries", "XeFGPath"));
+             XeSSLibrary.set_from_config(readWString("Libraries", "XeLLPath"));
+             XeSSDx11Library.set_from_config(readWString("Libraries", "XeSSDx11Path"));
++            // OptiShade: the XeFG and XeLL settings fill their own entries, and relative
++            // folders (OptiShade\Upscalers) are beside this DLL, not the working folder.
++            XeFGLibrary.set_from_config(readWString("Libraries", "XeFGPath"));
++            XeLLLibrary.set_from_config(readWString("Libraries", "XeLLPath"));
++            for (auto* library : { &XeSSLibrary, &XeFGLibrary, &XeLLLibrary, &XeSSDx11Library, &FfxDx12Path, &FfxDx12SRPath, &FfxDx12FGPath, &FfxDx12RRPath, &FfxDx12RCPath, &FfxVkPath })
++            {
++                if (library->has_value() && !std::filesystem::path(library->value()).has_root_path())
++                    library->set_from_config((Util::DllPath().parent_path() / library->value()).wstring());
++            }
+         }
+ 
+         // Reading old configs for compatibility reasons

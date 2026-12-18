@@ -1,0 +1,94 @@
+{
+  "version": 1,
+  "notes": "OptiShade's own per-game data. exe is relative to the install folder (Xbox: relative to the Content folder). api is the renderer OptiShade targets when imports are ambiguous; the in-game add-on still reports the API actually running. has: what the game offers in its own graphics settings, for when its folder doesn't show it (Xbox app installs can keep files out of sight).",
+  "games": [
+    {
+      "id": "msfs2024",
+      "name": "Microsoft Flight Simulator 2024",
+      "steamAppId": "2537590",
+      "exeNames": [
+        "FlightSimulator2024.exe"
+      ],
+      "api": "dx12",
+      "alternateApis": [
+        "dx11"
+      ],
+      "bitness": 64,
+      "has": ["dlss", "dlssFrameGeneration", "fsr"],
+      "support": "primary"
+    },
+    {
+      "id": "msfs2020",
+      "name": "Microsoft Flight Simulator 2020",
+      "steamAppId": "1250410",
+      "exeNames": [
+        "FlightSimulator.exe"
+      ],
+      "api": "dx12",
+      "alternateApis": [
+        "dx11"
+      ],
+      "bitness": 64,
+      "has": ["dlss", "dlssFrameGeneration", "fsr"],
+      "support": "primary"
+    },
+    {
+      "id": "xplane12",
+      "name": "X-Plane 12",
+      "steamAppId": "2014780",
+      "exeNames": [
+        "X-Plane.exe"
+      ],
+      "api": "vulkan",
+      "bitness": 64,
+      "support": "experimental"
+    },
+    {
+      "id": "dcs",
+      "name": "DCS World",
+      "steamAppId": "223750",
+      "exeNames": [
+        "bin/DCS.exe",
+        "bin-mt/DCS.exe"
+      ],
+      "api": "dx11",
+      "bitness": 64,
+      "support": "experimental"
+    },
+    {
+      "id": "cyberpunk2077",
+      "name": "Cyberpunk 2077",
+      "steamAppId": "1091500",
+      "exeNames": [
+        "bin/x64/Cyberpunk2077.exe"
+      ],
+      "api": "dx12",
+      "bitness": 64,
+      "support": "general"
+    },
+    {
+      "id": "forza-horizon-5",
+      "name": "Forza Horizon 5",
+      "steamAppId": "1551360",
+      "exeNames": [
+        "ForzaHorizon5.exe"
+      ],
+      "api": "dx12",
+      "bitness": 64,
+      "support": "general"
+    },
+    {
+      "id": "minecraft-bedrock",
+      "name": "Minecraft for Windows",
+      "exeNames": [
+        "Minecraft.Windows.exe"
+      ],
+      "api": "dx12",
+      "alternateApis": [
+        "dx11"
+      ],
+      "bitness": 64,
+      "support": "general"
+    }
+  ]
+}

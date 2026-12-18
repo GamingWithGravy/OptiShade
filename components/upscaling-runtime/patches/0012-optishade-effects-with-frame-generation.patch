@@ -1,0 +1,151 @@
+diff --git a/OptiScaler/hooks/FG_Hooks.cpp b/OptiScaler/hooks/FG_Hooks.cpp
+index b700bd83..70f78312 100644
+--- a/OptiScaler/hooks/FG_Hooks.cpp
++++ b/OptiScaler/hooks/FG_Hooks.cpp
+@@ -14,6 +14,7 @@
+ #include <resource_tracking/ResTrack_Dx12.h>
+ 
+ #include <misc/FrameLimit.h>
++#include <misc/optishade_effects_host.h>
+ 
+ #include <misc/IdentifyGpu.h>
+ #include <hooks/Reflex_Hooks.h>
+@@ -125,9 +126,32 @@ static bool CheckForFGStatus()
+     return true;
+ }
+ 
++// OptiShade: XeSS frame generation takes 8-bit and 10-bit pictures only. With any other format it
++// refuses the swap chain after claiming the window, and the game's own creation then fails too.
++static bool XeFGTakesFormat(DXGI_FORMAT format)
++{
++    if (State::Instance().activeFgOutput != FGOutput::XeFG)
++        return true;
++    switch (format)
++    {
++    case DXGI_FORMAT_R8G8B8A8_UNORM:
++    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
++    case DXGI_FORMAT_B8G8R8A8_UNORM:
++    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
++    case DXGI_FORMAT_R10G10B10A2_UNORM:
++        return true;
++    default:
++        LOG_WARN("Frame generation left off: this game's display format ({}) isn't one XeSS can use", (UINT) format);
++        return false;
++    }
++}
++
+ HRESULT FGHooks::CreateSwapChain(IDXGIFactory* pFactory, IUnknown* pDevice, DXGI_SWAP_CHAIN_DESC* pDesc,
+                                  IDXGISwapChain** ppSwapChain)
+ {
++    if (!XeFGTakesFormat(pDesc->BufferDesc.Format))
++        return E_NOINTERFACE;
++
+     if (!CheckForFGStatus())
+     {
+         LOG_WARN("Can't init FG Feature or invalid FGOutput setting!");
+@@ -234,6 +258,9 @@ HRESULT FGHooks::CreateSwapChainForHwnd(IDXGIFactory* pFactory, IUnknown* pDevic
+                                         DXGI_SWAP_CHAIN_DESC1* pDesc, DXGI_SWAP_CHAIN_FULLSCREEN_DESC* pFullscreenDesc,
+                                         IDXGIOutput* pRestrictToOutput, IDXGISwapChain1** ppSwapChain)
+ {
++    if (!XeFGTakesFormat(pDesc->Format))
++        return E_NOINTERFACE;
++
+     if (!CheckForFGStatus())
+     {
+         LOG_WARN("Can't init FG Feature or invalid FGOutput setting!");
+@@ -655,6 +682,8 @@ HRESULT FGHooks::hkResizeBuffers(IDXGISwapChain* This, UINT BufferCount, UINT Wi
+     LOG_DEBUG("BufferCount: {}, Width: {}, Height: {}, NewFormat:{}, SwapChainFlags: {:X}", BufferCount, Width, Height,
+               (UINT) NewFormat, SwapChainFlags);
+ 
++    OptiShadeEffectsHost::Release();
++
+     auto fgDx12 = State::Instance().currentFG;
+     IFGFeature* fg = fgDx12;
+ 
+@@ -896,6 +925,8 @@ HRESULT FGHooks::hkResizeBuffers1(IDXGISwapChain3* This, UINT BufferCount, UINT
+     LOG_DEBUG("BufferCount: {}, Width: {}, Height: {}, NewFormat:{}, SwapChainFlags: {:X}, Caller: {}", BufferCount,
+               Width, Height, (UINT) Format, SwapChainFlags, Util::WhoIsTheCaller(_ReturnAddress()));
+ 
++    OptiShadeEffectsHost::Release();
++
+     auto fgDx12 = State::Instance().currentFG;
+     IFGFeature* fg = fgDx12;
+ 
+@@ -1219,6 +1250,12 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
+         }
+     }
+ 
++    // OptiShade: Image Effects on the game's frame. Before the lock below: an effects add-on can
++    // run an upscaler of its own, which takes the same lock.
++    if (willPresent && fg != nullptr && state.activeFgOutput == FGOutput::XeFG &&
++        state.swapchainInteropApi == SwapchainInteropApi::None && This == state.currentFGSwapchain)
++        OptiShadeEffectsHost::Present(This, state.currentFG->AppCommandQueue());
++
+     bool mutexUsed = false;
+     if (willPresent && fg != nullptr && fg->IsActive() && !fg->IsPaused() &&
+         config->FGUseMutexForSwapchain.value_or_default() && fg->Mutex.getOwner() != 2)
+@@ -1408,6 +1445,8 @@ ULONG FGHooks::hkFGRelease(IUnknown* This)
+         {
+             LOG_DEBUG("");
+ 
++            OptiShadeEffectsHost::Release();
++
+             if (State::Instance().currentCommandQueue != nullptr && resizeFence != nullptr &&
+                 resizeFenceEvent != nullptr)
+             {
+diff --git a/OptiScaler/misc/optishade_effects_host.h b/OptiScaler/misc/optishade_effects_host.h
+new file mode 100644
+index 00000000..7787dcca
+--- /dev/null
++++ b/OptiScaler/misc/optishade_effects_host.h
+@@ -0,0 +1,50 @@
++#pragma once
++
++// OptiShade: with a frame generation swap chain the effects runtime can't attach by itself (the
++// swap chain presents through its own queue). The engine hands it the game's frame instead,
++// before frames are generated from it.
++
++#include <d3d12.h>
++#include <dxgi.h>
++#include <proxies/KernelBase_Proxy.h>
++
++namespace OptiShadeEffectsHost
++{
++inline HMODULE Module() { return KernelBaseProxy::GetModuleHandleW_()(L"OptiShadeEffects64.dll"); }
++
++inline void Present(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue)
++{
++    using Fn = bool(__cdecl*)(IDXGISwapChain*, ID3D12CommandQueue*);
++    static Fn fn = nullptr;
++    if (fn == nullptr)
++    {
++        HMODULE module = Module();
++        if (module == nullptr)
++            return;
++        fn = reinterpret_cast<Fn>(KernelBaseProxy::GetProcAddress_()(module, "OptiShadeHostPresent"));
++        if (fn == nullptr)
++            return;
++    }
++    if (swapChain == nullptr || queue == nullptr)
++        return;
++    const bool shown = fn(swapChain, queue);
++    static int last = -1;
++    if (last != (shown ? 1 : 0))
++    {
++        last = shown ? 1 : 0;
++        if (shown)
++            LOG_INFO("Image Effects run on the game's frame, before frame generation");
++        else
++            LOG_WARN("Image Effects can't run with this frame generation display");
++    }
++}
++
++// Before the swap chain's buffers are resized or released.
++inline void Release()
++{
++    using Fn = void(__cdecl*)();
++    if (HMODULE module = Module(); module != nullptr)
++        if (auto fn = reinterpret_cast<Fn>(KernelBaseProxy::GetProcAddress_()(module, "OptiShadeHostRelease")); fn != nullptr)
++            fn();
++}
++} // namespace OptiShadeEffectsHost

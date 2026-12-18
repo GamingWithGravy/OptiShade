@@ -1,0 +1,18 @@
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+@@ -32,9 +32,13 @@
+         const auto kind = !frame.BeforeUpscale ? OptiShadeView::Of((uint32_t) asked.Width, asked.Height)
+                           : frame.OutputWidth && frame.OutputHeight ? OptiShadeView::Of(frame.OutputWidth, frame.OutputHeight)
+                                                                     : OptiShadeView::OfShape((uint32_t) asked.Width, asked.Height);
++        // OptiShade: held for 10 seconds, not 2. Beside another layer that makes the headset's frames (OFXR) the eyes'
++        // pictures came through only now and then, so the screen's picture was edited on some frames and left on
++        // others: the monitor flickered. Once eyes are seen, the screen stays as the game made it until none have come
++        // for a while or VR is over.
+         if (kind == OptiShadeView::Kind::Eye)
+             eyesAt = now;
+-        else if (OptiShadeView::Vr() && eyesAt != 0 && now - eyesAt < 2000)
++        else if (OptiShadeView::Vr() && eyesAt != 0 && now - eyesAt < 10000)
+         {
+             ReportSkipOnce("a headset shows the game: the screen's picture is left as the game made it");
+             return;

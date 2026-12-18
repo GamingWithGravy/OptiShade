@@ -1,0 +1,27 @@
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -493,6 +493,23 @@
+ // What the picture is made with, in the log when it changes: a report of a soft or different picture says nothing without it.
+ static void LogPictureSettings()
+ {
++    // OptiShade: what the game draws with, said once and again when it changes. A game whose DirectX version is a
++    // setting (Microsoft Flight Simulator 2020) can be switched in the game, past what OptiShade set it up for; the
++    // launcher reads this line and says so before the next start.
++    {
++        static int said = -1;
++        auto& shown = State::Instance();
++        const API api = shown.swapchainInteropApi == SwapchainInteropApi::VkwDx12 ? API::Vulkan
++                        : shown.swapchainApi != API::NotSelected                    ? shown.swapchainApi
++                                                                                 : shown.api;
++        const char* name = api == API::DX11 ? "DirectX 11" : api == API::DX12 ? "DirectX 12" : api == API::Vulkan ? "Vulkan" : nullptr;
++        if (name != nullptr && (int) api != said)
++        {
++            said = (int) api;
++            LOG_WARN("The game draws with {}", name);
++        }
++    }
++
+     static std::string last;
+     static int written = 0;
+     static ULONGLONG checked = 0;

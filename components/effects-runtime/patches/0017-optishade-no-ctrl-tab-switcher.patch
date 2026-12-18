@@ -1,0 +1,13 @@
+diff --git a/source/runtime_gui.cpp b/source/runtime_gui.cpp
+--- a/source/runtime_gui.cpp
++++ b/source/runtime_gui.cpp
+@@ -117,6 +117,9 @@ void reshade::runtime::init_gui()
+ 	ImGuiIO &imgui_io = _imgui_context->IO;
+ 	imgui_io.IniFilename = nullptr;
+ 	imgui_io.ConfigFlags = ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
++	// OptiShade: no Ctrl+Tab window switcher. Its darkened screen stayed until the game restarted when the key's release went to the game.
++	_imgui_context->ConfigNavWindowingKeyNext = ImGuiKey_None;
++	_imgui_context->ConfigNavWindowingKeyPrev = ImGuiKey_None;
+ 	imgui_io.BackendFlags = ImGuiBackendFlags_HasMouseCursors | ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
+ 
+ 	ImGuiStyle &imgui_style = _imgui_context->Style;

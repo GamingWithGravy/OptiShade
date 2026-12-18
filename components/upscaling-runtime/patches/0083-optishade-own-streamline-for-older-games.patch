@@ -1,0 +1,131 @@
+diff --git a/OptiScaler/hooks/Streamline_Hooks.cpp b/OptiScaler/hooks/Streamline_Hooks.cpp
+--- a/OptiScaler/hooks/Streamline_Hooks.cpp
++++ b/OptiScaler/hooks/Streamline_Hooks.cpp
+@@ -26,6 +26,12 @@
+ static std::atomic<bool> optishadeOldStreamline { false };
+ 
+ bool StreamlineHooks::oldStreamlineKeepsItsOwn() { return optishadeOldStreamline.load(); }
++
++// OptiShade: whether the game has its frame generation on, as it last told its Streamline (slDLSSGSetOptions, answered
++// here while Fusion Engine makes the frames from the game's inputs). -1: it hasn't said.
++static std::atomic<int> optishadeGameFrameGeneration { -1 };
++
++bool StreamlineHooks::gameAsksFrameGeneration() { return optishadeGameFrameGeneration.load() == 1; }
+ 
+ static bool IsSL1AndDLSSGActive()
+ {
+@@ -346,6 +352,10 @@
+ 
+ static sl::Result dummy_slDLSSGSetOptions(const sl::ViewportHandle& viewport, const sl::DLSSGOptions& options)
+ {
++    // OptiShade: the game's switch is kept, so off in the game is off for the frames made in its place too.
++    const int on = options.mode != sl::DLSSGMode::eOff ? 1 : 0;
++    if (optishadeGameFrameGeneration.exchange(on) != on)
++        LOG_INFO("OptiShade: the game turned its frame generation {}", on ? "on" : "off");
+     return sl::Result::eOk;
+ }
+ 
+diff --git a/OptiScaler/hooks/Streamline_Hooks.h b/OptiScaler/hooks/Streamline_Hooks.h
+--- a/OptiScaler/hooks/Streamline_Hooks.h
++++ b/OptiScaler/hooks/Streamline_Hooks.h
+@@ -140,6 +140,8 @@
+ 
+     // OptiShade: the game's Streamline is older than 2.4. It then keeps its own plugins (see hkslInit).
+     static bool oldStreamlineKeepsItsOwn();
++    // OptiShade: the game's frame generation switch, while Fusion Engine makes the frames from its inputs.
++    static bool gameAsksFrameGeneration();
+ 
+     static void updateForceReflex();
+     static void updateDlssgOptions();
+diff --git a/OptiScaler/inputs/FG/Streamline_Inputs_Dx12.cpp b/OptiScaler/inputs/FG/Streamline_Inputs_Dx12.cpp
+--- a/OptiScaler/inputs/FG/Streamline_Inputs_Dx12.cpp
++++ b/OptiScaler/inputs/FG/Streamline_Inputs_Dx12.cpp
+@@ -3,6 +3,7 @@
+ #include <Config.h>
+ #include <resource_tracking/ResTrack_dx12.h>
+ #include <magic_enum.hpp>
++#include <hooks/Streamline_Hooks.h>
+ 
+ void Sl_Inputs_Dx12::CheckForFrame(IFGFeature_Dx12* fg, uint32_t frameId)
+ {
+@@ -134,6 +135,15 @@
+         }
+         else
+         {
++            // OptiShade: frame generation turned off in the game is off here too (on again when it is).
++            if (!StreamlineHooks::gameAsksFrameGeneration())
++            {
++                if (fgOutput->IsActive())
++                    fgOutput->Deactivate();
++                LOG_TRACE("FG off in the game");
++                return true;
++            }
++
+             if (!fgOutput->IsActive() && !fgOutput->IsPaused())
+             {
+                 fgOutput->Activate();
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -81,11 +81,20 @@
+            std::filesystem::exists(Util::DllPath().parent_path() / L"nvngx_dlssnr.dll", ec);
+ }
+ 
+-// XeSS frame generation from the upscaler's inputs: the one route the menu switches itself.
++// XeSS frame generation from the upscaler's inputs: a route the menu switches itself.
+ bool xefgRoute()
+ {
+     auto& state = State::Instance();
+     return state.activeFgOutput == FGOutput::XeFG && state.activeFgInput == FGInput::Upscaler;
++}
++
++// OptiShade: NVIDIA's frame generation in Fusion Engine's own (newer) Streamline, from the game's own frame generation
++// inputs: for games whose Streamline is an older one that makes 2x at most (Microsoft Flight Simulator 2020). The menu
++// switches it and picks its multiplier too.
++bool ownDlssgRoute()
++{
++    auto& state = State::Instance();
++    return state.activeFgOutput == FGOutput::DLSSG && state.activeFgInput == FGInput::DLSSG;
+ }
+ 
+ // Why XeSS frame generation can't run right now; empty when nothing is in its way.
+@@ -277,11 +286,17 @@
+         return put(out, capacity, nrFilePresent() ? "1" : "0");
+ 
+     if (k == "fg.route")
+-        return put(out, capacity, xefgRoute() ? "xefg" : "");
++        return put(out, capacity, xefgRoute() ? "xefg" : ownDlssgRoute() ? "dlssg" : "");
++    // The game's own frame generation switch (the route above makes frames only while it is on).
++    if (k == "fg.game")
++        return put(out, capacity, StreamlineHooks::gameAsksFrameGeneration() ? "1" : "0");
+     if (k == "fg.enabled")
+         return put(out, capacity, config->FGEnabled.value_or_default() ? "1" : "0");
+     if (k == "fg.multiplier")
+-        return put(out, capacity, std::to_string(config->FGXeFGInterpolationCount.value_or_default() + 1));
++        return put(out, capacity,
++                   std::to_string((ownDlssgRoute() ? config->FGDLSSGInterpolationCount.value_or_default()
++                                                   : config->FGXeFGInterpolationCount.value_or_default()) +
++                                  1));
+     if (k == "fg.max")
+         return put(out, capacity, std::to_string(state.currentFG ? state.currentFG->GetMaxInterpolationCount() + 1 : 0));
+     if (k == "fg.active")
+@@ -415,11 +430,18 @@
+         config->DlssNrCompare.set_volatile_value(static_cast<uint32_t>(i < 0 ? 0 : i > 2 ? 2 : i));
+     else if (k == "nr.split")
+         config->DlssNrCompareSplit.set_volatile_value(clampf(f, 0.0f, 1.0f));
+-    else if (k == "fg.enabled" && xefgRoute())
++    else if (k == "fg.enabled" && (xefgRoute() || ownDlssgRoute()))
+     {
+         config->FGEnabled = i != 0;
+         if (i != 0)
+             State::Instance().fgChanged = true;
++    }
++    else if (k == "fg.multiplier" && ownDlssgRoute())
++    {
++        // Taken at the next frame; no restart.
++        auto* fg = State::Instance().currentFG;
++        const int most = fg ? fg->GetMaxInterpolationCount() : 1;
++        config->FGDLSSGInterpolationCount = i - 1 < 1 ? 1 : i - 1 > most ? most : i - 1;
+     }
+     else if (k == "fg.multiplier" && xefgRoute())
+     {

@@ -1,0 +1,104 @@
+diff --git a/OptiScaler/State.h b/OptiScaler/State.h
+--- a/OptiScaler/State.h
++++ b/OptiScaler/State.h
+@@ -253,6 +253,9 @@ class State
+ 
+     // for realtime changes
+     ankerl::unordered_dense::map<unsigned int, bool> changeBackend;
++
++    // OptiShade: DLSS couldn't run on the DirectX 12 side in this DirectX 11 game
++    bool dx11NeuralBridgeFailed = false;
+     Upscaler newBackend = Upscaler::Reset;
+ 
+     // XeSS debug stuff
+diff --git a/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp b/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp
+--- a/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp
++++ b/OptiScaler/inputs/NVNGX_DLSS_Dx11.cpp
+@@ -559,6 +559,11 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_CreateFeature(ID3D11DeviceContext
+         if (Config::Instance()->Dx11Upscaler.has_value())
+             upscalerChoice = Config::Instance()->Dx11Upscaler.value();
+ 
++        // OptiShade: the neural model doesn't run on a DirectX 11 device, so DLSS runs on the DirectX 12 side with it
++        if (upscalerChoice == Upscaler::DLSS && Config::Instance()->DlssNrEnabled.value_or_default() &&
++            !State::Instance().dx11NeuralBridgeFailed)
++            upscalerChoice = Upscaler::DLSS_on12;
++
+         LOG_INFO("Creating new {} feature", UpscalerDisplayName(upscalerChoice));
+ 
+         Dx11Contexts[handleId] = {};
+@@ -761,6 +766,17 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D11_EvaluateFeature(ID3D11DeviceConte
+     IFeature_Dx11* deviceContext = nullptr;
+     auto activeContext = &Dx11Contexts[handleId];
+ 
++    // OptiShade: neural rendering was turned on while the game's own DLSS runs on DirectX 11
++    if (Config::Instance()->DlssNrEnabled.value_or_default() && !state.dx11NeuralBridgeFailed &&
++        activeContext->feature != nullptr && activeContext->changeBackendCounter == 0 &&
++        !state.changeBackend[handleId] && state.newBackend == Upscaler::Reset &&
++        activeContext->feature->GetUpscalerType() == Upscaler::DLSS && !activeContext->feature->IsWithDx12())
++    {
++        LOG_INFO("Neural rendering is on: DLSS moves to the DirectX 12 side");
++        state.newBackend = Upscaler::DLSS_on12;
++        state.changeBackend[handleId] = true;
++    }
++
+     if (state.changeBackend[handleId])
+     {
+         UpscalerInputsDx11wDx12::Reset();
+diff --git a/OptiScaler/upscalers/FeatureProvider_Dx11.cpp b/OptiScaler/upscalers/FeatureProvider_Dx11.cpp
+--- a/OptiScaler/upscalers/FeatureProvider_Dx11.cpp
++++ b/OptiScaler/upscalers/FeatureProvider_Dx11.cpp
+@@ -229,7 +229,14 @@ bool FeatureProvider_Dx11::ChangeFeature(Upscaler upscaler, ID3D11Device* device
+         {
+             LOG_ERROR("init failed with {0} feature", UpscalerDisplayName(state.newBackend));
+ 
+-            if (state.newBackend != Upscaler::DLSSD)
++            if (state.newBackend == Upscaler::DLSS_on12)
++            {
++                // OptiShade: back to the game's own DLSS, without neural rendering
++                state.dx11NeuralBridgeFailed = true;
++                state.newBackend = Upscaler::DLSS;
++                state.changeBackend[handleId] = true;
++            }
++            else if (state.newBackend != Upscaler::DLSSD)
+             {
+                 state.newBackend = Upscaler::FSR22;
+                 state.changeBackend[handleId] = true;
+@@ -253,7 +260,9 @@ bool FeatureProvider_Dx11::ChangeFeature(Upscaler upscaler, ID3D11Device* device
+ 
+         // if opti nvparam release it
+         int optiParam = 0;
+-        if (contextData->createParams->Get("OptiScaler", &optiParam) == NVSDK_NGX_Result_Success && optiParam == 1)
++        // OptiShade: never the game's own table, which DLSS is remade with
++        if (contextData->createParams != parameters &&
++            contextData->createParams->Get("OptiScaler", &optiParam) == NVSDK_NGX_Result_Success && optiParam == 1)
+         {
+             TryDestroyNGXParameters(contextData->createParams, NVNGXProxy::D3D11_DestroyParameters());
+             contextData->createParams = nullptr;
+diff --git a/OptiScaler/upscalers/FeatureProvider_Dx12.cpp b/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
+--- a/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
++++ b/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
+@@ -229,7 +229,9 @@ bool FeatureProvider_Dx12::ChangeFeature(Upscaler upscaler, ID3D12Device* device
+         // If this is an OptiScaler fake NVNGX param table, delete it
+         int optiParam = 0;
+ 
+-        if (contextData->createParams->Get("OptiScaler", &optiParam) == NVSDK_NGX_Result_Success && optiParam == 1)
++        // OptiShade: never the game's own table, which DLSS is remade with
++        if (contextData->createParams != parameters &&
++            contextData->createParams->Get("OptiScaler", &optiParam) == NVSDK_NGX_Result_Success && optiParam == 1)
+         {
+             TryDestroyNGXParameters(contextData->createParams, NVNGXProxy::D3D12_DestroyParameters());
+             contextData->createParams = nullptr;
+diff --git a/OptiScaler/upscalers/FeatureProvider_Vk.cpp b/OptiScaler/upscalers/FeatureProvider_Vk.cpp
+--- a/OptiScaler/upscalers/FeatureProvider_Vk.cpp
++++ b/OptiScaler/upscalers/FeatureProvider_Vk.cpp
+@@ -241,7 +241,9 @@ bool FeatureProvider_Vk::ChangeFeature(Upscaler upscaler, VkInstance instance, V
+         // If this is an OptiScaler fake NVNGX param table, delete it
+         int optiParam = 0;
+ 
+-        if (contextData->createParams->Get("OptiScaler", &optiParam) == NVSDK_NGX_Result_Success && optiParam == 1)
++        // OptiShade: never the game's own table, which DLSS is remade with
++        if (contextData->createParams != parameters &&
++            contextData->createParams->Get("OptiScaler", &optiParam) == NVSDK_NGX_Result_Success && optiParam == 1)
+         {
+             TryDestroyNGXParameters(contextData->createParams, NVNGXProxy::VULKAN_DestroyParameters());
+             contextData->createParams = nullptr;

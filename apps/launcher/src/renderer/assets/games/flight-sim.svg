@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-label="Blue sky and clouds over a distant horizon">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#244768"/><stop offset=".58" stop-color="#6ea5c3"/><stop offset="1" stop-color="#d4c5a8"/></linearGradient>
+    <linearGradient id="cloud" x2="0" y2="1"><stop stop-color="#f8fcff" stop-opacity=".92"/><stop offset="1" stop-color="#b9d0dc" stop-opacity=".16"/></linearGradient>
+    <linearGradient id="sea" x2="0" y2="1"><stop stop-color="#446f87"/><stop offset="1" stop-color="#182d42"/></linearGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#sky)"/>
+  <circle cx="704" cy="126" r="70" fill="#f7dfb7" opacity=".7"/>
+  <path d="M0 286c115-42 195-10 296-35 121-30 210 2 326-18 104-17 216-15 338 18v140H0z" fill="url(#cloud)" opacity=".84"/>
+  <path d="M0 354c178-23 300-8 451-22 164-16 320-9 509-28v236H0z" fill="url(#sea)"/>
+  <path d="M0 402c200-24 381-9 547-20 168-11 289-15 413-31v189H0z" fill="#21384e" opacity=".56"/>
+  <path d="M425 228l67-15-21 22 166 7-150 14 21 24-83-26-84 15 32-22-68-20 86 5z" fill="#f4f5ec" opacity=".8"/>
+</svg>

@@ -1,0 +1,103 @@
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index a65982f..8bca56c 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -8,6 +8,8 @@
+ #include <State.h>
+ #include <Util.h>
+ #include <imgui/imgui.h>
++#include <framegen/IFGFeature.h>
++#include <proxies/XeFG_Proxy.h>
+ #include "input/input_system_internal.h"
+ 
+ #include <cstdio>
+@@ -67,6 +69,38 @@ bool nrFilePresent()
+            std::filesystem::exists(Util::DllPath().parent_path() / L"nvngx_dlssnr.dll", ec);
+ }
+ 
++// XeSS frame generation from the upscaler's inputs: the one route the menu switches itself.
++bool xefgRoute()
++{
++    auto& state = State::Instance();
++    return state.activeFgOutput == FGOutput::XeFG && state.activeFgInput == FGInput::Upscaler;
++}
++
++// Why XeSS frame generation can't run right now; empty when nothing is in its way.
++std::string xefgProblem()
++{
++    auto* config = Config::Instance();
++    auto& state = State::Instance();
++    if (!XeFGProxy::InitXeFG())
++        return "XeSS frame generation files are missing";
++    auto* fg = state.currentFG;
++    if (state.currentFGSwapchain == nullptr || fg == nullptr)
++        return "Not started with the game's display";
++    IFeature* feature = state.currentFeature;
++    if (feature == nullptr || feature->IsFrozen())
++        return "Turn on DLSS, FSR or XeSS in the game's graphics settings";
++    if (state.realExclusiveFullscreen)
++        return "Set the game to borderless or windowed";
++    const bool nativeAA = feature->RenderWidth() == feature->DisplayWidth();
++    if (!fg->IsLowResMV() && !nativeAA && !(state.gameQuirks & GameQuirk::ForceFGRenderSizeMVs) &&
++        !config->FGXeFGIgnoreInitChecks.value_or_default())
++        return "This game's motion data can't be used at this upscaling setting";
++    if (config->FGXeFGDepthInverted.value_or_default() != fg->IsInvertedDepth() ||
++        config->FGXeFGJitteredMV.value_or_default() != fg->IsJitteredMVs())
++        return "Restart the game to apply its frame generation settings";
++    return "";
++}
++
+ // Read: neural rendering settings and status. Unknown keys return -1.
+ int __cdecl controlGet(const char* key, char* out, int capacity)
+ {
+@@ -96,6 +130,21 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+     if (k == "nr.fileFound")
+         return put(out, capacity, nrFilePresent() ? "1" : "0");
+ 
++    if (k == "fg.route")
++        return put(out, capacity, xefgRoute() ? "xefg" : "");
++    if (k == "fg.enabled")
++        return put(out, capacity, config->FGEnabled.value_or_default() ? "1" : "0");
++    if (k == "fg.multiplier")
++        return put(out, capacity, std::to_string(config->FGXeFGInterpolationCount.value_or_default() + 1));
++    if (k == "fg.max")
++        return put(out, capacity, std::to_string(state.currentFG ? state.currentFG->GetMaxInterpolationCount() + 1 : 0));
++    if (k == "fg.active")
++        return put(out, capacity, state.currentFG && state.currentFG->IsActive() && !state.currentFG->IsPaused() ? "1" : "0");
++    if (k == "fg.running")
++        return put(out, capacity, std::to_string(state.currentFG ? state.currentFG->GetInterpolatedFrameCount() + 1 : 0));
++    if (k == "fg.problem")
++        return put(out, capacity, xefgRoute() ? xefgProblem() : "");
++
+     if (k == "upscaler.api")
+     {
+         const API api = state.swapchainApi != API::NotSelected ? state.swapchainApi : state.api;
+@@ -119,7 +168,7 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+     return -1;
+ }
+ 
+-// Write: only these neural rendering settings, each within its range.
++// Write: only these neural rendering and frame generation settings, each within its range.
+ int __cdecl controlSet(const char* key, const char* value)
+ {
+     if (!key || !value)
+@@ -153,6 +202,19 @@ int __cdecl controlSet(const char* key, const char* value)
+     }
+     else if (k == "nr.beforeUpscale")
+         config->DlssNrRunBeforeSr = i != 0;
++    else if (k == "fg.enabled" && xefgRoute())
++    {
++        config->FGEnabled = i != 0;
++        if (i != 0)
++            State::Instance().fgChanged = true;
++    }
++    else if (k == "fg.multiplier" && xefgRoute())
++    {
++        auto* fg = State::Instance().currentFG;
++        const int most = fg ? fg->GetMaxInterpolationCount() : 1;
++        config->FGXeFGInterpolationCount = i - 1 < 1 ? 1 : i - 1 > most ? most : i - 1;
++        State::Instance().fgChanged = true;
++    }
+     else
+         return -1;
+     return 0;

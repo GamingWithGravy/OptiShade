@@ -1,0 +1,1673 @@
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -69,6 +69,7 @@ bool Config::Reload(std::filesystem::path iniPath)
+         {
+             FGEnabled.set_from_config(readBool("FrameGen", "Enabled"));
+             FGVulkanPresent.set_from_config(readBool("FrameGen", "VulkanPresent"));
++            XPlaneDepth.set_from_config(readBool("XPlane", "Depth"));
+             FGDebugView.set_from_config(readBool("FrameGen", "DebugView"));
+ 
+             if (auto FGInputString = readString("FrameGen", "FGInput"); FGInputString.has_value())
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -654,6 +654,7 @@ class Config
+     // OptiFG
+     CustomOptional<bool> FGEnabled { false };
+     CustomOptional<bool> FGVulkanPresent { false }; // OptiShade: frame generation in Vulkan games, through DX12
++    CustomOptional<bool> XPlaneDepth { false };     // OptiShade: X-Plane 12's own depth and camera (misc/optishade_xplane.h)
+     CustomOptional<bool> FGUseMutexForSwapchain { true };
+     CustomOptional<bool> FGMakeMVCopy { true };
+     CustomOptional<bool> FGMakeDepthCopy { true };
+diff --git a/OptiScaler/OptiScaler.vcxproj b/OptiScaler/OptiScaler.vcxproj
+--- a/OptiScaler/OptiScaler.vcxproj
++++ b/OptiScaler/OptiScaler.vcxproj
+@@ -484,6 +484,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClInclude Include="with_dx12\dx11_with_dx12_sc.h" />
+     <ClInclude Include="with_dx12\vk_with_dx12_sc.h" />
+     <ClInclude Include="misc\optishade_vulkan_inputs.h" />
++    <ClInclude Include="misc\optishade_xplane.h" />
+     <ClInclude Include="misc\optishade_unwrap.h" />
+     <ClInclude Include="misc\HiddenWindow.h" />
+     <ClInclude Include="wrapped\wrapped_factory.h" />
+@@ -749,6 +750,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClCompile Include="with_dx12\dx11_with_dx12_sc.cpp" />
+     <ClCompile Include="with_dx12\vk_with_dx12_sc.cpp" />
+     <ClCompile Include="misc\optishade_vulkan_inputs.cpp" />
++    <ClCompile Include="misc\optishade_xplane.cpp" />
+     <ClCompile Include="wrapped\wrapped_factory.cpp" />
+     <ClCompile Include="inputs\FG\FSR3_Dx12_FG.cpp" />
+     <ClCompile Include="inputs\FG\Streamline_Inputs_Dx12.cpp" />
+diff --git a/OptiScaler/hooks/Vulkan_Hooks.cpp b/OptiScaler/hooks/Vulkan_Hooks.cpp
+--- a/OptiScaler/hooks/Vulkan_Hooks.cpp
++++ b/OptiScaler/hooks/Vulkan_Hooks.cpp
+@@ -26,6 +26,7 @@
+ #include "Hook_Utils.h"
+ 
+ #include <with_dx12/vk_with_dx12_sc.h> // OptiShade
++#include <misc/optishade_xplane.h>     // OptiShade
+ 
+ #include <mutex>
+ #include <unordered_map>
+@@ -398,6 +399,10 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
+         LOG_INFO("DLSS-NR Vulkan: vkCreateDevice returned {} with {} extensions requested", (int) result,
+                  localCreteInfo.enabledExtensionCount);
+ 
++    // OptiShade
++    if (result == VK_SUCCESS && !State::Instance().vulkanSkipHooks)
++        OptiShadeXPlane::DeviceCreated(physicalDevice, *pDevice);
++
+     if (result == VK_SUCCESS && Config::Instance()->OverlayMenu.value_or_default())
+     {
+         if (!State::Instance().vulkanSkipHooks)
+@@ -461,6 +466,8 @@ static VkResult hkvkQueuePresentKHR(VkQueue queue, const VkPresentInfoKHR* pPres
+ {
+     LOG_FUNC();
+ 
++    OptiShadeXPlane::Present(); // OptiShade
++
+     // OptiShade: the DX12 swapchain presents this one, with the menu and limits of DX12 games
+     if (pPresentInfo != nullptr && pPresentInfo->swapchainCount == 1 &&
+         VkwDx12SC::OwnsSwapchain(pPresentInfo->pSwapchains[0]))
+@@ -758,9 +765,9 @@ PFN_vkVoidFunction hkvkGetInstanceProcAddr(VkInstance instance, const char* pNam
+ 
+     auto result = VulkanSpoofing::hkvkGetInstanceProcAddr(orgFunc, pName);
+     if (result != VK_NULL_HANDLE)
+-        return result;
++        return OptiShadeXPlane::Wrap(VK_NULL_HANDLE, pName, result); // OptiShade
+ 
+-    return orgFunc;
++    return OptiShadeXPlane::Wrap(VK_NULL_HANDLE, pName, orgFunc); // OptiShade
+ }
+ 
+ VALIDATE_HOOK(hkvkGetDeviceProcAddr, PFN_vkGetDeviceProcAddr)
+@@ -792,9 +799,9 @@ PFN_vkVoidFunction hkvkGetDeviceProcAddr(VkDevice device, const char* pName)
+ 
+     auto result = VulkanSpoofing::hkvkGetDeviceProcAddr(orgFunc, pName);
+     if (result != VK_NULL_HANDLE)
+-        return result;
++        return OptiShadeXPlane::Wrap(device, pName, result); // OptiShade
+ 
+-    return orgFunc;
++    return OptiShadeXPlane::Wrap(device, pName, orgFunc); // OptiShade
+ }
+ 
+ void VulkanHooks::Hook(HMODULE vulkan1)
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -4,6 +4,8 @@
+ #include "pch.h"
+ #include "optishade_menu_host.h"
+ 
++#include <misc/optishade_xplane.h>
++
+ #include <Config.h>
+ #include <misc/FrameLimit.h>
+ #include <State.h>
+@@ -144,6 +146,15 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         return put(out, capacity, std::to_string(PowerGuard::Power()));
+     if (k == "nr.coolWanted")
+         return put(out, capacity, std::to_string(PowerGuard::Target()));
++    // X-Plane 12's own depth and camera (experimental).
++    if (k == "xp.enabled")
++        return put(out, capacity, OptiShadeXPlane::Wanted() ? "1" : "0");
++    if (k == "xp.camera")
++        return put(out, capacity, OptiShadeXPlane::CameraText());
++    if (k == "xp.depth")
++        return put(out, capacity, OptiShadeXPlane::DepthText());
++    if (k == "xp.fit")
++        return put(out, capacity, OptiShadeXPlane::FitText());
+     if (k == "nr.pictures")
+         return put(out, capacity, std::to_string(OptiShadeNeuralStatus::pictures.load()));
+     if (k == "nr.coolModel")
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -0,0 +1,1510 @@
++#include "pch.h"
++#include "optishade_xplane.h"
++
++#include <Config.h>
++#include <State.h>
++#include <Util.h>
++#include <hooks/Vulkan_Hooks.h>
++
++#include <algorithm>
++#include <array>
++#include <cmath>
++#include <cstdarg>
++#include <cstdio>
++#include <map>
++#include <mutex>
++#include <unordered_map>
++#include <vector>
++
++namespace
++{
++// What OptiShade's X-Plane plugin shares (native/xplane/camera_share.h: keep both the same).
++struct Camera
++{
++    uint32_t sequence;
++    int32_t cycle;
++    int64_t time;
++    float world[16];
++    float projection[16];
++    float position[3];
++    float angles[3];
++    float fov;
++    int32_t viewType;
++    int32_t reverseZ;
++    int32_t paused;
++    int32_t width, height;
++};
++
++struct Share
++{
++    uint32_t magic, version, entrySize, entries;
++    volatile uint32_t sequence;
++    uint32_t reserved[11];
++    Camera camera[256];
++};
++
++constexpr uint32_t SHARE_MAGIC = 0x5058534F;
++constexpr int PAIR_GAP = 4;      // game frames between the two depth pictures of a pair
++constexpr int MOST_PAIRS = 40;   // in one run
++constexpr int MOST_PICTURES = 6; // .bmp files in one run
++
++struct Image
++{
++    VkFormat format;
++    uint32_t width, height, mips, layers;
++    VkSampleCountFlagBits samples;
++    bool copyable; // ours to read from: the usage was added (or already there)
++    uint32_t number;
++};
++
++struct View
++{
++    VkImage image;
++    uint32_t mip, layer;
++};
++
++struct Pass
++{
++    int depth = -1, resolve = -1; // attachments
++    uint32_t colours = 0;
++    struct Attachment
++    {
++        VkFormat format;
++        VkSampleCountFlagBits samples;
++        VkAttachmentLoadOp load;
++        VkAttachmentStoreOp store;
++        VkImageLayout last;
++    };
++    std::vector<Attachment> attachments;
++};
++
++// One use of a depth image.
++struct Use
++{
++    VkImage image = VK_NULL_HANDLE;
++    VkImageView view = VK_NULL_HANDLE;
++    uint32_t mip = 0, layer = 0;
++    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
++    VkAttachmentLoadOp load = VK_ATTACHMENT_LOAD_OP_LOAD;
++    VkAttachmentStoreOp store = VK_ATTACHMENT_STORE_OP_STORE;
++    float clear = 0.0f;
++    uint32_t colours = 0, width = 0, height = 0;
++    bool dynamic = false, resolved = false;
++};
++
++struct Slot
++{
++    VkBuffer buffer = VK_NULL_HANDLE;
++    VkDeviceMemory memory = VK_NULL_HANDLE;
++    uint8_t* mapped = nullptr;
++    VkDeviceSize size = 0, marker = 0;
++    uint32_t wanted = 0;
++    uint64_t frame = 0;
++    uint32_t camera = 0;
++    uint32_t width = 0, height = 0;
++    VkFormat format = VK_FORMAT_UNDEFINED;
++};
++
++enum class Phase
++{
++    idle,
++    first,
++    gap,
++    second,
++    pending
++};
++
++struct Fit
++{
++    double sum = 0.0; // of the share of points that agree
++    int pairs = 0;
++};
++
++std::mutex lock;
++VkDevice device = VK_NULL_HANDLE;
++VkPhysicalDevice physicalDevice = VK_NULL_HANDLE;
++uint32_t imageNumber = 0;
++std::unordered_map<VkImage, Image> images;
++std::unordered_map<VkImageView, View> views;
++std::unordered_map<VkRenderPass, Pass> passes;
++std::unordered_map<VkFramebuffer, std::vector<VkImageView>> framebuffers;
++std::unordered_map<VkCommandBuffer, std::vector<Use>> open; // passes being recorded
++
++uint64_t frame = 0;
++std::vector<Use> used; // this frame, in recording order
++std::unordered_map<VkImage, uint32_t> storedNow, storedBefore;
++std::vector<VkImage> candidates;
++std::unordered_map<VkImage, int> flat; // pictures of it that held nothing
++
++Phase phase = Phase::idle;
++Slot slots[2];
++VkImage target = VK_NULL_HANDLE;
++uint32_t targetUse = 0;
++uint64_t phaseFrame = 0;
++uint32_t nextMarker = 1;
++int pairsTaken = 0, pictures = 0, failures = 0, nextCandidate = 0;
++
++// Ours, one sample: what a multisampled depth is resolved into before it is read.
++struct Single
++{
++    VkImage image = VK_NULL_HANDLE;
++    VkImageView view = VK_NULL_HANDLE;
++    VkDeviceMemory memory = VK_NULL_HANDLE;
++    uint32_t width = 0, height = 0;
++    VkFormat format = VK_FORMAT_UNDEFINED;
++} single;
++ULONGLONG lastPair = 0;
++
++// [image][depth convention * 2 + flipped][lag + 3]
++std::map<uint32_t, std::array<std::array<Fit, 7>, 8>> fits;
++std::string depthText = "Looking for X-Plane's depth", fitText;
++
++HANDLE shareHandle = nullptr;
++const Share* share = nullptr;
++ULONGLONG shareAsked = 0;
++
++FILE* logFile = nullptr;
++std::string lastTable;
++int tables = 0;
++ULONGLONG lastTableAt = 0;
++
++std::filesystem::path Folder() { return Util::DllPath().parent_path() / L"OptiShade"; }
++
++void Log(const char* format, ...)
++{
++    if (logFile == nullptr)
++    {
++        std::error_code ec;
++        std::filesystem::create_directories(Folder(), ec);
++        if (_wfopen_s(&logFile, (Folder() / L"XPlane.log").c_str(), L"w") != 0 || logFile == nullptr)
++            return;
++    }
++    SYSTEMTIME t {};
++    GetLocalTime(&t);
++    fprintf(logFile, "%02u:%02u:%02u.%03u  ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
++    va_list args;
++    va_start(args, format);
++    vfprintf(logFile, format, args);
++    va_end(args);
++    fputc('\n', logFile);
++    fflush(logFile);
++}
++
++// ---- formats ----
++
++bool IsDepth(VkFormat f)
++{
++    return f == VK_FORMAT_D16_UNORM || f == VK_FORMAT_X8_D24_UNORM_PACK32 || f == VK_FORMAT_D32_SFLOAT ||
++           f == VK_FORMAT_D16_UNORM_S8_UINT || f == VK_FORMAT_D24_UNORM_S8_UINT || f == VK_FORMAT_D32_SFLOAT_S8_UINT;
++}
++
++bool HasStencil(VkFormat f)
++{
++    return f == VK_FORMAT_D16_UNORM_S8_UINT || f == VK_FORMAT_D24_UNORM_S8_UINT || f == VK_FORMAT_D32_SFLOAT_S8_UINT;
++}
++
++const char* FormatName(VkFormat f)
++{
++    switch (f)
++    {
++    case VK_FORMAT_D16_UNORM:
++        return "D16";
++    case VK_FORMAT_X8_D24_UNORM_PACK32:
++        return "D24";
++    case VK_FORMAT_D32_SFLOAT:
++        return "D32F";
++    case VK_FORMAT_D16_UNORM_S8_UINT:
++        return "D16S8";
++    case VK_FORMAT_D24_UNORM_S8_UINT:
++        return "D24S8";
++    case VK_FORMAT_D32_SFLOAT_S8_UINT:
++        return "D32FS8";
++    default:
++        return "?";
++    }
++}
++
++uint32_t DepthBytes(VkFormat f) { return f == VK_FORMAT_D16_UNORM || f == VK_FORMAT_D16_UNORM_S8_UINT ? 2 : 4; }
++
++float ReadDepth(const Slot& s, uint32_t x, uint32_t y)
++{
++    const size_t at = size_t(y) * s.width + x;
++    switch (s.format)
++    {
++    case VK_FORMAT_D16_UNORM:
++    case VK_FORMAT_D16_UNORM_S8_UINT:
++        return reinterpret_cast<const uint16_t*>(s.mapped)[at] / 65535.0f;
++    case VK_FORMAT_X8_D24_UNORM_PACK32:
++    case VK_FORMAT_D24_UNORM_S8_UINT:
++        return (reinterpret_cast<const uint32_t*>(s.mapped)[at] & 0xFFFFFF) / 16777215.0f;
++    default:
++        return reinterpret_cast<const float*>(s.mapped)[at];
++    }
++}
++
++// ---- camera ----
++
++bool OpenShare()
++{
++    if (share != nullptr)
++        return true;
++    const auto now = GetTickCount64();
++    if (now - shareAsked < 1000)
++        return false;
++    shareAsked = now;
++    wchar_t name[64] {};
++    swprintf_s(name, L"Local\\OptiShadeXPlane-%lu", GetCurrentProcessId());
++    shareHandle = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
++    if (shareHandle == nullptr)
++        return false;
++    auto view = static_cast<const Share*>(MapViewOfFile(shareHandle, FILE_MAP_READ, 0, 0, sizeof(Share)));
++    if (view == nullptr || view->magic != SHARE_MAGIC || view->version != 1 || view->entrySize != sizeof(Camera) ||
++        view->entries != 256)
++    {
++        if (view != nullptr)
++            UnmapViewOfFile(view);
++        CloseHandle(shareHandle);
++        shareHandle = nullptr;
++        return false;
++    }
++    share = view;
++    Log("The X-Plane plugin shares the camera.");
++    return true;
++}
++
++bool CameraAt(uint32_t sequence, Camera& out)
++{
++    if (share == nullptr || sequence == 0)
++        return false;
++    const Camera& c = share->camera[sequence % 256];
++    if (c.sequence != sequence)
++        return false;
++    out = c;
++    MemoryBarrier();
++    return c.sequence == sequence;
++}
++
++uint32_t CameraNow() { return share != nullptr ? share->sequence : 0; }
++
++// How far the picture's camera moved and turned between two of them, good enough to tell a moving one.
++bool Moved(const Camera& a, const Camera& b)
++{
++    double turn = 0.0;
++    for (int i : { 0, 1, 2, 4, 5, 6, 8, 9, 10 })
++        turn += std::abs(a.world[i] - b.world[i]);
++    double move = 0.0;
++    for (int i = 0; i < 3; ++i)
++        move += std::abs(a.position[i] - b.position[i]);
++    return turn > 0.002 || move > 0.05;
++}
++
++// ---- reading a depth picture back ----
++
++uint32_t MemoryType(uint32_t bits, bool forReading)
++{
++    VkPhysicalDeviceMemoryProperties memory {};
++    auto get = (PFN_vkGetPhysicalDeviceMemoryProperties) VulkanHooks::GetInstanceProcAddr(
++        State::Instance().VulkanInstance, "vkGetPhysicalDeviceMemoryProperties");
++    if (get == nullptr)
++        return UINT32_MAX;
++    get(physicalDevice, &memory);
++    constexpr VkMemoryPropertyFlags need = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
++    const VkMemoryPropertyFlags first =
++        forReading ? need | VK_MEMORY_PROPERTY_HOST_CACHED_BIT : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
++    for (VkMemoryPropertyFlags want : { first, forReading ? need : 0 })
++        for (uint32_t i = 0; i < memory.memoryTypeCount; ++i)
++            if ((bits & (1u << i)) && (memory.memoryTypes[i].propertyFlags & want) == want)
++                return i;
++    return UINT32_MAX;
++}
++
++template <typename T> T Real(const char* name) { return (T) VulkanHooks::GetDeviceProcAddr(device, name); }
++
++void FreeSlot(Slot& s)
++{
++    if (s.buffer != VK_NULL_HANDLE)
++        Real<PFN_vkDestroyBuffer>("vkDestroyBuffer")(device, s.buffer, nullptr);
++    if (s.memory != VK_NULL_HANDLE)
++        Real<PFN_vkFreeMemory>("vkFreeMemory")(device, s.memory, nullptr);
++    s = {};
++}
++
++// Only while neither buffer is in use by the GPU.
++bool PrepareSlot(Slot& s, VkDeviceSize size)
++{
++    if (s.buffer != VK_NULL_HANDLE && s.size >= size)
++        return true;
++    FreeSlot(s);
++    VkBufferCreateInfo info { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
++    info.size = size;
++    info.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
++    if (Real<PFN_vkCreateBuffer>("vkCreateBuffer")(device, &info, nullptr, &s.buffer) != VK_SUCCESS)
++        return false;
++    VkMemoryRequirements need {};
++    Real<PFN_vkGetBufferMemoryRequirements>("vkGetBufferMemoryRequirements")(device, s.buffer, &need);
++    VkMemoryAllocateInfo allocate { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
++    allocate.allocationSize = need.size;
++    allocate.memoryTypeIndex = MemoryType(need.memoryTypeBits, true);
++    void* mapped = nullptr;
++    if (allocate.memoryTypeIndex == UINT32_MAX ||
++        Real<PFN_vkAllocateMemory>("vkAllocateMemory")(device, &allocate, nullptr, &s.memory) != VK_SUCCESS ||
++        Real<PFN_vkBindBufferMemory>("vkBindBufferMemory")(device, s.buffer, s.memory, 0) != VK_SUCCESS ||
++        Real<PFN_vkMapMemory>("vkMapMemory")(device, s.memory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS)
++    {
++        FreeSlot(s);
++        return false;
++    }
++    s.mapped = static_cast<uint8_t*>(mapped);
++    s.size = size;
++    return true;
++}
++
++void FreeSingle()
++{
++    if (single.view != VK_NULL_HANDLE)
++        Real<PFN_vkDestroyImageView>("vkDestroyImageView")(device, single.view, nullptr);
++    if (single.image != VK_NULL_HANDLE)
++        Real<PFN_vkDestroyImage>("vkDestroyImage")(device, single.image, nullptr);
++    if (single.memory != VK_NULL_HANDLE)
++        Real<PFN_vkFreeMemory>("vkFreeMemory")(device, single.memory, nullptr);
++    single = {};
++}
++
++// Only while the GPU isn't using it.
++bool PrepareSingle(const Image& like)
++{
++    if (single.image != VK_NULL_HANDLE && single.width == like.width && single.height == like.height &&
++        single.format == like.format)
++        return true;
++    FreeSingle();
++    VkImageCreateInfo info { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
++    info.imageType = VK_IMAGE_TYPE_2D;
++    info.format = like.format;
++    info.extent = { like.width, like.height, 1 };
++    info.mipLevels = info.arrayLayers = 1;
++    info.samples = VK_SAMPLE_COUNT_1_BIT;
++    info.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++    VkMemoryRequirements need {};
++    VkMemoryAllocateInfo allocate { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
++    bool made = Real<PFN_vkCreateImage>("vkCreateImage")(device, &info, nullptr, &single.image) == VK_SUCCESS;
++    if (made)
++    {
++        Real<PFN_vkGetImageMemoryRequirements>("vkGetImageMemoryRequirements")(device, single.image, &need);
++        allocate.allocationSize = need.size;
++        allocate.memoryTypeIndex = MemoryType(need.memoryTypeBits, false);
++        VkImageViewCreateInfo view { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
++        view.image = single.image;
++        view.viewType = VK_IMAGE_VIEW_TYPE_2D;
++        view.format = like.format;
++        view.subresourceRange = { VkImageAspectFlags(VK_IMAGE_ASPECT_DEPTH_BIT |
++                                                     (HasStencil(like.format) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0)),
++                                  0, 1, 0, 1 };
++        made = allocate.memoryTypeIndex != UINT32_MAX &&
++               Real<PFN_vkAllocateMemory>("vkAllocateMemory")(device, &allocate, nullptr, &single.memory) ==
++                   VK_SUCCESS &&
++               Real<PFN_vkBindImageMemory>("vkBindImageMemory")(device, single.image, single.memory, 0) == VK_SUCCESS &&
++               Real<PFN_vkCreateImageView>("vkCreateImageView")(device, &view, nullptr, &single.view) == VK_SUCCESS;
++    }
++    if (!made)
++    {
++        FreeSingle();
++        return false;
++    }
++    single.width = like.width;
++    single.height = like.height;
++    single.format = like.format;
++    return true;
++}
++
++// A multisampled depth: its first sample into our own image, with an empty pass. The game's is left as it was. Needs
++// the game to use dynamic rendering, as X-Plane 12 does.
++bool RecordResolve(VkCommandBuffer commands, const Use& use, const Image& image)
++{
++    auto begin = Real<PFN_vkCmdBeginRendering>("vkCmdBeginRendering");
++    auto end = Real<PFN_vkCmdEndRendering>("vkCmdEndRendering");
++    if (begin == nullptr || end == nullptr)
++    {
++        begin = Real<PFN_vkCmdBeginRendering>("vkCmdBeginRenderingKHR");
++        end = Real<PFN_vkCmdEndRendering>("vkCmdEndRenderingKHR");
++    }
++    auto barrier = Real<PFN_vkCmdPipelineBarrier>("vkCmdPipelineBarrier");
++    if (begin == nullptr || end == nullptr || single.view == VK_NULL_HANDLE || single.width != image.width ||
++        single.height != image.height || single.format != image.format)
++        return false;
++
++    const VkImageAspectFlags both =
++        VK_IMAGE_ASPECT_DEPTH_BIT | (HasStencil(image.format) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
++    const bool apart =
++        use.layout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL || use.layout == VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL;
++    const VkImageLayout drawn =
++        apart ? VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
++    VkImageMemoryBarrier b[2] { { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER }, { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER } };
++    b[0].srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
++    b[0].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
++    b[0].oldLayout = use.layout;
++    b[0].newLayout = drawn;
++    b[0].image = use.image;
++    b[0].subresourceRange = { apart ? VkImageAspectFlags(VK_IMAGE_ASPECT_DEPTH_BIT) : both, use.mip, 1, use.layer, 1 };
++    b[1].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
++    b[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++    b[1].newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
++    b[1].image = single.image;
++    b[1].subresourceRange = { both, 0, 1, 0, 1 };
++    for (auto& one : b)
++        one.srcQueueFamilyIndex = one.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++    barrier(commands, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr,
++            2, b);
++
++    VkRenderingAttachmentInfo depth { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
++    depth.imageView = use.view;
++    depth.imageLayout = drawn;
++    depth.resolveMode = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT;
++    depth.resolveImageView = single.view;
++    depth.resolveImageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
++    depth.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
++    depth.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
++    VkRenderingInfo info { VK_STRUCTURE_TYPE_RENDERING_INFO };
++    info.renderArea.extent = { image.width, image.height };
++    info.layerCount = 1;
++    info.pDepthAttachment = &depth;
++    begin(commands, &info);
++    end(commands);
++
++    std::swap(b[0].oldLayout, b[0].newLayout);
++    barrier(commands, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr,
++            1, b);
++    return true;
++}
++
++// Into the game's own command buffer, straight after the pass that drew the depth.
++void RecordCopy(VkCommandBuffer commands, const Use& use, const Image& image, Slot& s)
++{
++    static PFN_vkCmdPipelineBarrier barrier = nullptr;
++    static PFN_vkCmdCopyImageToBuffer copy = nullptr;
++    static PFN_vkCmdFillBuffer fill = nullptr;
++    static VkDevice from = VK_NULL_HANDLE;
++    if (from != device)
++    {
++        barrier = Real<PFN_vkCmdPipelineBarrier>("vkCmdPipelineBarrier");
++        copy = Real<PFN_vkCmdCopyImageToBuffer>("vkCmdCopyImageToBuffer");
++        fill = Real<PFN_vkCmdFillBuffer>("vkCmdFillBuffer");
++        from = device;
++    }
++
++    const bool apart =
++        use.layout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL || use.layout == VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL;
++    VkImageMemoryBarrier b { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
++    b.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
++    b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++    b.oldLayout = use.layout;
++    b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++    b.image = use.image;
++    b.subresourceRange.aspectMask =
++        VK_IMAGE_ASPECT_DEPTH_BIT | (HasStencil(image.format) && !apart ? VK_IMAGE_ASPECT_STENCIL_BIT : 0);
++    b.subresourceRange.baseMipLevel = use.mip;
++    b.subresourceRange.levelCount = 1;
++    b.subresourceRange.baseArrayLayer = use.layer;
++    b.subresourceRange.layerCount = 1;
++    barrier(commands, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
++            &b);
++
++    VkBufferImageCopy region {};
++    region.imageSubresource = { VK_IMAGE_ASPECT_DEPTH_BIT, use.mip, use.layer, 1 };
++    region.imageExtent = { image.width, image.height, 1 };
++    copy(commands, use.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, s.buffer, 1, &region);
++
++    std::swap(b.oldLayout, b.newLayout);
++    b.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++    b.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
++    VkMemoryBarrier order { VK_STRUCTURE_TYPE_MEMORY_BARRIER };
++    order.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++    order.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++    barrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &order, 0, nullptr, 1,
++            &b);
++    s.wanted = nextMarker++;
++    fill(commands, s.buffer, s.marker, 4, s.wanted);
++    order.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
++    barrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &order, 0, nullptr, 0, nullptr);
++
++    s.frame = frame;
++    s.camera = CameraNow();
++    s.width = image.width;
++    s.height = image.height;
++    s.format = image.format;
++}
++
++bool Arrived(const Slot& s) { return *reinterpret_cast<volatile uint32_t*>(s.mapped + s.marker) == s.wanted; }
++
++// The depth a pass left. Called with the lock held.
++void Ended(VkCommandBuffer commands)
++{
++    auto it = open.find(commands);
++    if (it == open.end())
++        return;
++    auto list = std::move(it->second);
++    open.erase(it);
++    for (const auto& use : list)
++    {
++        if (used.size() < 512)
++            used.push_back(use);
++        if (use.store == VK_ATTACHMENT_STORE_OP_DONT_CARE)
++            continue;
++        const uint32_t index = storedNow[use.image]++;
++        if ((phase != Phase::first && phase != Phase::second) || use.image != target || index != targetUse)
++            continue;
++        auto image = images.find(use.image);
++        if (image == images.end() || use.layout == VK_IMAGE_LAYOUT_UNDEFINED)
++            continue;
++        Use from = use;
++        if (image->second.samples != VK_SAMPLE_COUNT_1_BIT)
++        {
++            if (!use.dynamic || !RecordResolve(commands, use, image->second))
++                continue;
++            from.image = single.image;
++            from.mip = from.layer = 0;
++            from.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
++        }
++        RecordCopy(commands, from, image->second, slots[phase == Phase::first ? 0 : 1]);
++        phase = phase == Phase::first ? Phase::gap : Phase::pending;
++        phaseFrame = frame;
++    }
++}
++
++// ---- checking it ----
++
++const char* ConventionName(int c)
++{
++    static const char* const names[] = { "near 0, far 1", "near 1, far 0 (reversed)", "near 0, far 1 (-1 to 1)",
++                                         "near 1, far 0 (-1 to 1)" };
++    return names[c];
++}
++
++// Metres in front of the camera, from a depth value. 0: no answer (sky).
++double Distance(const Camera& c, int convention, double d)
++{
++    const double v = convention & 1 ? 1.0 - d : d;
++    const double z = convention >= 2 ? 2.0 * v - 1.0 : v;
++    const double under = z + c.projection[10];
++    if (std::abs(under) < 1e-12)
++        return 0.0;
++    const double distance = c.projection[14] / under;
++    return distance > 0.0 && distance < 60000.0 ? distance : 0.0;
++}
++
++// The view of one camera as seen by another: a * inverse(b), both rigid.
++void Relative(const Camera& a, const Camera& b, double out[12])
++{
++    for (int r = 0; r < 3; ++r)
++        for (int c = 0; c < 3; ++c)
++        {
++            out[c * 3 + r] = 0.0;
++            for (int k = 0; k < 3; ++k)
++                out[c * 3 + r] += double(a.world[k * 4 + r]) * double(b.world[k * 4 + c]);
++        }
++    for (int r = 0; r < 3; ++r)
++    {
++        out[9 + r] = a.world[12 + r];
++        for (int c = 0; c < 3; ++c)
++            out[9 + r] -= out[c * 3 + r] * b.world[12 + c];
++    }
++}
++
++struct Answer
++{
++    double agree = 0.0, median = 9.0;
++    int points = 0;
++};
++
++Answer Check(const Slot& first, const Slot& second, const Camera& a, const Camera& b, int convention, bool flipped,
++             bool still, double nearest)
++{
++    Answer out;
++    double m[12];
++    Relative(a, b, m);
++    std::vector<double> errors;
++    const uint32_t step = std::max(1u, second.width / 160);
++    int agree = 0;
++    for (uint32_t y = step / 2; y < second.height; y += step)
++        for (uint32_t x = step / 2; x < second.width; x += step)
++        {
++            const double distance = Distance(b, convention, ReadDepth(second, x, y));
++            if (distance <= nearest || b.projection[0] == 0.0f || b.projection[5] == 0.0f)
++                continue;
++            uint32_t ax = x, ay = y;
++            double expected = distance;
++            if (!still)
++            {
++                const double nx = 2.0 * (x + 0.5) / second.width - 1.0;
++                const double up = 1.0 - 2.0 * (y + 0.5) / second.height;
++                const double ny = flipped ? -up : up;
++                const double p[3] = { (nx + b.projection[8]) * distance / b.projection[0],
++                                      (ny + b.projection[9]) * distance / b.projection[5], -distance };
++                double q[3];
++                for (int r = 0; r < 3; ++r)
++                    q[r] = m[r] * p[0] + m[3 + r] * p[1] + m[6 + r] * p[2] + m[9 + r];
++                expected = -q[2];
++                if (expected <= 0.01)
++                    continue;
++                const double ox = (a.projection[0] * q[0] + a.projection[8] * q[2]) / expected;
++                const double oy = (a.projection[5] * q[1] + a.projection[9] * q[2]) / expected;
++                const double fx = (ox + 1.0) / 2.0 * first.width;
++                const double fy = (1.0 - (flipped ? -oy : oy)) / 2.0 * first.height;
++                if (!(fx >= 0.0 && fy >= 0.0 && fx < first.width && fy < first.height))
++                    continue;
++                ax = uint32_t(fx);
++                ay = uint32_t(fy);
++            }
++            const double there = Distance(a, convention, ReadDepth(first, ax, ay));
++            const double error = there > 0.0 ? std::abs(std::log(there / expected)) : 9.0;
++            errors.push_back(error);
++            agree += error < 0.01 ? 1 : 0;
++        }
++    out.points = int(errors.size());
++    if (out.points >= 200)
++    {
++        std::nth_element(errors.begin(), errors.begin() + errors.size() / 2, errors.end());
++        out.median = errors[errors.size() / 2];
++        out.agree = double(agree) / out.points;
++    }
++    return out;
++}
++
++void SavePicture(const Slot& s, const Camera* camera, int convention, uint32_t number)
++{
++    // The first ones, then now and then.
++    if (pictures >= MOST_PICTURES || (pairsTaken > 3 && pairsTaken % 8 != 0))
++        return;
++    ++pictures;
++    const uint32_t w = std::min(640u, s.width) & ~3u, h = std::max(1u, uint32_t(uint64_t(s.height) * w / s.width));
++    std::vector<uint8_t> rows(size_t(w) * h * 3);
++    for (uint32_t y = 0; y < h; ++y)
++        for (uint32_t x = 0; x < w; ++x)
++        {
++            const float d = ReadDepth(s, uint32_t(uint64_t(x) * s.width / w), uint32_t(uint64_t(y) * s.height / h));
++            double v;
++            if (camera != nullptr)
++            {
++                // Near is bright, 30 km is dark, the sky is blue.
++                const double distance = Distance(*camera, convention, d);
++                v = distance > 0.0 ? 255.0 * (1.0 - std::clamp(std::log(distance / 0.2) / std::log(150000.0), 0.0, 1.0))
++                                   : -1.0;
++            }
++            else
++                v = d * 255.0;
++            uint8_t* p = &rows[(size_t(h - 1 - y) * w + x) * 3];
++            p[0] = v < 0.0 ? 160 : uint8_t(v);
++            p[1] = p[2] = v < 0.0 ? 40 : uint8_t(v);
++        }
++    BITMAPFILEHEADER file {};
++    BITMAPINFOHEADER info {};
++    file.bfType = 0x4D42;
++    file.bfOffBits = sizeof(file) + sizeof(info);
++    file.bfSize = DWORD(file.bfOffBits + rows.size());
++    info.biSize = sizeof(info);
++    info.biWidth = LONG(w);
++    info.biHeight = LONG(h);
++    info.biPlanes = 1;
++    info.biBitCount = 24;
++    std::error_code ec;
++    std::filesystem::create_directories(Folder() / L"XPlane", ec);
++    FILE* out = nullptr;
++    const auto name =
++        Folder() / L"XPlane" / (L"depth-" + std::to_wstring(number) + L"-" + std::to_wstring(pictures) + L".bmp");
++    if (_wfopen_s(&out, name.c_str(), L"wb") != 0 || out == nullptr)
++        return;
++    fwrite(&file, sizeof(file), 1, out);
++    fwrite(&info, sizeof(info), 1, out);
++    fwrite(rows.data(), rows.size(), 1, out);
++    fclose(out);
++}
++
++// False: nothing in it.
++bool Analyse(uint32_t number)
++{
++    const Slot& a = slots[0];
++    const Slot& b = slots[1];
++    float low = 2.0f, high = -1.0f;
++    double sum = 0.0;
++    uint64_t count = 0, zeros = 0, ones = 0;
++    for (uint32_t y = 0; y < b.height; y += 4)
++        for (uint32_t x = 0; x < b.width; x += 4)
++        {
++            const float d = ReadDepth(b, x, y);
++            low = std::min(low, d);
++            high = std::max(high, d);
++            sum += d;
++            zeros += d == 0.0f;
++            ones += d == 1.0f;
++            ++count;
++        }
++    // A few far specks (a star, the sun) aren't a scene either.
++    const bool empty = low == high || double(std::max(zeros, ones)) > 0.998 * double(count);
++    if (empty)
++    {
++        Log("Depth %u holds nothing (values %.6f to %.6f).", number, low, high);
++        return false;
++    }
++    ++pairsTaken;
++    Log("Pair %d of depth %u (%ux%u, frames %llu and %llu): values %.6f to %.6f, mean %.6f, %.1f%% are 0, %.1f%% are 1.",
++        pairsTaken, number, b.width, b.height, a.frame, b.frame, low, high, sum / double(count),
++        100.0 * double(zeros) / double(count), 100.0 * double(ones) / double(count));
++    Camera before {}, now {};
++    if (!CameraAt(a.camera, before) || !CameraAt(b.camera, now))
++    {
++        SavePicture(b, nullptr, 0, number);
++        fitText = "No camera from the plugin";
++        Log("  No camera for it, so it wasn't checked.");
++        return true;
++    }
++    Log("  Camera %u and %u (X-Plane frames %d and %d): moved %.3f m, view %d, fov %.2f, paused %d, projection %.5f %.5f "
++        "%.5f %.5f %.5f %.5f, reversed %d, window %dx%d.",
++        a.camera, b.camera, before.cycle, now.cycle,
++        std::hypot(std::hypot(now.position[0] - before.position[0], now.position[1] - before.position[1]),
++                   now.position[2] - before.position[2]),
++        now.viewType, now.fov, now.paused, now.projection[0], now.projection[5], now.projection[8], now.projection[9],
++        now.projection[10], now.projection[14], now.reverseZ, now.width, now.height);
++
++    int best = 0, bestLag = 0;
++    Answer bestAnswer;
++    auto& record = fits[number];
++    for (int way = 0; way < 8; ++way)
++        for (int lag = -3; lag <= 3; ++lag)
++        {
++            Camera ca {}, cb {};
++            if (!CameraAt(a.camera + lag, ca) || !CameraAt(b.camera + lag, cb))
++                continue;
++            const auto answer = Check(a, b, ca, cb, way / 2, way & 1, false, 0.0);
++            auto& fit = record[way][lag + 3];
++            fit.sum += answer.agree;
++            ++fit.pairs;
++            if (answer.agree > bestAnswer.agree ||
++                (answer.agree == bestAnswer.agree && answer.median < bestAnswer.median))
++            {
++                best = way;
++                bestLag = lag;
++                bestAnswer = answer;
++            }
++        }
++    const auto still = Check(a, b, before, now, best / 2, best & 1, true, 0.0);
++    const auto far30 = Check(a, b, before, now, best / 2, best & 1, false, 30.0);
++    Log("  Best: %s%s, camera %+d frames: %.1f%% of %d points agree within 1%%, middle error %.4f%%. Far ones (over 30 m) "
++        "%.1f%%. Without the camera %.1f%%.",
++        ConventionName(best / 2), best & 1 ? ", upside down" : "", bestLag, 100.0 * bestAnswer.agree, bestAnswer.points,
++        100.0 * bestAnswer.median, 100.0 * far30.agree, 100.0 * still.agree);
++    std::string grid;
++    for (int gy = 0; gy < 3; ++gy)
++        for (int gx = 0; gx < 3; ++gx)
++        {
++            char text[24];
++            snprintf(text, sizeof(text), " %.1f",
++                     Distance(now, best / 2,
++                              ReadDepth(b, uint32_t((gx + 0.5) * b.width / 3), uint32_t((gy + 0.5) * b.height / 3))));
++            grid += text;
++        }
++    Log("  Metres at nine places (0 is sky):%s", grid.c_str());
++    SavePicture(b, &now, best / 2, number);
++
++    // Everything so far.
++    double top = 0.0;
++    int topWay = 0, topLag = 0, topPairs = 0;
++    for (int way = 0; way < 8; ++way)
++        for (int lag = 0; lag < 7; ++lag)
++            if (const auto& f = record[way][lag]; f.pairs > 0 && f.sum / f.pairs > top)
++            {
++                top = f.sum / f.pairs;
++                topWay = way;
++                topLag = lag - 3;
++                topPairs = f.pairs;
++            }
++    Log("  So far over %d pairs: %s%s, camera %+d frames, %.1f%% agree.", topPairs, ConventionName(topWay / 2),
++        topWay & 1 ? ", upside down" : "", topLag, 100.0 * top);
++    char text[120];
++    snprintf(text, sizeof(text), "Depth %u: %.0f%% of points agree (%d checks)", number, 100.0 * top, topPairs);
++    fitText = text;
++    return true;
++}
++
++// ---- once a frame ----
++
++void Table()
++{
++    std::string text;
++    uint32_t order = 0;
++    for (const auto& u : used)
++    {
++        ++order;
++        auto it = images.find(u.image);
++        if (it == images.end())
++            continue;
++        const auto& i = it->second;
++        char line[256];
++        snprintf(line, sizeof(line),
++                 "    %3u. depth %u %s %ux%u x%d samples, layer %u of %u, %u colours, area %ux%u, load %d store %d clear "
++                 "%.2f, layout %d%s%s%s\n",
++                 order, i.number, FormatName(i.format), i.width, i.height, int(i.samples), u.layer, i.layers, u.colours,
++                 u.width, u.height, int(u.load), int(u.store), u.clear, int(u.layout), u.dynamic ? ", dynamic" : "",
++                 u.resolved ? ", resolved" : "", i.copyable ? "" : ", not copyable");
++        text += line;
++    }
++    const auto now = GetTickCount64();
++    if (text.empty() || text == lastTable || tables >= 12 || now - lastTableAt < 10000)
++        return;
++    lastTable = text;
++    lastTableAt = now;
++    ++tables;
++    Log("Depth passes in frame %llu (picture %.0fx%.0f):\n%s", frame, State::Instance().screenWidth,
++        State::Instance().screenHeight, text.c_str());
++}
++
++void FindCandidates()
++{
++    const double w = State::Instance().screenWidth, h = State::Instance().screenHeight;
++    candidates.clear();
++    if (w < 1.0 || h < 1.0)
++        return;
++    bool unreadable = false;
++    std::unordered_map<VkImage, uint32_t> score;
++    for (const auto& u : used)
++    {
++        auto it = images.find(u.image);
++        if (it == images.end())
++            continue;
++        const auto& i = it->second;
++        if (u.mip != 0 || i.width < 0.45 * w || i.height < 0.45 * h ||
++            std::abs(double(i.width) / i.height / (w / h) - 1.0) > 0.03)
++            continue;
++        if (u.store == VK_ATTACHMENT_STORE_OP_DONT_CARE)
++            continue;
++        if (i.samples != VK_SAMPLE_COUNT_1_BIT ? !u.dynamic : !i.copyable)
++        {
++            unreadable = true;
++            continue;
++        }
++        // The scene's depth is drawn into again and again, with the most pictures beside it.
++        score[u.image] += 4 + u.colours;
++        if (std::find(candidates.begin(), candidates.end(), u.image) == candidates.end())
++            candidates.push_back(u.image);
++    }
++    std::stable_sort(candidates.begin(), candidates.end(),
++                     [&](VkImage a, VkImage b) { return score[a] > score[b]; });
++    if (candidates.size() > 3)
++        candidates.resize(3);
++    // Ones that were empty three times aren't asked again, while another one isn't.
++    if (std::any_of(candidates.begin(), candidates.end(), [](VkImage i) { return flat[i] < 3; }))
++        std::erase_if(candidates, [](VkImage i) { return flat[i] >= 3; });
++    if (candidates.empty() && unreadable)
++        depthText = "Found, but X-Plane's anti-aliasing (MSAA) is on: turn it off";
++    else if (candidates.empty())
++        depthText = used.empty() ? "X-Plane draws no depth yet" : "No depth the size of the picture yet";
++    else
++    {
++        const auto& i = images[candidates[0]];
++        char text[96], samples[24] = "";
++        if (i.samples != VK_SAMPLE_COUNT_1_BIT)
++            snprintf(samples, sizeof(samples), ", %dx MSAA", int(i.samples));
++        snprintf(text, sizeof(text), "Found: %ux%u %s%s", i.width, i.height, FormatName(i.format), samples);
++        depthText = text;
++    }
++}
++
++void NextPair()
++{
++    const auto now = GetTickCount64();
++    if (candidates.empty() || pairsTaken >= MOST_PAIRS || failures >= 3 || now - lastPair < 2000 || frame < 120)
++        return;
++    if (share != nullptr)
++    {
++        Camera c {}, before {};
++        const auto s = CameraNow();
++        if (!CameraAt(s, c) || !CameraAt(s - PAIR_GAP, before) || !Moved(c, before))
++            return;
++    }
++    else if (pairsTaken >= 3)
++        return; // no plugin: three pictures are enough to see what the depth is
++    // The likeliest one twice as often.
++    const size_t turn = size_t(nextCandidate++) % (candidates.size() + 1);
++    target = candidates[turn == 0 ? 0 : turn - 1];
++    auto stored = storedBefore.find(target);
++    if (stored == storedBefore.end() || stored->second == 0)
++        return;
++    const auto& i = images[target];
++    if (i.samples != VK_SAMPLE_COUNT_1_BIT && !PrepareSingle(i))
++    {
++        Log("No memory for the depth picture.");
++        failures = 3;
++        return;
++    }
++    const VkDeviceSize data = VkDeviceSize(i.width) * i.height * DepthBytes(i.format);
++    for (auto& s : slots)
++    {
++        if (!PrepareSlot(s, data + 16))
++        {
++            Log("No memory for the depth picture.");
++            failures = 3;
++            return;
++        }
++        s.marker = (data + 15) & ~VkDeviceSize(15);
++        if (s.marker + 4 > s.size)
++            s.marker = s.size - 4;
++        *reinterpret_cast<volatile uint32_t*>(s.mapped + s.marker) = 0;
++    }
++    targetUse = stored->second - 1;
++    lastPair = now;
++    phase = Phase::first;
++    phaseFrame = frame;
++}
++
++// ---- the game's calls ----
++
++// Each way a game can get a function (from the instance or the device, plain or KHR) keeps its own original.
++template <int V> struct Original
++{
++    static inline PFN_vkCreateImage CreateImage = nullptr;
++    static inline PFN_vkDestroyImage DestroyImage = nullptr;
++    static inline PFN_vkGetDeviceImageMemoryRequirements GetDeviceImageMemoryRequirements = nullptr;
++    static inline PFN_vkCreateImageView CreateImageView = nullptr;
++    static inline PFN_vkDestroyImageView DestroyImageView = nullptr;
++    static inline PFN_vkCreateRenderPass CreateRenderPass = nullptr;
++    static inline PFN_vkCreateRenderPass2 CreateRenderPass2 = nullptr;
++    static inline PFN_vkDestroyRenderPass DestroyRenderPass = nullptr;
++    static inline PFN_vkCreateFramebuffer CreateFramebuffer = nullptr;
++    static inline PFN_vkDestroyFramebuffer DestroyFramebuffer = nullptr;
++    static inline PFN_vkCmdBeginRenderPass CmdBeginRenderPass = nullptr;
++    static inline PFN_vkCmdBeginRenderPass2 CmdBeginRenderPass2 = nullptr;
++    static inline PFN_vkCmdEndRenderPass CmdEndRenderPass = nullptr;
++    static inline PFN_vkCmdEndRenderPass2 CmdEndRenderPass2 = nullptr;
++    static inline PFN_vkCmdBeginRendering CmdBeginRendering = nullptr;
++    static inline PFN_vkCmdEndRendering CmdEndRendering = nullptr;
++    static inline PFN_vkBeginCommandBuffer BeginCommandBuffer = nullptr;
++    static inline PFN_vkDestroyDevice DestroyDevice = nullptr;
++};
++
++bool WantsCopy(const VkImageCreateInfo* info)
++{
++    return info != nullptr && IsDepth(info->format) && info->samples == VK_SAMPLE_COUNT_1_BIT &&
++           info->imageType == VK_IMAGE_TYPE_2D && (info->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) &&
++           !(info->usage & (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSIENT_ATTACHMENT_BIT)) &&
++           !(info->flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT);
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreateImage(VkDevice d, const VkImageCreateInfo* info, const VkAllocationCallbacks* a,
++                                           VkImage* out)
++{
++    VkImageCreateInfo ours {};
++    bool added = false;
++    VkResult result;
++    if (d == device && WantsCopy(info))
++    {
++        ours = *info;
++        ours.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++        result = Original<V>::CreateImage(d, &ours, a, out);
++        added = result == VK_SUCCESS;
++        if (!added)
++            result = Original<V>::CreateImage(d, info, a, out);
++    }
++    else
++        result = Original<V>::CreateImage(d, info, a, out);
++
++    if (result == VK_SUCCESS && d == device && IsDepth(info->format))
++    {
++        std::scoped_lock guard(lock);
++        images[*out] = { info->format,
++                         info->extent.width,
++                         info->extent.height,
++                         info->mipLevels,
++                         info->arrayLayers,
++                         info->samples,
++                         info->samples == VK_SAMPLE_COUNT_1_BIT &&
++                             (added || (info->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)),
++                         ++imageNumber };
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL GetDeviceImageMemoryRequirements(VkDevice d, const VkDeviceImageMemoryRequirements* info,
++                                                            VkMemoryRequirements2* out)
++{
++    if (d == device && WantsCopy(info->pCreateInfo))
++    {
++        // The same image as will be made.
++        VkImageCreateInfo image = *info->pCreateInfo;
++        image.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++        VkDeviceImageMemoryRequirements ours = *info;
++        ours.pCreateInfo = &image;
++        Original<V>::GetDeviceImageMemoryRequirements(d, &ours, out);
++        return;
++    }
++    Original<V>::GetDeviceImageMemoryRequirements(d, info, out);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL DestroyImage(VkDevice d, VkImage image, const VkAllocationCallbacks* a)
++{
++    if (d == device)
++    {
++        std::scoped_lock guard(lock);
++        if (images.erase(image) != 0)
++        {
++            storedNow.erase(image);
++            storedBefore.erase(image);
++            flat.erase(image);
++            std::erase(candidates, image);
++            std::erase_if(used, [&](const Use& u) { return u.image == image; });
++            if (target == image)
++            {
++                target = VK_NULL_HANDLE;
++                if (phase == Phase::first || phase == Phase::gap || phase == Phase::second)
++                {
++                    // A copy already recorded still arrives in its own buffer, which stays.
++                    phase = Phase::idle;
++                    lastPair = GetTickCount64();
++                }
++            }
++        }
++    }
++    Original<V>::DestroyImage(d, image, a);
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreateImageView(VkDevice d, const VkImageViewCreateInfo* info,
++                                               const VkAllocationCallbacks* a, VkImageView* out)
++{
++    const auto result = Original<V>::CreateImageView(d, info, a, out);
++    if (result == VK_SUCCESS && d == device && IsDepth(info->format))
++    {
++        std::scoped_lock guard(lock);
++        views[*out] = { info->image, info->subresourceRange.baseMipLevel, info->subresourceRange.baseArrayLayer };
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL DestroyImageView(VkDevice d, VkImageView view, const VkAllocationCallbacks* a)
++{
++    if (d == device)
++    {
++        std::scoped_lock guard(lock);
++        views.erase(view);
++    }
++    Original<V>::DestroyImageView(d, view, a);
++}
++
++template <typename Info> Pass Describe(const Info* info)
++{
++    Pass pass;
++    for (uint32_t i = 0; i < info->attachmentCount; ++i)
++    {
++        const auto& a = info->pAttachments[i];
++        pass.attachments.push_back({ a.format, a.samples, a.loadOp, a.storeOp, a.finalLayout });
++    }
++    for (uint32_t s = 0; s < info->subpassCount; ++s)
++    {
++        const auto& sub = info->pSubpasses[s];
++        if (pass.depth < 0 && sub.pDepthStencilAttachment != nullptr &&
++            sub.pDepthStencilAttachment->attachment != VK_ATTACHMENT_UNUSED)
++        {
++            pass.depth = int(sub.pDepthStencilAttachment->attachment);
++            pass.colours = sub.colorAttachmentCount;
++        }
++        if constexpr (std::is_same_v<Info, VkRenderPassCreateInfo2>)
++            for (auto next = static_cast<const VkBaseInStructure*>(sub.pNext); next != nullptr; next = next->pNext)
++                if (next->sType == VK_STRUCTURE_TYPE_SUBPASS_DESCRIPTION_DEPTH_STENCIL_RESOLVE)
++                {
++                    auto r = reinterpret_cast<const VkSubpassDescriptionDepthStencilResolve*>(next);
++                    if (r->pDepthStencilResolveAttachment != nullptr &&
++                        r->pDepthStencilResolveAttachment->attachment != VK_ATTACHMENT_UNUSED)
++                        pass.resolve = int(r->pDepthStencilResolveAttachment->attachment);
++                }
++    }
++    return pass;
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreateRenderPass(VkDevice d, const VkRenderPassCreateInfo* info,
++                                                const VkAllocationCallbacks* a, VkRenderPass* out)
++{
++    const auto result = Original<V>::CreateRenderPass(d, info, a, out);
++    if (result == VK_SUCCESS && d == device)
++    {
++        auto pass = Describe(info);
++        std::scoped_lock guard(lock);
++        passes[*out] = std::move(pass);
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreateRenderPass2(VkDevice d, const VkRenderPassCreateInfo2* info,
++                                                 const VkAllocationCallbacks* a, VkRenderPass* out)
++{
++    const auto result = Original<V>::CreateRenderPass2(d, info, a, out);
++    if (result == VK_SUCCESS && d == device)
++    {
++        auto pass = Describe(info);
++        std::scoped_lock guard(lock);
++        passes[*out] = std::move(pass);
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL DestroyRenderPass(VkDevice d, VkRenderPass pass, const VkAllocationCallbacks* a)
++{
++    if (d == device)
++    {
++        std::scoped_lock guard(lock);
++        passes.erase(pass);
++    }
++    Original<V>::DestroyRenderPass(d, pass, a);
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreateFramebuffer(VkDevice d, const VkFramebufferCreateInfo* info,
++                                                 const VkAllocationCallbacks* a, VkFramebuffer* out)
++{
++    const auto result = Original<V>::CreateFramebuffer(d, info, a, out);
++    if (result == VK_SUCCESS && d == device)
++    {
++        std::scoped_lock guard(lock);
++        auto& list = framebuffers[*out];
++        list.clear();
++        if (!(info->flags & VK_FRAMEBUFFER_CREATE_IMAGELESS_BIT))
++            list.assign(info->pAttachments, info->pAttachments + info->attachmentCount);
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL DestroyFramebuffer(VkDevice d, VkFramebuffer f, const VkAllocationCallbacks* a)
++{
++    if (d == device)
++    {
++        std::scoped_lock guard(lock);
++        framebuffers.erase(f);
++    }
++    Original<V>::DestroyFramebuffer(d, f, a);
++}
++
++// Its depth, as the game starts a pass. Called with the lock held.
++void Began(VkCommandBuffer commands, const VkRenderPassBeginInfo* info)
++{
++    auto pass = passes.find(info->renderPass);
++    auto framebuffer = framebuffers.find(info->framebuffer);
++    if (pass == passes.end() || framebuffer == framebuffers.end() || pass->second.depth < 0)
++        return;
++    const auto* attachments = &framebuffer->second;
++    std::vector<VkImageView> given;
++    if (attachments->empty())
++    {
++        for (auto next = static_cast<const VkBaseInStructure*>(info->pNext); next != nullptr; next = next->pNext)
++            if (next->sType == VK_STRUCTURE_TYPE_RENDER_PASS_ATTACHMENT_BEGIN_INFO)
++            {
++                auto list = reinterpret_cast<const VkRenderPassAttachmentBeginInfo*>(next);
++                given.assign(list->pAttachments, list->pAttachments + list->attachmentCount);
++            }
++        attachments = &given;
++    }
++    std::vector<Use> list;
++    for (int index : { pass->second.depth, pass->second.resolve })
++    {
++        if (index < 0 || size_t(index) >= attachments->size() || size_t(index) >= pass->second.attachments.size())
++            continue;
++        auto view = views.find((*attachments)[size_t(index)]);
++        if (view == views.end())
++            continue;
++        const auto& a = pass->second.attachments[size_t(index)];
++        Use use;
++        use.image = view->second.image;
++        use.mip = view->second.mip;
++        use.layer = view->second.layer;
++        use.layout = a.last;
++        use.load = a.load;
++        use.store = a.store;
++        use.clear = uint32_t(index) < info->clearValueCount ? info->pClearValues[index].depthStencil.depth : -1.0f;
++        use.colours = pass->second.colours;
++        use.width = info->renderArea.extent.width;
++        use.height = info->renderArea.extent.height;
++        use.resolved = index == pass->second.resolve;
++        list.push_back(use);
++    }
++    if (!list.empty())
++        open[commands] = std::move(list);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdBeginRenderPass(VkCommandBuffer commands, const VkRenderPassBeginInfo* info,
++                                              VkSubpassContents contents)
++{
++    {
++        std::scoped_lock guard(lock);
++        Began(commands, info);
++    }
++    Original<V>::CmdBeginRenderPass(commands, info, contents);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdBeginRenderPass2(VkCommandBuffer commands, const VkRenderPassBeginInfo* info,
++                                               const VkSubpassBeginInfo* contents)
++{
++    {
++        std::scoped_lock guard(lock);
++        Began(commands, info);
++    }
++    Original<V>::CmdBeginRenderPass2(commands, info, contents);
++}
++
++template <int V> VKAPI_ATTR void VKAPI_CALL CmdEndRenderPass(VkCommandBuffer commands)
++{
++    Original<V>::CmdEndRenderPass(commands);
++    std::scoped_lock guard(lock);
++    Ended(commands);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdEndRenderPass2(VkCommandBuffer commands, const VkSubpassEndInfo* info)
++{
++    Original<V>::CmdEndRenderPass2(commands, info);
++    std::scoped_lock guard(lock);
++    Ended(commands);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdBeginRendering(VkCommandBuffer commands, const VkRenderingInfo* info)
++{
++    // A pass that goes on in another command buffer isn't over at its end.
++    if (info->pDepthAttachment != nullptr && info->pDepthAttachment->imageView != VK_NULL_HANDLE &&
++        !(info->flags & VK_RENDERING_SUSPENDING_BIT))
++    {
++        std::scoped_lock guard(lock);
++        std::vector<Use> list;
++        const auto& a = *info->pDepthAttachment;
++        for (bool resolved : { false, true })
++        {
++            if (resolved && (a.resolveMode == VK_RESOLVE_MODE_NONE || a.resolveImageView == VK_NULL_HANDLE))
++                continue;
++            auto view = views.find(resolved ? a.resolveImageView : a.imageView);
++            if (view == views.end())
++                continue;
++            Use use;
++            use.image = view->second.image;
++            use.view = view->first;
++            use.mip = view->second.mip;
++            use.layer = view->second.layer;
++            use.layout = resolved ? a.resolveImageLayout : a.imageLayout;
++            use.load = a.loadOp;
++            use.store = resolved ? VK_ATTACHMENT_STORE_OP_STORE : a.storeOp;
++            use.clear = a.clearValue.depthStencil.depth;
++            use.colours = info->colorAttachmentCount;
++            use.width = info->renderArea.extent.width;
++            use.height = info->renderArea.extent.height;
++            use.dynamic = true;
++            use.resolved = resolved;
++            list.push_back(use);
++        }
++        if (!list.empty())
++            open[commands] = std::move(list);
++    }
++    Original<V>::CmdBeginRendering(commands, info);
++}
++
++template <int V> VKAPI_ATTR void VKAPI_CALL CmdEndRendering(VkCommandBuffer commands)
++{
++    Original<V>::CmdEndRendering(commands);
++    std::scoped_lock guard(lock);
++    Ended(commands);
++}
++
++// A pass left open when the recording was given up.
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL BeginCommandBuffer(VkCommandBuffer commands, const VkCommandBufferBeginInfo* info)
++{
++    {
++        std::scoped_lock guard(lock);
++        open.erase(commands);
++    }
++    return Original<V>::BeginCommandBuffer(commands, info);
++}
++
++template <int V> VKAPI_ATTR void VKAPI_CALL DestroyDevice(VkDevice d, const VkAllocationCallbacks* a)
++{
++    if (d == device && d != VK_NULL_HANDLE)
++    {
++        std::scoped_lock guard(lock);
++        for (auto& s : slots)
++            FreeSlot(s);
++        FreeSingle();
++        flat.clear();
++        images.clear();
++        views.clear();
++        passes.clear();
++        framebuffers.clear();
++        open.clear();
++        used.clear();
++        storedNow.clear();
++        storedBefore.clear();
++        candidates.clear();
++        target = VK_NULL_HANDLE;
++        phase = Phase::idle;
++        device = VK_NULL_HANDLE;
++        Log("X-Plane closed its graphics device.");
++    }
++    Original<V>::DestroyDevice(d, a);
++}
++
++template <int V> PFN_vkVoidFunction Find(std::string_view name, PFN_vkVoidFunction original)
++{
++#define OPTISHADE_WRAP(function)                                                                                       \
++    if (name == "vk" #function)                                                                                        \
++    {                                                                                                                  \
++        Original<V>::function = (PFN_vk##function) original;                                                           \
++        return (PFN_vkVoidFunction) function<V>;                                                                       \
++    }
++    OPTISHADE_WRAP(CreateImage)
++    OPTISHADE_WRAP(DestroyImage)
++    OPTISHADE_WRAP(GetDeviceImageMemoryRequirements)
++    OPTISHADE_WRAP(CreateImageView)
++    OPTISHADE_WRAP(DestroyImageView)
++    OPTISHADE_WRAP(CreateRenderPass)
++    OPTISHADE_WRAP(CreateRenderPass2)
++    OPTISHADE_WRAP(DestroyRenderPass)
++    OPTISHADE_WRAP(CreateFramebuffer)
++    OPTISHADE_WRAP(DestroyFramebuffer)
++    OPTISHADE_WRAP(CmdBeginRenderPass)
++    OPTISHADE_WRAP(CmdBeginRenderPass2)
++    OPTISHADE_WRAP(CmdEndRenderPass)
++    OPTISHADE_WRAP(CmdEndRenderPass2)
++    OPTISHADE_WRAP(CmdBeginRendering)
++    OPTISHADE_WRAP(CmdEndRendering)
++    OPTISHADE_WRAP(BeginCommandBuffer)
++    OPTISHADE_WRAP(DestroyDevice)
++#undef OPTISHADE_WRAP
++    return original;
++}
++} // namespace
++
++bool OptiShadeXPlane::Wanted()
++{
++    static const bool wanted = Config::Instance()->XPlaneDepth.value_or_default() &&
++                               _wcsicmp(Util::ExePath().filename().c_str(), L"X-Plane.exe") == 0;
++    return wanted;
++}
++
++void OptiShadeXPlane::DeviceCreated(VkPhysicalDevice physical, VkDevice created)
++{
++    if (!Wanted())
++        return;
++    std::scoped_lock guard(lock);
++    if (device != VK_NULL_HANDLE)
++    {
++        Log("Another graphics device was made: left alone.");
++        return;
++    }
++    physicalDevice = physical;
++    device = created;
++    Log("X-Plane's depth and camera, stage 1 (experimental): it only looks. Watching X-Plane's graphics device.");
++}
++
++PFN_vkVoidFunction OptiShadeXPlane::Wrap(VkDevice from, const char* name, PFN_vkVoidFunction original)
++{
++    if (!Wanted() || name == nullptr || original == nullptr)
++        return original;
++    std::string_view plain(name);
++    const bool khr = plain.ends_with("KHR");
++    if (khr)
++    {
++        plain.remove_suffix(3);
++        // Only the KHR ones that are the same functions under their first names.
++        if (plain != "vkCreateRenderPass2" && plain != "vkCmdBeginRenderPass2" && plain != "vkCmdEndRenderPass2" &&
++            plain != "vkCmdBeginRendering" && plain != "vkCmdEndRendering" &&
++            plain != "vkGetDeviceImageMemoryRequirements")
++            return original;
++    }
++    if (from == VK_NULL_HANDLE)
++        return khr ? Find<1>(plain, original) : Find<0>(plain, original);
++    if (from != device)
++        return original;
++    return khr ? Find<3>(plain, original) : Find<2>(plain, original);
++}
++
++void OptiShadeXPlane::Present()
++{
++    if (!Wanted())
++        return;
++    std::scoped_lock guard(lock);
++    if (device == VK_NULL_HANDLE)
++        return;
++    ++frame;
++    OpenShare();
++    if (phase == Phase::idle)
++    {
++        FindCandidates();
++        Table();
++    }
++    storedBefore = std::move(storedNow);
++    storedNow.clear();
++    used.clear();
++
++    switch (phase)
++    {
++    case Phase::idle:
++        NextPair();
++        break;
++    case Phase::gap:
++        if (frame >= slots[0].frame + PAIR_GAP)
++        {
++            phase = Phase::second;
++            phaseFrame = frame;
++        }
++        break;
++    case Phase::pending:
++        if (Arrived(slots[0]) && Arrived(slots[1]))
++        {
++            phase = Phase::idle;
++            if (auto it = images.find(target); it != images.end() && !Analyse(it->second.number))
++                ++flat[target];
++        }
++        else if (frame > phaseFrame + 300)
++        {
++            // The buffers may still be written: they are left as they are and not used again.
++            Log("A depth picture never arrived.");
++            slots[0] = {};
++            slots[1] = {};
++            ++failures;
++            phase = Phase::idle;
++        }
++        break;
++    case Phase::first:
++    case Phase::second:
++        if (frame > phaseFrame + 30)
++        {
++            // The pass wasn't drawn again. A first copy may be on its way: give it time before the buffers are used.
++            if (phase == Phase::second)
++                lastPair = GetTickCount64();
++            phase = Phase::idle;
++        }
++        break;
++    }
++}
++
++std::string OptiShadeXPlane::CameraText()
++{
++    std::scoped_lock guard(lock);
++    return share == nullptr ? "Not shared: the OptiShade X-Plane plugin isn't running" : "Shared by the plugin";
++}
++
++std::string OptiShadeXPlane::DepthText()
++{
++    std::scoped_lock guard(lock);
++    return depthText;
++}
++
++std::string OptiShadeXPlane::FitText()
++{
++    std::scoped_lock guard(lock);
++    if (!fitText.empty())
++        return fitText;
++    return pairsTaken == 0 ? "Not checked yet: move the camera" : "";
++}
+diff --git a/OptiScaler/misc/optishade_xplane.h b/OptiScaler/misc/optishade_xplane.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_xplane.h
+@@ -0,0 +1,29 @@
++#pragma once
++
++// OptiShade: X-Plane 12's own depth and camera (experimental, [XPlane] Depth in Fusion.ini, off unless chosen).
++//
++// Stage 1 only looks: it watches X-Plane's depth passes, copies a depth picture now and then, and checks it against
++// the camera OptiShade's X-Plane plugin shares (native/xplane). Nothing is fed to anything yet. With it off, or in any
++// other game, none of these functions do anything and no Vulkan function is wrapped.
++
++#include <vulkan/vulkan.h>
++
++#include <string>
++
++namespace OptiShadeXPlane
++{
++// Chosen, and this is X-Plane.
++bool Wanted();
++
++// The game's device, made and about to be used. Not Fusion Engine's own.
++void DeviceCreated(VkPhysicalDevice physicalDevice, VkDevice device);
++// The game asks for a function: its wrapper, or the original.
++PFN_vkVoidFunction Wrap(VkDevice device, const char* name, PFN_vkVoidFunction original);
++// Once per game frame.
++void Present();
++
++// For the menu and the log.
++std::string CameraText();
++std::string DepthText();
++std::string FitText();
++} // namespace OptiShadeXPlane

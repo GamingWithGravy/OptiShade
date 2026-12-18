@@ -1,0 +1,54 @@
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+@@ -4,6 +4,7 @@
+ #include "DlssNr_Dx12_State.h"
+ #include <misc/FrameLimit.h>
+ #include <misc/optishade_neural_status.h>
++#include <misc/optishade_view.h>
+ 
+ auto DlssNr_Dx12::State::Run(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* colour, ID3D12Resource* depth,
+                              ID3D12Resource* motion, ID3D12Resource* output, const DlssNrFrameInfo& frame,
+@@ -17,6 +18,19 @@ auto DlssNr_Dx12::State::Run(ID3D12GraphicsCommandList* cmdList, ID3D12Resource*
+     {
+         const auto asked = output->GetDesc();
+         OptiShadeNeuralStatus::Asked(this, (unsigned int) asked.Width, asked.Height);
++
++        // OptiShade: while a headset shows the game, the screen's copy of it isn't worth the model's memory and time.
++        // Only when eyes' pictures really went through here a moment ago: a VR runtime that is merely loaded (games
++        // look for one at start) changes nothing.
++        static std::atomic<ULONGLONG> eyesAt { 0 };
++        const ULONGLONG now = GetTickCount64();
++        if (OptiShadeView::Of((uint32_t) asked.Width, asked.Height) == OptiShadeView::Kind::Eye)
++            eyesAt = now;
++        else if (OptiShadeView::Vr() && eyesAt != 0 && now - eyesAt < 2000)
++        {
++            ReportSkipOnce("a headset shows the game: the screen's picture is left as the game made it");
++            return;
++        }
+     }
+ 
+     if (nr.failed || cmdList == nullptr || colour == nullptr || depth == nullptr || motion == nullptr ||
+diff --git a/OptiScaler/dlssnr/DlssNr_Proxy.cpp b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+--- a/OptiScaler/dlssnr/DlssNr_Proxy.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+@@ -145,7 +145,19 @@ unsigned int Context::Impl::Prepare(ID3D12GraphicsCommandList* cmdList, ID3D12De
+         return 0;
+     if (state.feature &&
+         (state.settings != settings || state.device != device || state.width != width || state.height != height))
++    {
++        // OptiShade: each time the model is made again the picture is left without it for a moment. Why, said at most
++        // every 10 seconds, so a report shows what keeps changing.
++        static ULONGLONG said = 0;
++        if (GetTickCount64() - said > 10000)
++        {
++            said = GetTickCount64();
++            LOG_WARN("Neural model made again: {}{}{}", state.settings != settings ? "its settings changed " : "",
++                     state.device != device ? "another device's list " : "",
++                     state.width != width || state.height != height ? "another size" : "");
++        }
+         RetireState();
++    }
+     if (state.params == nullptr)
+     {
+         // A dedicated parameter map populated with NGX capabilities. Unlike the deprecated

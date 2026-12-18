@@ -1,0 +1,187 @@
+'use strict';
+
+// OptiShade Setup: OptiShade.exe started with --setup (by "OptiShade Setup.exe").
+// Installs the app from the folder it's running in to a per-user folder,
+// with shortcuts and an Apps & features entry. An older OptiShade on this PC is
+// found first and, if the user agrees, replaced before anything is installed.
+// The window only sends choices; every path is chosen and checked here.
+
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+const { BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const setup = require('@optishade/app-setup');
+const { queryValue } = require('@optishade/win-registry');
+const { createPreviousRelease, listOf } = require('@optishade/previous-release');
+const { t } = require('@optishade/i18n');
+
+// Marks text written into a table; it is translated where it's sent, with t().
+const N_ = (text) => text;
+
+const rendererPath = path.join(__dirname, 'renderer', 'index.html');
+const rendererUrl = pathToFileURL(rendererPath).href;
+
+const ACTION_TEXT = { remove: N_('Remove'), restore: N_('Put back the original'), look: N_('Keep (look)'), effect: N_('Keep (effects library)'), snapshot: N_('Keep (snapshot)'), leave: N_('Leave alone') };
+
+function startSetup({ app, sourceDir, localPaths, language = null }) {
+  const desktop = setup.createDesktop({
+    shell,
+    startMenuDir: path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    desktopDir: app.getPath('desktop'),
+  });
+  const older = createPreviousRelease({
+    localAppData: process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local'),
+    desktopDir: app.getPath('desktop'),
+    startMenuDir: path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
+    root: localPaths.root,
+    shell,
+  });
+  const state = { targetDir: null, installing: false, installedExe: null, older: null, replaced: null };
+  let window = null;
+
+  const handle = (channel, handler) => {
+    ipcMain.handle(channel, async (event, payload) => {
+      if (event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== rendererUrl) throw new Error('Not allowed.');
+      try {
+        return { ok: true, ...(await handler(payload || {})) };
+      } catch (error) {
+        return { ok: false, error: error.message };
+      }
+    });
+  };
+
+  async function currentInstall() {
+    const location = await queryValue(setup.UNINSTALL_KEY, 'InstallLocation').catch(() => null);
+    const dir = location || setup.defaultInstallDir();
+    const install = await setup.readInstall(dir);
+    return install ? { dir, version: install.version } : null;
+  }
+
+  // Developer-only, from source: --preview shows the first screens (to see them in a language) with no files to install;
+  // Install is refused as it would be without them.
+  const preview = !app.isPackaged && process.argv.includes('--preview');
+  handle('setup:info', async () => {
+    if (preview) return { version: app.getVersion(), files: 0, sizeMb: 0, targetDir: setup.defaultInstallDir(), existing: null, problem: null };
+    const manifest = await setup.readManifest(sourceDir);
+    const existing = await currentInstall();
+    state.targetDir = existing?.dir || setup.defaultInstallDir();
+    return { version: manifest.version, files: manifest.files.length, sizeMb: Math.round(manifest.files.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024), targetDir: state.targetDir, existing, problem: await setup.checkInstallDir(state.targetDir, { sourceDir }) };
+  });
+
+  // The older OptiShade on this PC, with the exact list of what replacing it changes in each game.
+  async function scanOlder() {
+    await older.recover().catch(() => {});
+    state.older = await older.find();
+    return {
+      found: state.older.found,
+      app: state.older.app ? { version: state.older.app.version, installed: Boolean(state.older.app.exe) } : null,
+      games: state.older.games.map((game) => ({
+        id: game.id,
+        name: game.name,
+        folder: game.gameDir,
+        state: game.state,
+        counts: game.plan?.counts || null,
+        files: (game.plan?.actions || []).slice(0, 4000).map((item) => ({ path: item.path, what: ACTION_TEXT[item.action] ? t(ACTION_TEXT[item.action]) : item.action, note: item.reason || '' })),
+      })),
+      open: state.older.found ? await older.openPrograms() : [],
+    };
+  }
+
+  handle('setup:older', async () => ({ older: await scanOlder() }));
+  // The language: saved for the launcher too; the window then loads again in it.
+  handle('setup:set-language', async ({ code }) => {
+    if (!language || typeof code !== 'string') throw new Error('Not allowed.');
+    return { language: await language.change(code) };
+  });
+
+  // Replaces the older OptiShade: every game in the list shown, then its launcher.
+  handle('setup:replace-older', async () => {
+    if (!state.older?.found) throw new Error(t('There\'s no older OptiShade to replace.'));
+    if (state.installing) throw new Error(t('Setup is already working.'));
+    state.installing = true;
+    try {
+      const open = await older.openPrograms();
+      if (open.length) throw new Error(t('Close the old OptiShade first ({programs}). Look for it in the tray by the clock, right-click it and choose Exit.', { programs: open.join(', ') }));
+      const games = [];
+      const list = state.older.games.filter((game) => game.state === 'found');
+      for (const [index, game] of list.entries()) {
+        window?.webContents.send('setup:replacing', { done: index, total: list.length, name: game.name });
+        const result = await older.replaceGame(game.gameDir, { expected: listOf(game.plan) }).catch((error) => ({ status: 'failed', error: error.message }));
+        games.push({ name: game.name, folder: game.gameDir, status: result.status, error: result.error || null, needsAdmin: Boolean(result.needsAdmin), looks: result.looks?.length || 0, snapshots: result.snapshots || 0, effects: result.effects || 0, restored: result.restored?.length || 0, left: result.left || [] });
+      }
+      for (const game of state.older.games.filter((item) => item.state === 'drive-missing')) games.push({ name: game.name, folder: game.gameDir, status: 'drive-missing', error: t('Its drive isn\'t connected.'), looks: 0, snapshots: 0, effects: 0, restored: 0, left: [] });
+      window?.webContents.send('setup:replacing', { done: list.length, total: list.length, name: t('the old launcher') });
+      const launcher = await older.removeApp().catch((error) => ({ status: 'failed', error: error.message, left: [] }));
+      state.replaced = { games, launcher: { status: launcher.status, error: launcher.error || null, left: launcher.left || [] } };
+      return { replaced: state.replaced };
+    } finally {
+      state.installing = false;
+    }
+  });
+
+  handle('setup:choose-folder', async () => {
+    const result = await dialog.showOpenDialog(window, { title: t('Choose where to install OptiShade'), defaultPath: state.targetDir, properties: ['openDirectory', 'createDirectory', 'dontAddToRecent'] });
+    if (result.canceled || !result.filePaths[0]) return { targetDir: state.targetDir, problem: await setup.checkInstallDir(state.targetDir, { sourceDir }) };
+    // A folder named "OptiShade 1.0" is used as is; otherwise one is made inside the folder picked.
+    const picked = result.filePaths[0];
+    const folderName = setup.PRODUCT.folderName;
+    const target = path.basename(picked).toLowerCase() === folderName.toLowerCase() ? picked : path.join(picked, folderName);
+    const problem = await setup.checkInstallDir(target, { sourceDir });
+    if (!problem) state.targetDir = target;
+    return { targetDir: problem ? state.targetDir : target, problem, picked: target };
+  });
+
+  handle('setup:install', async ({ startMenu, desktop: onDesktop, agreed }) => {
+    if (agreed !== true) throw new Error(t('Tick the box to agree first.'));
+    if (preview) throw new Error(t('This is a preview from source: nothing can be installed.'));
+    if (state.installing) throw new Error(t('Setup is already installing.'));
+    state.installing = true;
+    try {
+      const result = await setup.installApp({
+        sourceDir,
+        targetDir: state.targetDir,
+        shortcuts: { startMenu: Boolean(startMenu), desktop: Boolean(onDesktop) },
+        desktop,
+        onProgress: (progress) => window?.webContents.send('setup:progress', progress),
+      });
+      state.installedExe = path.join(state.targetDir, 'OptiShade.exe');
+      return { result: { ...result, targetDir: state.targetDir } };
+    } finally {
+      state.installing = false;
+    }
+  });
+
+  // Opens the installed OptiShade and closes Setup.
+  handle('setup:launch', async () => {
+    if (!state.installedExe) throw new Error(t('OptiShade isn\'t installed yet.'));
+    spawn(state.installedExe, [], { detached: true, stdio: 'ignore', cwd: path.dirname(state.installedExe) }).unref();
+    setTimeout(() => app.quit(), 300);
+    return {};
+  });
+
+  handle('setup:close', async () => {
+    setTimeout(() => app.quit(), 100);
+    return {};
+  });
+
+  window = new BrowserWindow({
+    icon: path.join(__dirname, '..', '..', 'launcher', 'src', 'assets', 'optishade.ico'),
+    // Never taller or wider than the screen less the taskbar (a small or highly scaled screen); the page scrolls.
+    width: Math.min(720, require('electron').screen.getPrimaryDisplay().workAreaSize.width),
+    height: Math.min(640, require('electron').screen.getPrimaryDisplay().workAreaSize.height),
+    resizable: false,
+    maximizable: false,
+    show: false,
+    frame: false,
+    backgroundColor: '#17121f',
+    title: t('OptiShade Setup'),
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true },
+  });
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event, url) => { if (url !== rendererUrl) event.preventDefault(); });
+  window.once('ready-to-show', () => window.show());
+  void window.loadFile(rendererPath);
+  return window;
+}
+
+module.exports = { startSetup };

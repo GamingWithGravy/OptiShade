@@ -1,0 +1,66 @@
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -377,10 +377,62 @@ void OptiShadeMenuHost::Load()
+ 
+ bool OptiShadeMenuHost::Active() { return active; }
+ 
++// What the picture is made with, in the log when it changes: a report of a soft or different picture says nothing without it.
++static void LogPictureSettings()
++{
++    static std::string last;
++    static int written = 0;
++    static ULONGLONG checked = 0;
++    const auto now = GetTickCount64();
++
++    // Once a second: a slider that moves is written when it settles
++    if (now - checked < 1000 || written >= 60)
++        return;
++
++    checked = now;
++    auto* config = Config::Instance();
++    auto& state = State::Instance();
++    std::string text = "Upscaler: ";
++
++    if (auto feature = state.currentFeature; feature != nullptr && !feature->IsFrozen())
++        text += std::format("{} {}x{} -> {}x{}", feature->Name(), feature->RenderWidth(), feature->RenderHeight(),
++                            feature->DisplayWidth(), feature->DisplayHeight());
++    else
++        text += "none running";
++
++    text += "; neural rendering: ";
++
++    if (config->DlssNrEnabled.value_or_default())
++        text += std::format("on, style {}, strength {:.2f}, detail {:.2f}, lighting {:.2f}, {} upscaling, passes {}",
++                            config->DlssNrStyle.value_or_default(), config->DlssNrIntensity.value_or_default(),
++                            config->DlssNrLocalStructure.value_or_default(), config->DlssNrLocalTone.value_or_default(),
++                            config->DlssNrRunBeforeSr.value_or_default() ? "before" : "after",
++                            config->DlssNrPasses.value_or_default());
++    else
++        text += "off";
++
++    // Written once it is the same twice, so nothing is written while a setting is being changed
++    static std::string pending;
++
++    if (text != pending)
++    {
++        pending = text;
++        return;
++    }
++
++    if (text != last)
++    {
++        last = text;
++        written++;
++        LOG_WARN("{}", text);
++    }
++}
++
+ bool OptiShadeMenuHost::PollToggle(bool visible)
+ {
+     if (!active)
+         return false;
++    LogPictureSettings();
+     {
+         // OptiShade's menu reads its own keys: Fusion Engine hides keys from the game while
+         // the menu is open, and that must not hide the menu's own key from it.

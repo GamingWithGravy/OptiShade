@@ -1,0 +1,11 @@
+{
+  "name": "@optishade/previous-release",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Finds older OptiShade releases on this PC and in games, and replaces them safely: originals put back, looks and effects kept, everything else removed.",
+  "dependencies": {
+    "@optishade/i18n": "1.0.0"
+  }
+}

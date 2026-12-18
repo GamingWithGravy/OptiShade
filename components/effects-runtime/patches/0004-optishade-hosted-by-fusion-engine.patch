@@ -1,0 +1,87 @@
+diff --git a/source/dxgi/dxgi_swapchain.cpp b/source/dxgi/dxgi_swapchain.cpp
+index ce7d6ac..8177fce 100644
+--- a/source/dxgi/dxgi_swapchain.cpp
++++ b/source/dxgi/dxgi_swapchain.cpp
+@@ -1056,3 +1056,82 @@ void DXGISwapChain::on_finish_present(HRESULT hr)
+ 	}
+ #endif
+ }
++
++// OptiShade: a frame generation swap chain presents through its own queue, so it never gets a
++// proxy above. Fusion Engine hands over the game's side of it instead: effects are drawn on the
++// game's own frame, with the game's device and queue, before frames are generated from it.
++namespace
++{
++	IDXGISwapChain *s_hosted_swapchain = nullptr;
++	reshade::d3d12::swapchain_impl *s_hosted_impl = nullptr;
++	D3D12CommandQueue *s_hosted_queue = nullptr;
++}
++
++extern "C" __declspec(dllexport) void OptiShadeHostRelease()
++{
++	if (s_hosted_impl != nullptr)
++	{
++		{
++			const std::unique_lock<std::recursive_mutex> lock(s_hosted_queue->_mutex);
++
++			reshade::reset_effect_runtime(s_hosted_impl);
++#if RESHADE_ADDON
++			reshade::invoke_addon_event<reshade::addon_event::destroy_swapchain>(s_hosted_impl, false);
++#endif
++			reshade::destroy_effect_runtime(s_hosted_impl);
++		}
++
++		delete s_hosted_impl;
++		s_hosted_queue->Release();
++	}
++
++	s_hosted_impl = nullptr;
++	s_hosted_queue = nullptr;
++	s_hosted_swapchain = nullptr;
++}
++
++extern "C" __declspec(dllexport) bool OptiShadeHostPresent(IDXGISwapChain *swapchain, ID3D12CommandQueue *command_queue)
++{
++	if (swapchain == nullptr || command_queue == nullptr)
++		return false;
++
++	// The effects runtime attached to this swap chain by itself: nothing to host.
++	DXGISwapChain *attached = nullptr;
++	UINT attached_size = sizeof(attached);
++	if (SUCCEEDED(swapchain->GetPrivateData(__uuidof(DXGISwapChain), &attached_size, &attached)) && attached != nullptr)
++		return true;
++
++	if (s_hosted_swapchain != swapchain)
++	{
++		OptiShadeHostRelease();
++
++		com_ptr<IDXGISwapChain3> swapchain3;
++		com_ptr<D3D12CommandQueue> queue_proxy;
++		if (FAILED(swapchain->QueryInterface(&swapchain3)) || FAILED(command_queue->QueryInterface(&queue_proxy)))
++			return false;
++
++		s_hosted_swapchain = swapchain;
++		s_hosted_queue = queue_proxy.release();
++		s_hosted_impl = new reshade::d3d12::swapchain_impl(s_hosted_queue->_device, swapchain3.get());
++
++		const std::unique_lock<std::recursive_mutex> lock(s_hosted_queue->_mutex);
++
++		reshade::create_effect_runtime(s_hosted_impl, s_hosted_queue);
++#if RESHADE_ADDON
++		reshade::invoke_addon_event<reshade::addon_event::init_swapchain>(s_hosted_impl, false);
++#endif
++		reshade::init_effect_runtime(s_hosted_impl);
++	}
++
++	const std::unique_lock<std::recursive_mutex> lock(s_hosted_queue->_mutex);
++
++#if RESHADE_ADDON
++	reshade::invoke_addon_event<reshade::addon_event::present>(s_hosted_queue, s_hosted_impl, nullptr, nullptr, 0, nullptr);
++#endif
++	reshade::present_effect_runtime(s_hosted_impl);
++	s_hosted_queue->flush_immediate_command_list();
++#if RESHADE_ADDON
++	reshade::invoke_addon_event<reshade::addon_event::finish_present>(s_hosted_queue, s_hosted_impl);
++#endif
++	return true;
++}

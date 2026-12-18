@@ -1,0 +1,11 @@
+{
+  "name": "@optishade/game-preflight",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "dependencies": {
+    "@optishade/install-core": "1.0.0"
+  },
+  "description": "Explicit, read-only, user-scoped game folder preflight."
+}

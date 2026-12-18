@@ -1,0 +1,15 @@
+diff --git a/OptiScaler/hooks/DxgiFactory_Hooks.cpp b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+--- a/OptiScaler/hooks/DxgiFactory_Hooks.cpp
++++ b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+@@ -37,7 +37,10 @@
+         return false;
+     const HWND game = s_gameWindow;
+     RECT was {};
+-    const bool other = game != nullptr && game != hWnd && IsWindow(game) && hWnd != Util::GetProcessWindow() &&
++    // The game's window is the first that got a picture, while it is still shown. Which window is on top doesn't
++    // say: a pop-out opened a moment ago is, and taking it for the game's moved the menu and input onto it (each
++    // pop-out in turn, until the game fell over).
++    const bool other = game != nullptr && game != hWnd && IsWindow(game) && IsWindowVisible(game) &&
+                        GetClientRect(game, &was) &&
+                        (UINT64) width * height < (UINT64) (was.right - was.left) * (UINT64) (was.bottom - was.top);
+     if (other)

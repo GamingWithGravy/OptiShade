@@ -1,0 +1,62 @@
+{
+  "id": "nvidia-runtime",
+  "displayName": "NVIDIA DLSS and Streamline",
+  "role": "NVIDIA's own DLSS upscaling, ray reconstruction and frame generation files, and the Streamline files frame generation and Reflex use. Read by Fusion Engine in Fusion Engine installs on 64-bit games.",
+  "attribution": "NVIDIA DLSS and Streamline by NVIDIA Corporation",
+  "attributionUrl": "https://github.com/NVIDIA/DLSS",
+  "upstream": {
+    "project": "NVIDIA DLSS SDK",
+    "author": "NVIDIA Corporation",
+    "repository": "https://github.com/NVIDIA/DLSS.git",
+    "tag": "v310.9.16",
+    "commit": "9981c6350dc58c0ce21f024fd65e31e851c31689",
+    "licence": "NVIDIA RTX SDKs licence, which allows the runtime files to be distributed with applications (see licences/)"
+  },
+  "streamline": {
+    "project": "NVIDIA Streamline SDK",
+    "repository": "https://github.com/NVIDIA-RTX/Streamline.git",
+    "tag": "v2.14.16",
+    "commit": "625db07d4bca5abc67d781c42af7e7fb0761f1b6",
+    "licence": "MIT, with NVIDIA's NGX and Nsight licences for the files it carries (see licences/)"
+  },
+  "build": {
+    "status": "pinned-binary",
+    "outputs": ["nvngx_dlss.dll", "nvngx_dlssd.dll", "nvngx_dlssg.dll", "sl.interposer.dll", "sl.common.dll", "sl.dlss_g.dll", "sl.reflex.dll", "sl.pcl.dll"],
+    "artifacts": []
+  },
+  "distribution": "fetch-from-vendor",
+  "distributionNote": "Downloaded from NVIDIA's official GitHub repositories on the user's PC when a Fusion Engine install needs them, checked against the hashes below, and installed unmodified. The DLSS files come straight from the DLSS repository at the pinned commit. Streamline's signed files are only published in its SDK release zip, so the zip is downloaded once, checked against the hash NVIDIA publishes, the five files kept and the zip deleted. Never shipped in OptiShade's package.",
+  "dlss": {
+    "files": [
+      { "name": "nvngx_dlss.dll", "upstream": "lib/Windows_x86_64/rel/nvngx_dlss.dll", "use": "DLSS upscaling", "bytes": 58956912, "sha256": "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e" },
+      { "name": "nvngx_dlssd.dll", "upstream": "lib/Windows_x86_64/rel/nvngx_dlssd.dll", "use": "DLSS ray reconstruction", "bytes": 48343664, "sha256": "b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee" },
+      { "name": "nvngx_dlssg.dll", "upstream": "lib/Windows_x86_64/rel/nvngx_dlssg.dll", "use": "DLSS frame generation", "bytes": 7506544, "sha256": "8d59d49b36410dd6b62fef2503a5871d347415bd85d943fa0848563a95dd50c7" }
+    ]
+  },
+  "streamlineFiles": {
+    "archive": {
+      "url": "https://github.com/NVIDIA-RTX/Streamline/releases/download/v2.14.16/streamline-sdk-v2.14.16.zip",
+      "bytes": 276016170,
+      "sha256": "32041e51db0cab709a271b72a352281b690c2abbd669a827809401a5dd23956b"
+    },
+    "files": [
+      { "entry": "bin/x64/sl.interposer.dll", "name": "sl.interposer.dll", "bytes": 652928, "sha256": "b1d7395aebd7b9722841d64dcf7433680020b6a8e421f851c16d5ba0c2182edf" },
+      { "entry": "bin/x64/sl.common.dll", "name": "sl.common.dll", "bytes": 843904, "sha256": "38eea3b4209afc455636ea372b5933d65fcc13becec6c84d101dcfc4d8648f75" },
+      { "entry": "bin/x64/sl.dlss_g.dll", "name": "sl.dlss_g.dll", "bytes": 637056, "sha256": "3ed9538df724993bea8a050195a6a78b9c8c8a566d5b05ade477aab3c390e90f" },
+      { "entry": "bin/x64/sl.reflex.dll", "name": "sl.reflex.dll", "bytes": 388736, "sha256": "443577e869352436ff7ec8f4d9c90418d3e95368436ce219261e0f4f07a38122" },
+      { "entry": "bin/x64/sl.pcl.dll", "name": "sl.pcl.dll", "bytes": 360064, "sha256": "5698c38e722318681f215c9fe68e45b9bedd51378acc699d8eee26e961e57770" }
+    ]
+  },
+  "install": {
+    "dlssFolder": "OptiShade/NVIDIA",
+    "streamlineFolder": "streamline",
+    "note": "Fusion Engine is told about OptiShade/NVIDIA in its settings ([Libraries] NvngxFeaturePath), so the game's own DLSS files are left untouched. Fusion Engine reads Streamline from the streamline folder beside its own DLL (the game EXE folder)."
+  },
+  "optishadeChanges": [
+    {
+      "id": "unmodified",
+      "kind": "none",
+      "summary": "Official NVIDIA files, unchanged, verified by SHA-256."
+    }
+  ]
+}

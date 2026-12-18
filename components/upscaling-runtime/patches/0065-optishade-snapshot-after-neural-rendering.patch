@@ -1,0 +1,452 @@
+diff --git a/OptiScaler/hooks/FG_Hooks.cpp b/OptiScaler/hooks/FG_Hooks.cpp
+--- a/OptiScaler/hooks/FG_Hooks.cpp
++++ b/OptiScaler/hooks/FG_Hooks.cpp
+@@ -1,4 +1,5 @@
+ #include "pch.h"
++#include <misc/optishade_snapshot.h>
+ #include <dlssnr/DlssNr.h>
+ #include "FG_Hooks.h"
+ #include <Config.h>
+@@ -1309,13 +1310,19 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
+         // Keep the readiness check: a different, unfinished NR producer is still skipped.
+         DlssNr::ApplyToFinishedPicture(This, xeFgGamePicture ? state.currentFG->GetCommandQueue()
+                                                              : state.currentCommandQueue);
++        // OptiShade: a snapshot asked for now has neural rendering in it.
++        OptiShadeSnapshot::AfterNeuralRendering(This, xeFgGamePicture ? state.currentFG->GetCommandQueue()
++                                                                      : state.currentCommandQueue);
+         fg->Present();
+     }
+     else if (willPresent && fg != nullptr)
+     {
+         // The proxy still owns the app buffers when interpolation is disabled or paused.
+         if (xeFgGamePicture)
++        {
+             DlssNr::ApplyToFinishedPicture(This, state.currentFG->GetCommandQueue());
++            OptiShadeSnapshot::AfterNeuralRendering(This, state.currentFG->GetCommandQueue());
++        }
+         LOG_TRACE("FGHooks::FGPresent: FG feature exists but is inactive/paused; pass-through present only");
+     }
+ 
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -18,6 +18,7 @@
+ #include <misc/optishade_memory_guard.h>
+ #include <misc/optishade_paths.h>
+ #include <misc/optishade_shown.h>
++#include <misc/optishade_snapshot.h>
+ #include "input/input_system_internal.h"
+ 
+ #include <cstdio>
+@@ -291,6 +292,15 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+                        : "upscaler");
+     if (k == "fg.problem")
+         return put(out, capacity, xefgRoute() ? xefgProblem() : "");
++    // Snapshots with neural rendering in them while frame generation adds it (see optishade_snapshot.h).
++    if (k == "snap.wanted")
++        return put(out, capacity, OptiShadeSnapshot::Wanted() ? "1" : "0");
++    if (k == "snap.state")
++        return put(out, capacity, OptiShadeSnapshot::Status());
++    if (k == "snap.seq")
++        return put(out, capacity, std::to_string(OptiShadeSnapshot::Sequence()));
++    if (k == "snap.path")
++        return put(out, capacity, OptiShadeSnapshot::SavedPath());
+ 
+     if (k == "upscaler.api")
+     {
+@@ -327,6 +337,11 @@ int __cdecl controlSet(const char* key, const char* value)
+     const float f = static_cast<float>(std::atof(value));
+     const int i = std::atoi(value);
+     auto clampf = [](float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; };
++    if (k == "snap.take")
++    {
++        OptiShadeSnapshot::Request(value);
++        return 0;
++    }
+     if (k == "xp.feed")
+         config->XPlaneFeed = i != 0;
+     else if (k == "nr.enabled")
+diff --git a/OptiScaler/OptiScaler.vcxproj b/OptiScaler/OptiScaler.vcxproj
+--- a/OptiScaler/OptiScaler.vcxproj
++++ b/OptiScaler/OptiScaler.vcxproj
+@@ -486,6 +486,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClInclude Include="misc\optishade_vulkan_inputs.h" />
+     <ClInclude Include="misc\optishade_memory.h" />
+     <ClInclude Include="misc\optishade_paths.h" />
++    <ClInclude Include="misc\optishade_snapshot.h" />
+     <ClInclude Include="misc\optishade_shown.h" />
+     <ClInclude Include="misc\optishade_shown_count.h" />
+     <ClInclude Include="misc\optishade_paths_control.h" />
+@@ -766,6 +767,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClCompile Include="misc\optishade_xplane_camera.cpp" />
+     <ClCompile Include="misc\optishade_memory_guard.cpp" />
+     <ClCompile Include="misc\optishade_paths.cpp" />
++    <ClCompile Include="misc\optishade_snapshot.cpp" />
+     <ClCompile Include="misc\optishade_shown.cpp" />
+     <ClCompile Include="misc\optishade_xplane_motion.cpp" />
+     <ClCompile Include="wrapped\wrapped_factory.cpp" />
+diff --git a/OptiScaler/misc/optishade_snapshot.h b/OptiScaler/misc/optishade_snapshot.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_snapshot.h
+@@ -0,0 +1,23 @@
++#pragma once
++// OptiShade: snapshots taken after neural rendering. With frame generation on, neural rendering is added to the
++// picture in frame generation's present, after the effects runtime has already seen (and saved) the frame, so its
++// snapshots would miss it. The menu then asks Fusion Engine instead: the picture is copied right after neural
++// rendering and saved as a PNG in OptiShade\Snapshots, like the effects runtime's own snapshots.
++
++#include <d3d12.h>
++#include <dxgi1_4.h>
++#include <string>
++
++namespace OptiShadeSnapshot
++{
++// True when Fusion Engine's own snapshot is the one that has neural rendering in it (frame generation adds it).
++bool Wanted();
++// Asks for one snapshot, saved in this folder (UTF-8). The next frame generation present takes it.
++void Request(const std::string& folderUtf8);
++// "idle", "busy", "saved" or "failed", and the sequence number that changes when one finishes.
++std::string Status();
++unsigned int Sequence();
++std::string SavedPath();
++// Called by frame generation's present right after neural rendering was added to the game's picture.
++void AfterNeuralRendering(IDXGISwapChain* swapchain, ID3D12CommandQueue* queue);
++} // namespace OptiShadeSnapshot
+diff --git a/OptiScaler/misc/optishade_snapshot.cpp b/OptiScaler/misc/optishade_snapshot.cpp
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_snapshot.cpp
+@@ -0,0 +1,332 @@
++#include "pch.h"
++#include "optishade_snapshot.h"
++
++#include <Config.h>
++#include <State.h>
++#include <Util.h>
++#include <framegen/IFGFeature.h>
++#include <dlssnr/DlssNr_Status.h>
++
++#include <wincodec.h>
++#include <wrl/client.h>
++
++#include <atomic>
++#include <chrono>
++#include <cmath>
++#include <ctime>
++#include <filesystem>
++#include <mutex>
++#include <thread>
++#include <vector>
++
++#pragma comment(lib, "windowscodecs.lib")
++
++using Microsoft::WRL::ComPtr;
++
++namespace
++{
++std::mutex lock;
++bool pending = false;
++std::wstring folder;
++std::string state = "idle";
++std::string savedPath;
++std::atomic<unsigned int> sequence { 0 };
++
++void finish(const std::string& result, const std::string& path = {})
++{
++    {
++        std::lock_guard<std::mutex> guard(lock);
++        state = result;
++        savedPath = path;
++    }
++    sequence.fetch_add(1);
++}
++
++std::wstring widen(const std::string& text)
++{
++    if (text.empty())
++        return {};
++    const int length = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
++    std::wstring out(static_cast<size_t>(length), L'\0');
++    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), out.data(), length);
++    return out;
++}
++
++std::string narrow(const std::wstring& text)
++{
++    if (text.empty())
++        return {};
++    const int length = WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr);
++    std::string out(static_cast<size_t>(length), '\0');
++    WideCharToMultiByte(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), out.data(), length, nullptr, nullptr);
++    return out;
++}
++
++float half(uint16_t h)
++{
++    const uint32_t sign = (h & 0x8000u) << 16, exponent = (h >> 10) & 0x1F, mantissa = h & 0x3FF;
++    uint32_t bits;
++    if (exponent == 0)
++    {
++        if (mantissa == 0)
++            bits = sign;
++        else
++        {
++            float value = std::ldexp(static_cast<float>(mantissa), -24);
++            return sign ? -value : value;
++        }
++    }
++    else if (exponent == 31)
++        bits = sign | 0x7F800000u | (mantissa << 13);
++    else
++        bits = sign | ((exponent + 112) << 23) | (mantissa << 13);
++    float out;
++    std::memcpy(&out, &bits, sizeof(out));
++    return out;
++}
++
++uint8_t toSrgb8(float linear)
++{
++    if (!(linear > 0.0f))
++        return 0;
++    if (linear >= 1.0f)
++        return 255;
++    const float s = linear <= 0.0031308f ? linear * 12.92f : 1.055f * std::pow(linear, 1.0f / 2.4f) - 0.055f;
++    return static_cast<uint8_t>(s * 255.0f + 0.5f);
++}
++
++// The picture's rows as 8-bit BGRA, opaque. False for a format a snapshot can't carry.
++bool toBgra(DXGI_FORMAT format, const uint8_t* source, UINT rowPitch, UINT width, UINT height, std::vector<uint8_t>& out)
++{
++    out.resize(static_cast<size_t>(width) * height * 4);
++    for (UINT y = 0; y < height; ++y)
++    {
++        const uint8_t* row = source + static_cast<size_t>(y) * rowPitch;
++        uint8_t* to = out.data() + static_cast<size_t>(y) * width * 4;
++        for (UINT x = 0; x < width; ++x, to += 4)
++        {
++            switch (format)
++            {
++            case DXGI_FORMAT_R8G8B8A8_UNORM:
++            case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
++            case DXGI_FORMAT_R8G8B8A8_TYPELESS:
++                to[0] = row[x * 4 + 2], to[1] = row[x * 4 + 1], to[2] = row[x * 4 + 0];
++                break;
++            case DXGI_FORMAT_B8G8R8A8_UNORM:
++            case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
++            case DXGI_FORMAT_B8G8R8A8_TYPELESS:
++            case DXGI_FORMAT_B8G8R8X8_UNORM:
++                to[0] = row[x * 4 + 0], to[1] = row[x * 4 + 1], to[2] = row[x * 4 + 2];
++                break;
++            case DXGI_FORMAT_R10G10B10A2_UNORM:
++            case DXGI_FORMAT_R10G10B10A2_TYPELESS:
++            {
++                uint32_t v;
++                std::memcpy(&v, row + x * 4, 4);
++                to[2] = static_cast<uint8_t>((v & 0x3FF) >> 2), to[1] = static_cast<uint8_t>(((v >> 10) & 0x3FF) >> 2), to[0] = static_cast<uint8_t>(((v >> 20) & 0x3FF) >> 2);
++                break;
++            }
++            case DXGI_FORMAT_R16G16B16A16_FLOAT:
++            case DXGI_FORMAT_R16G16B16A16_TYPELESS:
++            {
++                // scRGB (linear, 1.0 = SDR white): shown as SDR, brighter parts clipped.
++                uint16_t c[3];
++                std::memcpy(c, row + x * 8, 6);
++                to[2] = toSrgb8(half(c[0])), to[1] = toSrgb8(half(c[1])), to[0] = toSrgb8(half(c[2]));
++                break;
++            }
++            default:
++                return false;
++            }
++            to[3] = 255;
++        }
++    }
++    return true;
++}
++
++bool writePng(const std::wstring& file, const std::vector<uint8_t>& pixels, UINT width, UINT height)
++{
++    const HRESULT init = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
++    bool ok = false;
++    {
++        ComPtr<IWICImagingFactory> factory;
++        ComPtr<IWICStream> stream;
++        ComPtr<IWICBitmapEncoder> encoder;
++        ComPtr<IWICBitmapFrameEncode> frame;
++        WICPixelFormatGUID pixelFormat = GUID_WICPixelFormat32bppBGRA;
++        ok = SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory))) &&
++             SUCCEEDED(factory->CreateStream(&stream)) && SUCCEEDED(stream->InitializeFromFilename(file.c_str(), GENERIC_WRITE)) &&
++             SUCCEEDED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) &&
++             SUCCEEDED(encoder->Initialize(stream.Get(), WICBitmapEncoderNoCache)) &&
++             SUCCEEDED(encoder->CreateNewFrame(&frame, nullptr)) && SUCCEEDED(frame->Initialize(nullptr)) &&
++             SUCCEEDED(frame->SetSize(width, height)) && SUCCEEDED(frame->SetPixelFormat(&pixelFormat)) &&
++             IsEqualGUID(pixelFormat, GUID_WICPixelFormat32bppBGRA) &&
++             SUCCEEDED(frame->WritePixels(height, width * 4, static_cast<UINT>(pixels.size()), const_cast<BYTE*>(pixels.data()))) &&
++             SUCCEEDED(frame->Commit()) && SUCCEEDED(encoder->Commit());
++    }
++    if (SUCCEEDED(init))
++        CoUninitialize();
++    if (!ok)
++        DeleteFileW(file.c_str());
++    return ok;
++}
++
++std::wstring fileName()
++{
++    const std::time_t now = std::time(nullptr);
++    std::tm local {};
++    localtime_s(&local, &now);
++    wchar_t stamp[64] {};
++    std::wcsftime(stamp, 64, L"%Y-%m-%d %H-%M-%S", &local);
++    return Util::ExePath().stem().wstring() + L" " + stamp;
++}
++} // namespace
++
++bool OptiShadeSnapshot::Wanted()
++{
++    auto& state = State::Instance();
++    if (state.currentFG == nullptr || state.swapchainInteropApi == SwapchainInteropApi::Dx11wDx12)
++        return false;
++    if ((state.swapchainApi != API::NotSelected ? state.swapchainApi : state.api) != API::DX12)
++        return false;
++    return Config::Instance()->DlssNrEnabled.value_or_default() && DlssNr::ReadStatus(DlssNr::Backend::Dx12).running;
++}
++
++void OptiShadeSnapshot::Request(const std::string& folderUtf8)
++{
++    std::lock_guard<std::mutex> guard(lock);
++    if (state == "busy")
++        return;
++    folder = widen(folderUtf8);
++    pending = true;
++    state = "busy";
++}
++
++std::string OptiShadeSnapshot::Status()
++{
++    std::lock_guard<std::mutex> guard(lock);
++    return state;
++}
++
++unsigned int OptiShadeSnapshot::Sequence() { return sequence.load(); }
++
++std::string OptiShadeSnapshot::SavedPath()
++{
++    std::lock_guard<std::mutex> guard(lock);
++    return savedPath;
++}
++
++void OptiShadeSnapshot::AfterNeuralRendering(IDXGISwapChain* swapchain, ID3D12CommandQueue* queue)
++{
++    std::wstring into;
++    {
++        std::lock_guard<std::mutex> guard(lock);
++        if (!pending)
++            return;
++        pending = false;
++        into = folder;
++    }
++    if (swapchain == nullptr || queue == nullptr || into.empty())
++        return finish("failed");
++
++    ComPtr<IDXGISwapChain3> chain;
++    ComPtr<ID3D12Resource> picture;
++    if (FAILED(swapchain->QueryInterface(IID_PPV_ARGS(&chain))) ||
++        FAILED(chain->GetBuffer(chain->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&picture))))
++        return finish("failed");
++    ComPtr<ID3D12Device> device;
++    if (FAILED(picture->GetDevice(IID_PPV_ARGS(&device))))
++        return finish("failed");
++
++    const D3D12_RESOURCE_DESC desc = picture->GetDesc();
++    D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint {};
++    UINT rows = 0;
++    UINT64 rowBytes = 0, total = 0;
++    device->GetCopyableFootprints(&desc, 0, 1, 0, &footprint, &rows, &rowBytes, &total);
++
++    D3D12_HEAP_PROPERTIES heap {};
++    heap.Type = D3D12_HEAP_TYPE_READBACK;
++    D3D12_RESOURCE_DESC buffer {};
++    buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
++    buffer.Width = total;
++    buffer.Height = 1;
++    buffer.DepthOrArraySize = 1;
++    buffer.MipLevels = 1;
++    buffer.SampleDesc.Count = 1;
++    buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
++    ComPtr<ID3D12Resource> readback;
++    const D3D12_COMMAND_LIST_TYPE type = queue->GetDesc().Type;
++    ComPtr<ID3D12CommandAllocator> allocator;
++    ComPtr<ID3D12GraphicsCommandList> list;
++    ComPtr<ID3D12Fence> fence;
++    if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer, D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&readback))) ||
++        FAILED(device->CreateCommandAllocator(type, IID_PPV_ARGS(&allocator))) ||
++        FAILED(device->CreateCommandList(0, type, allocator.Get(), nullptr, IID_PPV_ARGS(&list))) ||
++        FAILED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence))))
++        return finish("failed");
++
++    // The picture is in the present state here, as neural rendering leaves it.
++    D3D12_RESOURCE_BARRIER barrier {};
++    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
++    barrier.Transition.pResource = picture.Get();
++    barrier.Transition.Subresource = 0;
++    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
++    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
++    list->ResourceBarrier(1, &barrier);
++    D3D12_TEXTURE_COPY_LOCATION to {}, from {};
++    to.pResource = readback.Get();
++    to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
++    to.PlacedFootprint = footprint;
++    from.pResource = picture.Get();
++    from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
++    from.SubresourceIndex = 0;
++    list->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
++    std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
++    list->ResourceBarrier(1, &barrier);
++    if (FAILED(list->Close()))
++        return finish("failed");
++    ID3D12CommandList* lists[] = { list.Get() };
++    queue->ExecuteCommandLists(1, lists);
++    const HANDLE done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
++    if (done == nullptr || FAILED(queue->Signal(fence.Get(), 1)) || FAILED(fence->SetEventOnCompletion(1, done)) ||
++        WaitForSingleObject(done, 2000) != WAIT_OBJECT_0)
++    {
++        if (done)
++            CloseHandle(done);
++        LOG_WARN("OptiShade snapshot: the copy of the picture didn't finish in time");
++        return finish("failed");
++    }
++    CloseHandle(done);
++
++    std::vector<uint8_t> pixels;
++    void* mapped = nullptr;
++    const D3D12_RANGE read { 0, static_cast<SIZE_T>(total) };
++    if (FAILED(readback->Map(0, &read, &mapped)))
++        return finish("failed");
++    const UINT width = static_cast<UINT>(desc.Width), height = desc.Height;
++    const bool converted = toBgra(desc.Format, static_cast<const uint8_t*>(mapped) + footprint.Offset, footprint.Footprint.RowPitch, width, height, pixels);
++    const D3D12_RANGE none { 0, 0 };
++    readback->Unmap(0, &none);
++    if (!converted)
++    {
++        LOG_WARN("OptiShade snapshot: picture format {} can't be saved", static_cast<int>(desc.Format));
++        return finish("failed");
++    }
++
++    // The PNG is written off the present thread.
++    std::thread([into, pixels = std::move(pixels), width, height]() {
++        std::error_code ec;
++        std::filesystem::create_directories(into, ec);
++        const std::filesystem::path base = std::filesystem::path(into) / fileName();
++        std::filesystem::path file = base.wstring() + L".png";
++        for (int n = 2; std::filesystem::exists(file, ec) && n < 100; ++n)
++            file = base.wstring() + L" (" + std::to_wstring(n) + L").png";
++        if (writePng(file.wstring(), pixels, width, height))
++        {
++            LOG_INFO("OptiShade snapshot saved after neural rendering: {}", narrow(file.wstring()));
++            finish("saved", narrow(file.wstring()));
++        }
++        else
++            finish("failed");
++    }).detach();
++}

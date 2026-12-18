@@ -1,0 +1,61 @@
+diff --git a/source/runtime.cpp b/source/runtime.cpp
+--- a/source/runtime.cpp
++++ b/source/runtime.cpp
+@@ -5145,50 +5145,14 @@ void reshade::runtime::save_screenshot(const char *postfix_in)
+ }
+ bool reshade::runtime::execute_screenshot_post_save_command(const std::filesystem::path &screenshot_path, unsigned int screenshot_count, std::string_view postfix)
+ {
+-	if (_screenshot_post_save_command.empty())
+-		return false;
+-
+-	const std::wstring ext = _screenshot_post_save_command.extension().wstring();
+-
+-	std::string command_line;
+-	if (ext == L".bat" || ext == L".cmd")
+-		command_line = "cmd /C call ";
+-	else if (ext == L".ps1")
+-		command_line = "powershell -File ";
+-	else if (ext == L".py")
+-		command_line = "python ";
+-	else if (ext != L".exe")
+-		return false;
+-
+-	command_line += '\"';
+-	command_line += _screenshot_post_save_command.u8string();
+-	command_line += '\"';
+-
+-	if (!_screenshot_post_save_command_arguments.empty())
+-	{
+-		command_line += ' ';
+-		command_line += expand_macro_string(_screenshot_post_save_command_arguments, {
+-			{ "AppName", g_target_executable_path.stem().u8string() },
+-			{ "PresetName", _current_preset_path.stem().u8string() },
+-			{ "BeforeAfter", std::string(postfix) },
+-			{ "TargetPath", screenshot_path.u8string() },
+-			{ "TargetDir", screenshot_path.parent_path().u8string() },
+-			{ "TargetFileName", screenshot_path.filename().u8string() },
+-			{ "TargetExt", screenshot_path.extension().u8string() },
+-			{ "TargetName", screenshot_path.stem().u8string() },
+-			{ "Count", std::to_string(screenshot_count) }
+-		}, _current_time);
+-	}
+-
+-	if (!utils::execute_command(command_line, g_reshade_base_path / _screenshot_post_save_command_working_directory, _screenshot_post_save_command_hide_window))
+-	{
+-		log::message(log::level::error, "Failed to execute screenshot post-save command!");
+-		return false;
+-	}
+-
+-	return true;
++	// OptiShade: a snapshot never starts another program. A command line read from a settings file could run
++	// anything, and antivirus programs treat a DLL that can start a script host as suspect.
++	(void)screenshot_path;
++	(void)screenshot_count;
++	(void)postfix;
++	return false;
+ }
+-
++
+ bool reshade::runtime::get_texture_data(api::resource resource, api::resource_usage state, uint8_t *pixels, api::format quantization_format)
+ {
+ 	assert(quantization_format != api::format::unknown && quantization_format == api::format_to_default_typed(quantization_format, 0));

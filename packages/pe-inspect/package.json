@@ -1,0 +1,11 @@
+{
+  "name": "@optishade/pe-inspect",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Read-only inspection of game executables: bitness, graphics API imports and existing loader DLLs.",
+  "dependencies": {
+    "@optishade/i18n": "1.0.0"
+  }
+}

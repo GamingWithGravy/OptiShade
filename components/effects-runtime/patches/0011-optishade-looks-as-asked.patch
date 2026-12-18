@@ -1,0 +1,71 @@
+diff --git a/source/runtime.hpp b/source/runtime.hpp
+--- a/source/runtime.hpp
++++ b/source/runtime.hpp
+@@ -66,6 +66,10 @@ namespace reshade
+ 
+ 		// OptiShade: the effects that failed to compile, one a line: file, tab, why. The first line is "loading" or "ready".
+ 		std::string failed_effects() const;
++		// OptiShade: another look, and the one before stays as it was last saved.
++		bool switch_look(const std::filesystem::path &look);
++		// OptiShade: what is on now under a new name, which is the look from then on. The one before stays as it was saved.
++		bool save_look_as(const std::filesystem::path &look);
+ 
+ 		/// <summary>
+ 		/// Captures a screenshot of the current back buffer resource and writes it to an image file on disk.
+diff --git a/source/runtime_api.cpp b/source/runtime_api.cpp
+--- a/source/runtime_api.cpp
++++ b/source/runtime_api.cpp
+@@ -1482,6 +1482,53 @@ std::string reshade::runtime::failed_effects() const
+ 	return text;
+ }
+ 
++bool reshade::runtime::switch_look(const std::filesystem::path &look)
++{
++	std::filesystem::path path = look;
++	if (std::error_code ec; !resolve_preset_path(path, ec))
++		return false;
++	if (is_loading())
++	{
++		_current_preset_path = std::move(path);
++		return true;
++	}
++	_is_in_preset_transition = false;
++	if (path != _current_preset_path)
++	{
++		_current_preset_path = std::move(path);
++		save_config();
++	}
++	load_current_preset();
++	return true;
++}
++
++bool reshade::runtime::save_look_as(const std::filesystem::path &look)
++{
++	// Half loaded, what is on now isn't the look
++	if (is_loading())
++		return false;
++	std::error_code ec;
++	std::filesystem::path path = look;
++	if (!resolve_preset_path(path, ec) || std::filesystem::exists(path, ec))
++		return false;
++	// The settings of effects that are off, or failed to compile, come along
++	std::filesystem::copy_file(_current_preset_path, path, ec);
++	_is_in_preset_transition = false;
++	_current_preset_path = std::move(path);
++	save_current_preset();
++	save_config();
++	return true;
++}
++
++extern "C" __declspec(dllexport) bool OptiShadeSwitchLook(reshade::api::effect_runtime *runtime, const char *look)
++{
++	return runtime != nullptr && look != nullptr && static_cast<reshade::runtime *>(runtime)->switch_look(std::filesystem::u8path(look));
++}
++extern "C" __declspec(dllexport) bool OptiShadeSaveLookAs(reshade::api::effect_runtime *runtime, const char *look)
++{
++	return runtime != nullptr && look != nullptr && static_cast<reshade::runtime *>(runtime)->save_look_as(std::filesystem::u8path(look));
++}
++
+ // Called by OptiShade's add-on in one of its callbacks. The text's full length is returned, whatever fits is copied.
+ extern "C" __declspec(dllexport) int OptiShadeFailedEffects(reshade::api::effect_runtime *runtime, char *out, int capacity)
+ {

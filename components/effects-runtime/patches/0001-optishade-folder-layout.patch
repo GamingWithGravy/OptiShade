@@ -1,0 +1,44 @@
+diff --git a/source/dll_main.cpp b/source/dll_main.cpp
+index f1652b49..ca5ff2fa 100644
+--- a/source/dll_main.cpp
++++ b/source/dll_main.cpp
+@@ -70,6 +70,13 @@ std::filesystem::path get_base_path(bool default_to_target_executable_path = fal
+ 	if (resolve_path(path_override, ec, reshade_dll_parent_path) && std::filesystem::is_directory(path_override, ec))
+ 		return path_override;
+ 
++	// OptiShade: keep config, presets, shaders and logs in the OptiShade folder of the game.
++	// Loaded from that folder by Fusion Engine, or as the loader beside it in effects-only installs.
++	if (_wcsicmp(reshade_dll_parent_path.filename().c_str(), L"OptiShade") == 0)
++		return reshade_dll_parent_path;
++	if (std::filesystem::is_directory(reshade_dll_parent_path / L"OptiShade", ec))
++		return reshade_dll_parent_path / L"OptiShade";
++
+ 	return default_to_target_executable_path ? target_executable_parent_path : reshade_dll_parent_path;
+ }
+ 
+diff --git a/source/ini_file.cpp b/source/ini_file.cpp
+index 277d1fd7..167b55fd 100644
+--- a/source/ini_file.cpp
++++ b/source/ini_file.cpp
+@@ -16,7 +16,7 @@ static std::unordered_map<std::filesystem::path::string_type, std::unique_ptr<re
+ 
+ reshade::ini_file &reshade::global_config()
+ {
+-	return ini_file::load_cache(g_reshade_base_path / L"ReShade.ini");
++	return ini_file::load_cache(g_reshade_base_path / L"OptiShadeEffects.ini");
+ }
+ 
+ reshade::ini_file::ini_file(const std::filesystem::path &path) : _path(path)
+diff --git a/source/runtime.cpp b/source/runtime.cpp
+index 9ad4b62e..166e3d34 100644
+--- a/source/runtime.cpp
++++ b/source/runtime.cpp
+@@ -1038,7 +1038,7 @@ void reshade::runtime::load_config()
+ 		_current_preset_path = _startup_preset_path;
+ 	// Use default if the preset file does not exist yet
+ 	else if (!resolve_preset_path(_current_preset_path, ec))
+-		_current_preset_path = g_reshade_base_path / L"ReShadePreset.ini";
++		_current_preset_path = g_reshade_base_path / L"OptiShade Look.ini";
+ 
+ 	std::vector<unsigned int> preset_key_data;
+ 	std::vector<std::filesystem::path> preset_shortcut_paths;

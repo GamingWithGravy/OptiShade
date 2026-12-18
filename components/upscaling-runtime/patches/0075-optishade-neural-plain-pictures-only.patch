@@ -1,0 +1,28 @@
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+@@ -46,6 +46,24 @@
+     {
+         ReportSkipOnce(nr.failed ? "it already failed this session" : "a resource was missing");
+         return;
++    }
++
++    // OptiShade: the model and every copy around it work on one plain picture. A headset's picture can come as a
++    // texture array (both eyes, or eyes and their insets, in layers) or multisampled; copying one of those into a
++    // single-layer texture is an invalid call, and the device is removed for it (a game going into VR with another
++    // OpenXR layer crashed so). Such a picture is left as the game made it.
++    {
++        const auto plain = [](ID3D12Resource* resource)
++        {
++            const auto desc = resource->GetDesc();
++            return desc.Dimension == D3D12_RESOURCE_DIMENSION_TEXTURE2D && desc.DepthOrArraySize == 1 &&
++                   desc.SampleDesc.Count == 1;
++        };
++        if (!plain(colour) || !plain(output) || !plain(depth) || !plain(motion))
++        {
++            ReportSkipOnce("the picture comes in layers or multisampled (a headset's): it is left as the game made it");
++            return;
++        }
+     }
+ 
+     ID3D12Resource* target = output;

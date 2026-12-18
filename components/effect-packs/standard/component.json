@@ -1,0 +1,19 @@
+{
+  "id": "standard",
+  "kind": "effect-pack",
+  "displayName": "Standard effects",
+  "role": "Core shader headers and the standard effect set used by most looks.",
+  "distribution": "fetch-from-author",
+  "distributionNote": "Downloaded from the author's repository at the pinned commit when the pack is installed in a game, and every file checked against the hash recorded here. Not shipped in OptiShade's package.",
+  "upstream": {
+    "project": "reshade-shaders (slim)",
+    "repository": "https://github.com/crosire/reshade-shaders.git",
+    "branch": "slim",
+    "commit": "fd0022170615ce0d8162d219bff07232fa6dd84f",
+    "licence": "Per-file licences (see licences/ and each shader's header)"
+  },
+  "install": {
+    "shaders": "Shaders",
+    "textures": "Textures"
+  }
+}

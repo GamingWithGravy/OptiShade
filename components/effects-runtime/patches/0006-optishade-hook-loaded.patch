@@ -1,0 +1,49 @@
+diff --git a/source/hook_manager.cpp b/source/hook_manager.cpp
+--- a/source/hook_manager.cpp
++++ b/source/hook_manager.cpp
+@@ -310,17 +310,18 @@ static T call_unchecked(T replacement)
+ 	return reinterpret_cast<T>(find_internal(nullptr, reinterpret_cast<reshade::hook::address>(replacement)).call());
+ }
+ 
+-static void install_delayed_hooks(const std::filesystem::path &loaded_path, bool check_all = false)
++static bool install_delayed_hooks(const std::filesystem::path &loaded_path, bool check_all = false, bool quiet = false)
+ {
+ 	if (s_is_loading_export_module)
+-		return;
++		return false;
+ 
+ 	// Ignore this call if unable to acquire the mutex to avoid possible deadlock
+ 	std::unique_lock<std::shared_mutex> lock(s_delayed_hook_paths_mutex, std::try_to_lock);
+ 	if (!lock.owns_lock())
+ 	{
+-		reshade::log::message(reshade::log::level::warning, "Ignoring LoadLibrary('%s') call to avoid possible deadlock.", loaded_path.u8string().c_str());
+-		return;
++		if (!quiet)
++			reshade::log::message(reshade::log::level::warning, "Ignoring LoadLibrary('%s') call to avoid possible deadlock.", loaded_path.u8string().c_str());
++		return false;
+ 	}
+ 
+ 	const auto check_delayed_hook_path = [](const std::filesystem::path &path) -> HMODULE {
+@@ -373,6 +374,22 @@ static void install_delayed_hooks(const std::filesystem::path &loaded_path, bool
+ 
+ 		s_delayed_hook_paths.erase(remove, s_delayed_hook_paths.end());
+ 	}
++
++	return true;
++}
++
++// OptiShade: Fusion Engine loads libraries without 'LoadLibrary', so in games started by Steam (no DLL notifications, see
++// below) their loading is never seen. It calls this before it creates a device with one.
++extern "C" __declspec(dllexport) bool OptiShadeHookLoaded()
++{
++	for (int attempt = 0; attempt < 40; ++attempt)
++	{
++		if (install_delayed_hooks(L"Fusion Engine", true, true))
++			return true;
++		Sleep(5); // Another thread is checking
++	}
++
++	return false;
+ }
+ 
+ struct UNICODE_STRING

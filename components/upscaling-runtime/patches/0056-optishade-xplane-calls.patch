@@ -1,0 +1,84 @@
+diff --git a/OptiScaler/misc/optishade_xplane_camera.cpp b/OptiScaler/misc/optishade_xplane_camera.cpp
+--- a/OptiScaler/misc/optishade_xplane_camera.cpp
++++ b/OptiScaler/misc/optishade_xplane_camera.cpp
+@@ -10,26 +10,13 @@ constexpr uint32_t SHARE_MAGIC = 0x5058534F;
+ HANDLE handle = nullptr;
+ OptiShadeXPlaneCamera::Share* share = nullptr;
+ ULONGLONG asked = 0;
+-
+-bool AskSafely(void (*sample)())
+-{
+-    __try
+-    {
+-        sample();
+-        return true;
+-    }
+-    __except (EXCEPTION_EXECUTE_HANDLER)
+-    {
+-        return false;
+-    }
+-}
+ } // namespace
+ 
+ using namespace OptiShadeXPlaneCamera;
+ 
+ const char* OptiShadeXPlaneCamera::SourceName(int source)
+ {
+-    static const char* const names[] = { "asked as it is presented", "flight loop's matrix", "flight loop's angles",
++    static const char* const names[] = { "as it is drawn", "flight loop's matrix", "flight loop's angles",
+                                          "flight loop's matrix, moved on" };
+     return names[std::clamp(source, 0, SOURCES - 1)];
+ }
+@@ -50,10 +37,10 @@ bool OptiShadeXPlaneCamera::Open()
+     asked = now;
+     wchar_t name[64] {};
+     swprintf_s(name, L"Local\\OptiShadeXPlane-%lu", GetCurrentProcessId());
+-    handle = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
++    handle = OpenFileMappingW(FILE_MAP_READ | FILE_MAP_WRITE, FALSE, name);
+     if (handle == nullptr)
+         return false;
+-    auto view = static_cast<Share*>(MapViewOfFile(handle, FILE_MAP_READ, 0, 0, sizeof(Share)));
++    auto view = static_cast<Share*>(MapViewOfFile(handle, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(Share)));
+     if (view == nullptr || view->magic != SHARE_MAGIC || view->version != 2 || view->entrySize != sizeof(Camera) ||
+         view->entries != 256)
+     {
+@@ -82,16 +69,16 @@ Shot OptiShadeXPlaneCamera::Now()
+ 
+ bool OptiShadeXPlaneCamera::Ask()
+ {
+-    // X-Plane's plugin functions are only called from X-Plane's own thread.
+-    if (share == nullptr || share->sample == nullptr || share->mainThread != GetCurrentThreadId())
++    // X-Plane ends the game when its functions are called from here (an older plugin offered that): the plugin reads the
++    // camera while X-Plane draws, as long as it is wanted, and what it read is there already.
++    if (share == nullptr)
+         return false;
+-    static bool refused = false;
+-    if (!refused && !AskSafely(share->sample))
+-    {
+-        refused = true;
+-        LOG_WARN("X-Plane's camera can't be asked for as a frame is presented");
+-    }
+-    return !refused;
++    share->wanted = std::max<DWORD>(GetTickCount(), 1);
++    static uint32_t before = 0;
++    const uint32_t newest = share->sequence[1];
++    const bool fresh = newest != before;
++    before = newest;
++    return fresh;
+ }
+ 
+ bool OptiShadeXPlaneCamera::At(int which, uint32_t sequence, Camera& out)
+diff --git a/OptiScaler/misc/optishade_xplane_camera.h b/OptiScaler/misc/optishade_xplane_camera.h
+--- a/OptiScaler/misc/optishade_xplane_camera.h
++++ b/OptiScaler/misc/optishade_xplane_camera.h
+@@ -36,8 +36,8 @@ struct Share
+     uint32_t magic, version, entrySize, entries;
+     volatile uint32_t sequence[2];
+     uint32_t mainThread;
+-    uint32_t reserved;
+-    void (*sample)();
++    volatile uint32_t wanted;
++    void* unused;
+     Camera camera[2][256];
+ };
+ 

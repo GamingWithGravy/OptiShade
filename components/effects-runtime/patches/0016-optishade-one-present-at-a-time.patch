@@ -1,0 +1,59 @@
+diff --git a/source/dxgi/dxgi_swapchain.cpp b/source/dxgi/dxgi_swapchain.cpp
+--- a/source/dxgi/dxgi_swapchain.cpp
++++ b/source/dxgi/dxgi_swapchain.cpp
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include "dxgi_swapchain.hpp"
++#include "optishade_present_lock.hpp"
+ #include "d3d10/d3d10_device.hpp"
+ #include "d3d10/d3d10_impl_swapchain.hpp"
+ #include "d3d11/d3d11_device.hpp"
+@@ -954,6 +955,9 @@
+ 	assert(!_was_still_drawing_last_frame);
+ 
+ 	assert(_is_initialized);
++
++	// OptiShade: never at the same time as the headset's effects (see optishade_present_lock.hpp)
++	const std::unique_lock<std::recursive_mutex> one_at_a_time(optishade_present_mutex());
+ 
+ 	// Synchronize access to effect runtime to avoid race conditions between 'load_effects' and 'destroy_effects' causing crashes
+ 	// This is necessary because Resident Evil 3 calls D3D11 and DXGI functions simultaneously from multiple threads
+diff --git a/source/openxr/openxr_impl_swapchain.cpp b/source/openxr/openxr_impl_swapchain.cpp
+--- a/source/openxr/openxr_impl_swapchain.cpp
++++ b/source/openxr/openxr_impl_swapchain.cpp
+@@ -4,6 +4,7 @@
+  */
+ 
+ #include "openxr_impl_swapchain.hpp"
++#include "optishade_present_lock.hpp"
+ #include "dll_log.hpp"
+ #include "addon_manager.hpp"
+ #include "runtime_manager.hpp"
+@@ -292,6 +293,8 @@
+ 		views[i] = { reinterpret_cast<uintptr_t>(textures[i]) };
+ 		view_boxes[i] = reshade::api::subresource_box { boxes[i * 4], boxes[i * 4 + 1], 0, boxes[i * 4 + 2], boxes[i * 4 + 3], 1 };
+ 	}
++	// Never at the same time as the screen's effects: this can be another thread than the game's (see optishade_present_lock.hpp)
++	const std::unique_lock<std::recursive_mutex> one_at_a_time(optishade_present_mutex());
+ 	// The queue, or the context, can be used from another thread while the effects are written: pictures are shown from one
+ 	std::unique_lock<std::recursive_mutex> lock;
+ 	if (s_headset_queue != nullptr)
+diff --git a/source/optishade_present_lock.hpp b/source/optishade_present_lock.hpp
+new file mode 100644
+--- /dev/null
++++ b/source/optishade_present_lock.hpp
+@@ -0,0 +1,13 @@
++#pragma once
++
++#include <mutex>
++
++// OptiShade: one effects present at a time in the process. The screen's present (the game's thread) and the headset's
++// (OptiShadeHeadsetShow, on whichever thread ends the headset's frames: another VR layer's, such as OFXR Bridge's, runs
++// its own) lock different queues, so without this both could write effects at once, and add-ons that both call (the
++// neural rendering feed) be used from two threads together.
++inline std::recursive_mutex &optishade_present_mutex()
++{
++	static std::recursive_mutex mutex;
++	return mutex;
++}

@@ -1,0 +1,535 @@
+{
+  "id": "upscaling-runtime",
+  "displayName": "Fusion Engine — upscaling runtime",
+  "role": "DLSS / FSR / XeSS upscaling and DLSS 5 Neural Rendering; loads the effects and frame generation runtimes so a game only needs one loader file.",
+  "upstream": {
+    "project": "OptiScaler-DLSSNR-PreSR-Multipass (fork of OptiScaler)",
+    "repository": "https://github.com/wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass.git",
+    "tag": "v0.8.91",
+    "commit": "f45ccf3a761df91450959d325ac0166cba5364c9",
+    "licence": "GPL-3.0",
+    "notes": "Chosen for DLSS 5 Neural Rendering (pre/post-upscale, multipass, DX12 and Vulkan). The Neural Rendering model is never shipped; it comes from the user's own NVIDIA driver install. The fork's own RTX 40 MFG unlock stays off; OptiMFG uses the frame generation runtime. Mainline upstream is at v0.9.4 and is tracked for fixes to bring across.",
+    "tagObject": "e7e11c6921b7f1ea711704d7b359b70d296d17f6"
+  },
+  "licenceObligations": "GPL-3.0: the modified source must be published with each release that ships this runtime.",
+  "build": {
+    "status": "built",
+    "outputs": [
+      "OptiShadeFusion.dll"
+    ],
+    "number": 1,
+    "builtAt": "2026-12-18T13:12:28.910Z",
+    "artifacts": [
+      {
+        "file": "OptiShadeFusion.dll",
+        "bits": 64,
+        "sha256": "d7f8873a2ba777368f026d37789aba7bcc86b77ce7bbdf3e4c174eedc251bcac",
+        "bytes": 26928128
+      }
+    ]
+  },
+  "optishadeChanges": [
+    {
+      "id": "no-powershell-build",
+      "kind": "build",
+      "summary": "Upstream PowerShell build-stamp step and post-build copy steps are disabled; resource_build_date.h and resource_build_commit.h are written by scripts/build-runtimes.cjs."
+    },
+    {
+      "id": "patch:0001-optishade-folder-layout.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0001-optishade-folder-layout.patch"
+    },
+    {
+      "id": "patch:0002-optishade-quiet-and-log-folder.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0002-optishade-quiet-and-log-folder.patch"
+    },
+    {
+      "id": "patch:0003-optishade-menu.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0003-optishade-menu.patch"
+    },
+    {
+      "id": "patch:0004-optishade-nvidia-folder.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0004-optishade-nvidia-folder.patch"
+    },
+    {
+      "id": "patch:0005-optishade-dlss-failure-detail.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0005-optishade-dlss-failure-detail.patch"
+    },
+    {
+      "id": "patch:0006-optishade-agility-folder.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0006-optishade-agility-folder.patch"
+    },
+    {
+      "id": "patch:0007-optishade-absolute-library-folders.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0007-optishade-absolute-library-folders.patch"
+    },
+    {
+      "id": "patch:0008-optishade-smooth-motion-guard.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0008-optishade-smooth-motion-guard.patch"
+    },
+    {
+      "id": "patch:0009-optishade-browser-helpers.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0009-optishade-browser-helpers.patch"
+    },
+    {
+      "id": "patch:0010-optishade-plugin-folder.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0010-optishade-plugin-folder.patch"
+    },
+    {
+      "id": "patch:0011-optishade-frame-generation-link.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0011-optishade-frame-generation-link.patch"
+    },
+    {
+      "id": "patch:0012-optishade-effects-with-frame-generation.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0012-optishade-effects-with-frame-generation.patch"
+    },
+    {
+      "id": "patch:0013-optishade-menu-gpu-sync.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0013-optishade-menu-gpu-sync.patch"
+    },
+    {
+      "id": "patch:0014-optishade-xefg-real-objects.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0014-optishade-xefg-real-objects.patch"
+    },
+    {
+      "id": "patch:0015-optishade-frame-generation-off-after-gpu-loss.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0015-optishade-frame-generation-off-after-gpu-loss.patch"
+    },
+    {
+      "id": "patch:0016-optishade-neural-status-and-brightness.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0016-optishade-neural-status-and-brightness.patch"
+    },
+    {
+      "id": "patch:0017-optishade-menu-hdr-colours.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0017-optishade-menu-hdr-colours.patch"
+    },
+    {
+      "id": "patch:0018-optishade-vulkan-frame-generation.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0018-optishade-vulkan-frame-generation.patch"
+    },
+    {
+      "id": "patch:0019-optishade-vulkan-menu-colours.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0019-optishade-vulkan-menu-colours.patch"
+    },
+    {
+      "id": "patch:0020-optishade-plugin-notice.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0020-optishade-plugin-notice.patch"
+    },
+    {
+      "id": "patch:0021-optishade-neural-model-device.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0021-optishade-neural-model-device.patch"
+    },
+    {
+      "id": "patch:0022-optishade-menu-safe-cleanup.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0022-optishade-menu-safe-cleanup.patch"
+    },
+    {
+      "id": "patch:0023-optishade-effects-hook-first.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0023-optishade-effects-hook-first.patch"
+    },
+    {
+      "id": "patch:0024-optishade-dx11-neural-bridge.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0024-optishade-dx11-neural-bridge.patch"
+    },
+    {
+      "id": "patch:0025-optishade-picture-settings-log.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0025-optishade-picture-settings-log.patch"
+    },
+    {
+      "id": "patch:0026-optishade-vulkan-buffer-count.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0026-optishade-vulkan-buffer-count.patch"
+    },
+    {
+      "id": "patch:0027-optishade-dx11-quit.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0027-optishade-dx11-quit.patch"
+    },
+    {
+      "id": "patch:0028-optishade-dx11-frame-generation.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0028-optishade-dx11-frame-generation.patch"
+    },
+    {
+      "id": "patch:0029-optishade-neural-resolution.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0029-optishade-neural-resolution.patch"
+    },
+    {
+      "id": "patch:0030-optishade-buffers-and-log.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0030-optishade-buffers-and-log.patch"
+    },
+    {
+      "id": "patch:0031-optishade-keep-display-buffers.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0031-optishade-keep-display-buffers.patch"
+    },
+    {
+      "id": "patch:0032-optishade-no-online-check.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0032-optishade-no-online-check.patch: never goes online from inside a game"
+    },
+    {
+      "id": "patch:0033-optishade-feed-without-dlss.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0033-optishade-feed-without-dlss.patch: games without DLSS run the neural model without a DLSS step first"
+    },
+    {
+      "id": "patch:0034-optishade-power-guard.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0034-optishade-power-guard.patch: holds the card's power while neural rendering runs"
+    },
+    {
+      "id": "patch:0035-optishade-card-power-limit.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0035-optishade-card-power-limit.patch: the power guard stands down while the card's own power limit holds it"
+    },
+    {
+      "id": "patch:0036-optishade-power-guard-keeps-frames.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0036-optishade-power-guard-keeps-frames.patch: the power guard never holds the frame rate back unless the user chooses that"
+    },
+    {
+      "id": "patch:0037-optishade-neural-pictures.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0037-optishade-neural-pictures.patch: logs which pictures the neural model changes (VR draws one for each eye)"
+    },
+    {
+      "id": "patch:0038-optishade-keep-last-log.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0038-optishade-keep-last-log.patch: the log of the run before is kept"
+    },
+    {
+      "id": "patch:0039-optishade-xplane-depth.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0039-optishade-xplane-depth.patch: X-Plane 12's own depth and camera, off unless chosen"
+    },
+    {
+      "id": "patch:0040-optishade-power-guard-gives-more.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0040-optishade-power-guard-gives-more.patch: the power guard also takes extra passes and half resolution, and says when nothing is left to give"
+    },
+    {
+      "id": "patch:0041-optishade-power-guard-saves-power.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0041-optishade-power-guard-saves-power.patch: the frame rate stays where it was with the full model, so a smaller model is less power"
+    },
+    {
+      "id": "patch:0042-optishade-xplane-feed.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0042-optishade-xplane-feed.patch: X-Plane 12's own depth and motion for neural rendering and frame generation, off unless chosen"
+    },
+    {
+      "id": "patch:0043-optishade-power-guard-lets-go.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0043-optishade-power-guard-lets-go.patch: the power guard lets go of the frame rate at once and never holds it in VR"
+    },
+    {
+      "id": "patch:0044-optishade-screen-and-eyes.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0044-optishade-screen-and-eyes.patch: the screen's picture and the eyes' pictures are told apart in one place"
+    },
+    {
+      "id": "patch:0045-optishade-power-guard-follows.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0045-optishade-power-guard-follows.patch: the power guard follows the level chosen, whatever sets the frame rate"
+    },
+    {
+      "id": "patch:0046-optishade-power-guard-pauses.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0046-optishade-power-guard-pauses.patch: what the power guard was measuring is thrown away when the game pauses"
+    },
+    {
+      "id": "patch:0047-optishade-half-rate.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0047-optishade-half-rate.patch: the neural model can run on every second frame, with its edit moved along with the motion on the others (a test, off unless chosen), and the log says what graphics memory each model pass takes"
+    },
+    {
+      "id": "patch:0048-optishade-memory.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0048-optishade-memory.patch: graphics memory that isn't used isn't taken, and the log says what takes it"
+    },
+    {
+      "id": "patch:0049-optishade-dark-scenes.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0049-optishade-dark-scenes.patch: in dark scenes the neural model is shown a properly exposed picture, and what it does to black, light and colour is held"
+    },
+    {
+      "id": "patch:0050-optishade-dx11-feed-framegen.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0050-optishade-dx11-feed-framegen.patch: frame generation no longer crashes a DirectX 11 game without DLSS that has neural rendering"
+    },
+    {
+      "id": "patch:0051-optishade-paths.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0051-optishade-paths.patch: neural rendering takes the game's own upscaler while the game uses it and the neural feed while it doesn't (TAA), and switches by itself"
+    },
+    {
+      "id": "patch:0052-optishade-picture-notes.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0052-optishade-picture-notes.patch: in VR, what each picture is made of is noted for OptiShade's headset part"
+    },
+    {
+      "id": "patch:0053-optishade-controllers.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0053-optishade-controllers.patch: sticks, throttles, wheels and pedals keep their position while the menu is open"
+    },
+    {
+      "id": "patch:0054-optishade-real-lists.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0054-optishade-real-lists.patch: what the card still runs is watched on the real lists and queues, so nothing is freed under the neural feed"
+    },
+    {
+      "id": "patch:0055-optishade-once-a-game-frame.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0055-optishade-once-a-game-frame.patch: with the game's own frame generation the neural feed's path runs the model once a game frame"
+    },
+    {
+      "id": "patch:0056-optishade-xplane-calls.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0056-optishade-xplane-calls.patch: X-Plane's functions are never called as a frame is presented; the plugin reads the camera while X-Plane draws"
+    },
+    {
+      "id": "patch:0057-optishade-power-guard-settles.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0057-optishade-power-guard-settles.patch"
+    },
+    {
+      "id": "patch:0058-optishade-headset-first-model.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0058-optishade-headset-first-model.patch"
+    },
+    {
+      "id": "patch:0059-optishade-second-window.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0059-optishade-second-window.patch"
+    },
+    {
+      "id": "patch:0060-optishade-stall-record.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0060-optishade-stall-record.patch"
+    },
+    {
+      "id": "patch:0061-optishade-neural-rendering-off-after-gpu-loss.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0061-optishade-neural-rendering-off-after-gpu-loss.patch"
+    },
+    {
+      "id": "patch:0062-optishade-resize-always-goes-on.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0062-optishade-resize-always-goes-on.patch"
+    },
+    {
+      "id": "patch:0063-optishade-eyes-by-shape.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0063-optishade-eyes-by-shape.patch"
+    },
+    {
+      "id": "patch:0064-optishade-steadier-neural-rendering.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0064-optishade-steadier-neural-rendering.patch"
+    },
+    {
+      "id": "patch:0065-optishade-snapshot-after-neural-rendering.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0065-optishade-snapshot-after-neural-rendering.patch"
+    },
+    {
+      "id": "patch:0066-optishade-old-streamline-keeps-its-own.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0066-optishade-old-streamline-keeps-its-own.patch"
+    },
+    {
+      "id": "patch:0067-optishade-nr-cpu-time.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0067-optishade-nr-cpu-time.patch"
+    },
+    {
+      "id": "patch:0068-optishade-dx11-bridge-list-again.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0068-optishade-dx11-bridge-list-again.patch"
+    },
+    {
+      "id": "patch:0069-optishade-neural-settings-settle.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0069-optishade-neural-settings-settle.patch"
+    },
+    {
+      "id": "patch:0070-optishade-vulkan-neural-settings-settle.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0070-optishade-vulkan-neural-settings-settle.patch"
+    },
+    {
+      "id": "patch:0071-optishade-test-neural-settings-flip.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0071-optishade-test-neural-settings-flip.patch"
+    },
+    {
+      "id": "patch:0072-optishade-neural-wait-ends.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0072-optishade-neural-wait-ends.patch"
+    },
+    {
+      "id": "patch:0073-optishade-second-window-not-by-order.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0073-optishade-second-window-not-by-order.patch"
+    },
+    {
+      "id": "patch:0074-optishade-game-draws-with.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0074-optishade-game-draws-with.patch"
+    },
+    {
+      "id": "patch:0075-optishade-neural-plain-pictures-only.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0075-optishade-neural-plain-pictures-only.patch"
+    },
+    {
+      "id": "patch:0076-optishade-menu-frames-shown.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0076-optishade-menu-frames-shown.patch"
+    },
+    {
+      "id": "patch:0077-optishade-neural-no-model-past-budget.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0077-optishade-neural-no-model-past-budget.patch"
+    },
+    {
+      "id": "patch:0078-optishade-neural-screen-held-in-vr.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0078-optishade-neural-screen-held-in-vr.patch"
+    },
+    {
+      "id": "patch:0079-optishade-eye-motion-for-headset-frames.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0079-optishade-eye-motion-for-headset-frames.patch"
+    },
+    {
+      "id": "patch:0080-optishade-eye-motion-ring-never-stuck.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0080-optishade-eye-motion-ring-never-stuck.patch"
+    },
+    {
+      "id": "patch:0081-optishade-menu-panels-for-the-headset.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0081-optishade-menu-panels-for-the-headset.patch"
+    },
+    {
+      "id": "patch:0082-optishade-gpu-crash-recorder.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0082-optishade-gpu-crash-recorder.patch"
+    },
+    {
+      "id": "patch:0083-optishade-own-streamline-for-older-games.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0083-optishade-own-streamline-for-older-games.patch"
+    },
+    {
+      "id": "patch:0084-optishade-snapshot-on-the-real-device.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0084-optishade-snapshot-on-the-real-device.patch"
+    },
+    {
+      "id": "patch:0085-optishade-xplane-cockpit-stands-aside.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0085-optishade-xplane-cockpit-stands-aside.patch"
+    },
+    {
+      "id": "patch:0086-optishade-neural-settings-without-a-gap.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0086-optishade-neural-settings-without-a-gap.patch"
+    },
+    {
+      "id": "patch:0087-optishade-second-window-frame-generation.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0087-optishade-second-window-frame-generation.patch"
+    },
+    {
+      "id": "patch:0088-optishade-menu-any-buffer-count.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0088-optishade-menu-any-buffer-count.patch"
+    },
+    {
+      "id": "patch:0089-optishade-neural-setup-must-reach-the-gpu.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0089-optishade-neural-setup-must-reach-the-gpu.patch"
+    },
+    {
+      "id": "patch:0090-optishade-no-nvidia-frame-generation-keeps-running.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0090-optishade-no-nvidia-frame-generation-keeps-running.patch"
+    },
+    {
+      "id": "patch:0091-optishade-dx11-bridge-after-device-removal.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0091-optishade-dx11-bridge-after-device-removal.patch"
+    },
+    {
+      "id": "patch:0092-optishade-frame-limit-at-the-screen.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0092-optishade-frame-limit-at-the-screen.patch"
+    },
+    {
+      "id": "patch:0093-optishade-fewer-runs-while-the-view-is-still.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0093-optishade-fewer-runs-while-the-view-is-still.patch"
+    },
+    {
+      "id": "patch:0094-optishade-passes-take-turns.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0094-optishade-passes-take-turns.patch"
+    },
+    {
+      "id": "patch:0095-optishade-lists-reset-while-submitted.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0095-optishade-lists-reset-while-submitted.patch"
+    },
+    {
+      "id": "patch:0096-optishade-stall-watch-race.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0096-optishade-stall-watch-race.patch"
+    },
+    {
+      "id": "patch:0097-optishade-offline-only-guard.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0097-optishade-offline-only-guard.patch"
+    }
+  ],
+  "vulkanPresentingSource": {
+    "project": "OptiScaler (MFG Unlocker build)",
+    "repository": "https://github.com/dashdogy/OptiScaler.git",
+    "tag": "mfgunlocker-v1.7.1",
+    "commit": "e524d852e3da5130f7cec4be410582abc293c44b",
+    "licence": "GPL-3.0",
+    "files": [
+      "OptiScaler/with_dx12/vk_with_dx12_sc.cpp",
+      "OptiScaler/with_dx12/vk_with_dx12_sc.h"
+    ],
+    "notes": "Brought across by patch 0018 without the parts the pinned version has no use for. Off unless [FrameGen] VulkanPresent is on; only an X-Plane 12 install with OptiMFG ticked turns it on."
+  }
+}

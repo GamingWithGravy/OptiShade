@@ -1,0 +1,271 @@
+diff --git a/OptiScaler/misc/optishade_view.h b/OptiScaler/misc/optishade_view.h
+--- a/OptiScaler/misc/optishade_view.h
++++ b/OptiScaler/misc/optishade_view.h
+@@ -5,6 +5,7 @@
+ // generation, holding frames) asks here instead of taking every picture for the screen's.
+ 
+ #include <cstdint>
++#include <d3d12.h>
+ 
+ namespace OptiShadeView
+ {
+@@ -61,5 +62,14 @@
+     Texture output, depth, motion;
+ };
+ static_assert(sizeof(Stamp) == 168);
+-void Add(Stamp stamp);
++// Its number.
++uint64_t Add(Stamp stamp);
++
++// The game's motion of an eye's picture, copied for OptiShade's frames in the headset while that part asks for it
++// (OptiShadeViewWantMotion): on the game's own list, while the upscaler has it. The headset part takes it by the
++// picture's number (OptiShadeViewMotion) once the list went to the card, and waits for it there.
++bool MotionWanted();
++void KeepMotion(ID3D12Device* device, ID3D12GraphicsCommandList* list, uint64_t number, ID3D12Resource* motion,
++                D3D12_RESOURCE_STATES state);
++void MotionSubmitted(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList* const* lists);
+ } // namespace OptiShadeView
+diff --git a/OptiScaler/misc/optishade_view.cpp b/OptiScaler/misc/optishade_view.cpp
+--- a/OptiScaler/misc/optishade_view.cpp
++++ b/OptiScaler/misc/optishade_view.cpp
+@@ -2,6 +2,10 @@
+ #include "optishade_view.h"
+ 
+ #include <State.h>
++#include <misc/optishade_unwrap.h>
++#include <resource_tracking/ResTrack_dx12.h>
++
++#include <wrl/client.h>
+ 
+ #include <atomic>
+ #include <fstream>
+@@ -81,7 +85,7 @@
+ uint64_t stampCount = 0;
+ } // namespace
+ 
+-void OptiShadeView::Add(Stamp stamp)
++uint64_t OptiShadeView::Add(Stamp stamp)
+ {
+     LARGE_INTEGER now = {};
+     QueryPerformanceCounter(&now);
+@@ -90,6 +94,184 @@
+     std::scoped_lock guard(stampLock);
+     stamp.number = ++stampCount;
+     stamps[(stamp.number - 1) % KEPT] = stamp;
++    return stamp.number;
++}
++
++namespace
++{
++std::atomic<bool> motionWanted { false };
++// One copy of an eye's motion. A few frames of both eyes are kept, so the headset part reads one long before it is
++// written again; each is written again only after the list with its last copy went to the card.
++struct KeptMotion
++{
++    uint64_t number = 0;
++    Microsoft::WRL::ComPtr<ID3D12Resource> copy;
++    ID3D12CommandList* list = nullptr; // the game's list it was recorded on (the driver's own object): compared only
++    Microsoft::WRL::ComPtr<ID3D12CommandQueue> queue;
++    uint64_t value = 0; // of motionFence, once the list went to the card
++    bool submitted = false, written = false;
++};
++constexpr size_t MOTIONS = 8;
++std::mutex motionLock;
++KeptMotion motions[MOTIONS];
++size_t nextMotion = 0;
++Microsoft::WRL::ComPtr<ID3D12Fence> motionFence;
++ID3D12Device* motionDevice = nullptr;
++uint64_t motionValue = 0;
++bool motionStuckSaid = false;
++// Copies of another size are let go a while later: the headset part may still be reading one.
++std::vector<std::pair<Microsoft::WRL::ComPtr<ID3D12Resource>, ULONGLONG>> motionRetired;
++
++DXGI_FORMAT ReadAs(DXGI_FORMAT format)
++{
++    switch (format)
++    {
++    case DXGI_FORMAT_R16G16_TYPELESS:
++        return DXGI_FORMAT_R16G16_FLOAT;
++    case DXGI_FORMAT_R32G32_TYPELESS:
++        return DXGI_FORMAT_R32G32_FLOAT;
++    default:
++        return format;
++    }
++}
++
++void Barrier(ID3D12GraphicsCommandList* list, ID3D12Resource* resource, D3D12_RESOURCE_STATES from,
++             D3D12_RESOURCE_STATES to)
++{
++    if (from == to)
++        return;
++    D3D12_RESOURCE_BARRIER barrier = {};
++    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
++    barrier.Transition = { resource, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, from, to };
++    list->ResourceBarrier(1, &barrier);
++}
++} // namespace
++
++bool OptiShadeView::MotionWanted() { return motionWanted.load(std::memory_order_relaxed); }
++
++void OptiShadeView::KeepMotion(ID3D12Device* device, ID3D12GraphicsCommandList* list, uint64_t number,
++                               ID3D12Resource* motion, D3D12_RESOURCE_STATES state)
++{
++    if (device == nullptr || list == nullptr || motion == nullptr || number == 0)
++        return;
++    // One plain picture only (as neural rendering's 0075): a headset's layered or multisampled one isn't copied.
++    const auto desc = motion->GetDesc();
++    if (desc.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D || desc.DepthOrArraySize != 1 || desc.MipLevels != 1 ||
++        desc.SampleDesc.Count != 1)
++        return;
++    ID3D12Device* const real = OptiShadeReal(device);
++    std::scoped_lock guard(motionLock);
++    if (motionDevice != real)
++    {
++        for (auto& m : motions)
++            m = {};
++        motionFence.Reset();
++        motionValue = 0;
++        motionDevice = nullptr;
++        if (FAILED(real->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&motionFence))))
++            return;
++        motionDevice = real;
++        ResTrack_Dx12::HookLateNrQueue(device); // to know when the game's lists go to the card
++        LOG_INFO("The eyes' motion is kept for OptiShade's frames in the headset");
++    }
++    const ULONGLONG now = GetTickCount64();
++    std::erase_if(motionRetired, [now](const auto& item) { return now - item.second > 3000; });
++    KeptMotion& m = motions[nextMotion];
++    if (m.list != nullptr && !m.submitted)
++    {
++        if (!motionStuckSaid)
++            LOG_WARN("The eyes' motion isn't kept: the game's lists aren't seen going to the card");
++        motionStuckSaid = true;
++        return;
++    }
++    if (m.copy)
++    {
++        const auto have = m.copy->GetDesc();
++        if (have.Width != desc.Width || have.Height != desc.Height || have.Format != desc.Format)
++        {
++            motionRetired.emplace_back(std::move(m.copy), now);
++            m.written = false;
++        }
++    }
++    if (!m.copy)
++    {
++        D3D12_RESOURCE_DESC made = desc;
++        made.Flags = D3D12_RESOURCE_FLAG_NONE;
++        made.Alignment = 0;
++        const D3D12_HEAP_PROPERTIES heap = { D3D12_HEAP_TYPE_DEFAULT };
++        if (FAILED(real->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &made, D3D12_RESOURCE_STATE_COPY_DEST,
++                                                 nullptr, IID_PPV_ARGS(&m.copy))))
++            return;
++        m.copy->SetName(L"OptiShade eye motion");
++        m.written = false;
++    }
++    Barrier(list, motion, state, D3D12_RESOURCE_STATE_COPY_SOURCE);
++    if (m.written)
++        Barrier(list, m.copy.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
++    list->CopyResource(m.copy.Get(), motion);
++    Barrier(list, motion, D3D12_RESOURCE_STATE_COPY_SOURCE, state);
++    Barrier(list, m.copy.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
++    m.written = true;
++    m.number = number;
++    m.list = OptiShadeReal(static_cast<ID3D12CommandList*>(list));
++    m.queue.Reset();
++    m.value = 0;
++    m.submitted = false;
++    nextMotion = (nextMotion + 1) % MOTIONS;
++}
++
++void OptiShadeView::MotionSubmitted(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList* const* lists)
++{
++    if (!motionWanted.load(std::memory_order_relaxed) || queue == nullptr || lists == nullptr || count == 0)
++        return;
++    std::scoped_lock guard(motionLock);
++    if (!motionFence)
++        return;
++    bool any = false;
++    for (auto& m : motions)
++        if (m.list != nullptr && !m.submitted)
++            for (UINT i = 0; i < count; ++i)
++                if (lists[i] != nullptr && OptiShadeReal(lists[i]) == m.list)
++                {
++                    m.submitted = true;
++                    m.queue = queue;
++                    any = true;
++                    break;
++                }
++    if (!any)
++        return;
++    const uint64_t value = ++motionValue;
++    queue->Signal(motionFence.Get(), value);
++    for (auto& m : motions)
++        if (m.submitted && m.value == 0 && m.queue.Get() == queue)
++            m.value = value;
++}
++
++// The headset part asks for the eyes' motion while it makes frames of its own, and stops asking when it doesn't.
++extern "C" __declspec(dllexport) int __cdecl OptiShadeViewWantMotion(int on)
++{
++    motionWanted = on != 0;
++    return 1;
++}
++
++// The motion of picture `number`, once the list it was copied on went to the card: wait for `value` of `fence` before
++// reading it (as a compute shader reads, in format `format`). The objects stay for a few seconds at least.
++extern "C" __declspec(dllexport) int __cdecl OptiShadeViewMotion(uint64_t number, ID3D12Resource** picture,
++                                                                 uint32_t* format, ID3D12Fence** fence, uint64_t* value)
++{
++    if (picture == nullptr || format == nullptr || fence == nullptr || value == nullptr)
++        return 0;
++    std::scoped_lock guard(motionLock);
++    for (const auto& m : motions)
++        if (m.number == number && m.submitted && m.value != 0 && m.copy)
++        {
++            *picture = m.copy.Get();
++            *format = static_cast<uint32_t>(ReadAs(m.copy->GetDesc().Format));
++            *fence = motionFence.Get();
++            *value = m.value;
++            return 1;
++        }
++    return 0;
+ }
+ 
+ // Those after `after`, the oldest first; how many there were.
+diff --git a/OptiScaler/upscalers/IFeature_Dx12.cpp b/OptiScaler/upscalers/IFeature_Dx12.cpp
+--- a/OptiScaler/upscalers/IFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/IFeature_Dx12.cpp
+@@ -207,7 +207,12 @@
+         stamp.output = Describe(paramOutput);
+         stamp.depth = Describe(paramDepth);
+         stamp.motion = Describe(paramMotion);
+-        OptiShadeView::Add(stamp);
++        const uint64_t number = OptiShadeView::Add(stamp);
++        // An eye's motion, for OptiShade's frames in the headset, only while they are made.
++        if (OptiShadeView::MotionWanted() && !interop && paramMotion != nullptr &&
++            OptiShadeView::Of(stamp.width, stamp.height) == OptiShadeView::Kind::Eye)
++            OptiShadeView::KeepMotion(Device, InCommandList, number, paramMotion,
++                                      DlssNr::ResolveInputStates_Dx12(interop).motion);
+     }
+ 
+     const bool rayReconstruction = sourceRayReconstruction || upscaler == Upscaler::DLSSD;
+diff --git a/OptiScaler/resource_tracking/ResTrack_dx12.cpp b/OptiScaler/resource_tracking/ResTrack_dx12.cpp
+--- a/OptiScaler/resource_tracking/ResTrack_dx12.cpp
++++ b/OptiScaler/resource_tracking/ResTrack_dx12.cpp
+@@ -8,6 +8,7 @@
+ #include <State.h>
+ #include <Util.h>
+ #include <misc/optishade_unwrap.h>
++#include <misc/optishade_view.h>
+ 
+ #include <menu/menu_overlay_dx.h>
+ 
+@@ -740,6 +741,7 @@
+ {
+     o_ExecuteCommandLists(queue, count, lists);
+     DlssNr::FinishedPictureSubmitted(queue, count, lists);
++    OptiShadeView::MotionSubmitted(queue, count, lists); // OptiShade
+ }
+ 
+ #pragma region Heap hooks

@@ -1,0 +1,116 @@
+diff --git a/source/runtime.cpp b/source/runtime.cpp
+--- a/source/runtime.cpp
++++ b/source/runtime.cpp
+@@ -2227,6 +2227,52 @@ bool reshade::runtime::load_effect(const std::filesystem::path &source_file, con
+ 		return false;
+ 	}
+ }
++bool reshade::runtime::uses_texture(const effect &effect, const std::string &unique_name)
++{
++	for (const effect::permutation &permutation : effect.permutations)
++		for (const reshadefx::technique &tech : permutation.module.techniques)
++			for (const reshadefx::pass &pass : tech.passes)
++			{
++				if (std::find(std::begin(pass.render_target_names), std::end(pass.render_target_names), unique_name) != std::end(pass.render_target_names))
++					return true;
++				for (const reshadefx::texture_binding &binding : pass.texture_bindings)
++					if (permutation.module.samplers[binding.index].texture_name == unique_name)
++						return true;
++				for (const reshadefx::sampler_binding &binding : pass.sampler_bindings)
++					if (permutation.module.samplers[binding.index].texture_name == unique_name)
++						return true;
++				for (const reshadefx::storage_binding &binding : pass.storage_bindings)
++					if (permutation.module.storages[binding.index].texture_name == unique_name)
++						return true;
++			}
++	return false;
++}
++
++void reshade::runtime::free_unused_effects()
++{
++	if (is_loading() || (_frame_count % 300) != 0)
++		return;
++
++	bool waited = false;
++	for (size_t effect_index = 0; effect_index < _effects.size(); ++effect_index)
++	{
++		const effect &effect = _effects[effect_index];
++		if (!effect.created || effect.rendering != 0 || _last_present_time - effect.last_rendered < std::chrono::seconds(60))
++			continue;
++
++		if (!waited)
++			_graphics_queue->wait_idle();
++		waited = true;
++
++		log::message(log::level::info, "'%s' has been off for a while, its graphics memory is freed.", effect.source_file.filename().u8string().c_str());
++		destroy_effect(effect_index, false);
++		for (texture &tex : _textures)
++			if (std::find(tex.shared.cbegin(), tex.shared.cend(), effect_index) != tex.shared.cend() &&
++				std::none_of(tex.shared.cbegin(), tex.shared.cend(), [this](size_t i) { return _effects[i].created; }))
++				destroy_texture(tex);
++	}
++}
++
+ bool reshade::runtime::create_effect(size_t effect_index, size_t permutation_index)
+ {
+ 	effect &effect = _effects[effect_index];
+@@ -2245,6 +2291,10 @@ bool reshade::runtime::create_effect(size_t effect_index, size_t permutation_ind
+ 		if (std::find(tex.shared.cbegin(), tex.shared.cend(), effect_index) == tex.shared.cend())
+ 			continue;
+ 
++		// OptiShade: declared, but no pass of any effect that has it reads or writes it
++		if (tex.resource == 0 && std::none_of(tex.shared.cbegin(), tex.shared.cend(), [&](size_t i) { return uses_texture(_effects[i], tex.unique_name); }))
++			continue;
++
+ 		if (tex.resource != 0)
+ 		{
+ 			if (!(tex.render_target && tex.rtv[0] == 0) &&
+@@ -2852,6 +2902,7 @@ bool reshade::runtime::create_effect(size_t effect_index, size_t permutation_ind
+ 		_device->update_descriptor_tables(static_cast<uint32_t>(descriptor_writes.size()), descriptor_writes.data());
+ 
+ 	effect.created = true;
++	effect.last_rendered = std::chrono::high_resolution_clock::now(); // OptiShade
+ 
+ 	load_textures(effect_index);
+ 
+@@ -3691,6 +3742,8 @@ exit_failure:
+ 
+ void reshade::runtime::update_effects()
+ {
++	free_unused_effects(); // OptiShade
++
+ 	// Delay first load to the first render call to avoid loading while the application is still initializing
+ 	if (_frame_count == 0 && !_no_reload_on_init)
+ 		reload_effects();
+@@ -4097,6 +4150,7 @@ void reshade::runtime::render_effects(api::command_list *cmd_list, api::resource
+ }
+ void reshade::runtime::render_technique(technique &tech, api::command_list *cmd_list, api::resource back_buffer_resource, api::resource_view back_buffer_rtv, api::resource_view back_buffer_rtv_srgb, size_t permutation_index)
+ {
++	_effects[tech.effect_index].last_rendered = _last_present_time; // OptiShade
+ 	const effect &effect = _effects[tech.effect_index];
+ 	const effect::permutation &permutation = effect.permutations[permutation_index];
+ 
+diff --git a/source/runtime.hpp b/source/runtime.hpp
+--- a/source/runtime.hpp
++++ b/source/runtime.hpp
+@@ -66,6 +66,9 @@ namespace reshade
+ 
+ 		// OptiShade: the effects that failed to compile, one a line: file, tab, why. The first line is "loading" or "ready".
+ 		std::string failed_effects() const;
++		// OptiShade: graphics memory of effects that aren't used
++		static bool uses_texture(const effect &effect, const std::string &unique_name);
++		void free_unused_effects();
+ 		// OptiShade: another look, and the one before stays as it was last saved.
+ 		bool switch_look(const std::filesystem::path &look);
+ 		// OptiShade: what is on now under a new name, which is the look from then on. The one before stays as it was saved.
+diff --git a/source/runtime_internal.hpp b/source/runtime_internal.hpp
+--- a/source/runtime_internal.hpp
++++ b/source/runtime_internal.hpp
+@@ -214,6 +214,7 @@ namespace reshade
+ 		bool addon = false;
+ 
+ 		unsigned int rendering = 0;
++		std::chrono::high_resolution_clock::time_point last_rendered = {}; // OptiShade
+ 		bool skipped = false;
+ 		bool created = false;
+ 		bool compiled = false;

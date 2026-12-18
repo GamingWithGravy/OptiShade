@@ -1,0 +1,26 @@
+{
+  "name": "@optishade/launcher-demo",
+  "version": "1.0.146",
+  "private": true,
+  "main": "src/main/index.cjs",
+  "description": "Local Electron demo for OptiShade components and launcher workflows.",
+  "scripts": {
+    "dev": "electron ."
+  },
+  "dependencies": {
+    "@optishade/local-demo-systems": "1.0.0",
+    "@optishade/local-test-systems": "1.0.0",
+    "@optishade/game-preflight": "1.0.0",
+    "@optishade/game-library": "1.0.0",
+    "@optishade/system-info": "1.0.0",
+    "@optishade/fusion-planner": "1.0.0",
+    "@optishade/game-installer": "1.0.0",
+    "@optishade/app-update": "1.0.0",
+    "@optishade/app-setup": "1.0.0",
+    "@optishade/i18n": "1.0.0",
+    "@optishade/cache-cleaner": "1.0.0"
+  },
+  "devDependencies": {
+    "electron": "45.3.2"
+  }
+}

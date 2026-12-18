@@ -1,0 +1,22 @@
+{
+  "id": "airbornegeek",
+  "kind": "look",
+  "displayName": "AirborneGeek v4",
+  "author": "AirborneGeek",
+  "file": "AirborneGeek_v4.ini",
+  "description": "AirborneGeek's own look: cooler colour temperature, shaped shadows, midtones and highlights, and slightly lower saturation.",
+  "cover": "airbornegeek",
+  "games": ["FlightSimulator.exe", "FlightSimulator2024.exe"],
+  "gamesLabel": "Microsoft Flight Simulator",
+  "effectPacks": [
+    "prod80",
+    "anagrama"
+  ],
+  "links": [
+    {
+      "id": "video",
+      "label": "Settings Tutorial",
+      "url": "https://www.youtube.com/watch?v=rA8vCe1Z9kU&t=0s"
+    }
+  ]
+}

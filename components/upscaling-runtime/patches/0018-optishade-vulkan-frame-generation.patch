@@ -1,0 +1,2572 @@
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -68,6 +68,7 @@ bool Config::Reload(std::filesystem::path iniPath)
+         // Frame Generation
+         {
+             FGEnabled.set_from_config(readBool("FrameGen", "Enabled"));
++            FGVulkanPresent.set_from_config(readBool("FrameGen", "VulkanPresent"));
+             FGDebugView.set_from_config(readBool("FrameGen", "DebugView"));
+ 
+             if (auto FGInputString = readString("FrameGen", "FGInput"); FGInputString.has_value())
+@@ -995,6 +996,8 @@ bool Config::SaveIni(std::filesystem::path destination)
+     // Frame Generation
+     {
+         ini.SetValue("FrameGen", "Enabled", GetBoolValue(Instance()->FGEnabled.value_for_config()).c_str());
++        ini.SetValue("FrameGen", "VulkanPresent",
++                     GetBoolValue(Instance()->FGVulkanPresent.value_for_config()).c_str());
+         // Discard settings from removed fork-only frame-generation extensions.
+         ini.Delete("FrameGen", "External");
+         for (const auto* key : { "AdaBlackwellKernels", "AmpereMfgUnlock", "AmpereMfgMaxFrames", "AmpereMfgKernelImage",
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -645,6 +645,7 @@ class Config
+ 
+     // OptiFG
+     CustomOptional<bool> FGEnabled { false };
++    CustomOptional<bool> FGVulkanPresent { false }; // OptiShade: frame generation in Vulkan games, through DX12
+     CustomOptional<bool> FGUseMutexForSwapchain { true };
+     CustomOptional<bool> FGMakeMVCopy { true };
+     CustomOptional<bool> FGMakeDepthCopy { true };
+diff --git a/OptiScaler/OptiScaler.vcxproj b/OptiScaler/OptiScaler.vcxproj
+--- a/OptiScaler/OptiScaler.vcxproj
++++ b/OptiScaler/OptiScaler.vcxproj
+@@ -482,6 +482,9 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClInclude Include="dlssnr\DlssNr_FinishedPictureBridge_Dx11.h" />
+     <ClInclude Include="with_dx12\with_dx12.h" />
+     <ClInclude Include="with_dx12\dx11_with_dx12_sc.h" />
++    <ClInclude Include="with_dx12\vk_with_dx12_sc.h" />
++    <ClInclude Include="misc\optishade_vulkan_inputs.h" />
++    <ClInclude Include="misc\optishade_unwrap.h" />
+     <ClInclude Include="misc\HiddenWindow.h" />
+     <ClInclude Include="wrapped\wrapped_factory.h" />
+     <ClInclude Include="include\spdlog_sink\debug_sink.h" />
+@@ -744,6 +747,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClCompile Include="with_dx12\dx11_with_dx12.cpp" />
+     <ClCompile Include="with_dx12\with_dx12.cpp" />
+     <ClCompile Include="with_dx12\dx11_with_dx12_sc.cpp" />
++    <ClCompile Include="with_dx12\vk_with_dx12_sc.cpp" />
++    <ClCompile Include="misc\optishade_vulkan_inputs.cpp" />
+     <ClCompile Include="wrapped\wrapped_factory.cpp" />
+     <ClCompile Include="inputs\FG\FSR3_Dx12_FG.cpp" />
+     <ClCompile Include="inputs\FG\Streamline_Inputs_Dx12.cpp" />
+diff --git a/OptiScaler/State.h b/OptiScaler/State.h
+--- a/OptiScaler/State.h
++++ b/OptiScaler/State.h
+@@ -85,6 +85,7 @@ enum class SwapchainInteropApi : uint32_t
+ {
+     None,
+     Dx11wDx12,
++    VkwDx12, // OptiShade: a Vulkan game presented through a DX12 swapchain
+ };
+ 
+ enum class ColorTransfer : uint32_t
+@@ -311,7 +312,7 @@ class State
+ 
+     // Vulkan stuff
+     bool vulkanCreatingSC = false;
+-    bool creatingD3DDevice = false;
++    inline static thread_local bool creatingD3DDevice = false; // OptiShade: for the thread that creates it
+     bool vulkanSkipHooks = false;
+     VkInstance VulkanInstance = nullptr;
+ 
+@@ -530,29 +531,39 @@ class ScopedSkipHeapCapture
+ class ScopedSkipVulkanHooks
+ {
+   private:
+-    bool previousState;
++    // OptiShade: two threads in this at once left the flag on for good when the first one was done first.
++    inline static std::atomic<int> depth = 0;
+ 
+   public:
+     ScopedSkipVulkanHooks()
+     {
+-        previousState = State::Instance().vulkanSkipHooks;
++        depth++;
+         State::Instance().vulkanSkipHooks = true;
+     }
+-    ~ScopedSkipVulkanHooks() { State::Instance().vulkanSkipHooks = previousState; }
++    ~ScopedSkipVulkanHooks()
++    {
++        if (--depth == 0)
++            State::Instance().vulkanSkipHooks = false;
++    }
+ };
+ 
+ class ScopedVulkanCreatingSC
+ {
+   private:
+-    bool previousState;
++    // OptiShade: two threads in this at once left the flag on for good when the first one was done first.
++    inline static std::atomic<int> depth = 0;
+ 
+   public:
+     ScopedVulkanCreatingSC()
+     {
+-        previousState = State::Instance().vulkanCreatingSC;
++        depth++;
+         State::Instance().vulkanCreatingSC = true;
+     }
+-    ~ScopedVulkanCreatingSC() { State::Instance().vulkanCreatingSC = previousState; }
++    ~ScopedVulkanCreatingSC()
++    {
++        if (--depth == 0)
++            State::Instance().vulkanCreatingSC = false;
++    }
+ };
+ 
+ class ScopedCreatingD3DDevice
+diff --git a/OptiScaler/framegen/xefg/XeFG_Dx12.cpp b/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
+--- a/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
++++ b/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
+@@ -1,5 +1,6 @@
+ #include "pch.h"
+ #include "XeFG_Dx12.h"
++#include <misc/optishade_unwrap.h>
+ 
+ #include <hudfix/Hudfix_Dx11.h>
+ #include <hudfix/Hudfix_Dx12.h>
+@@ -37,27 +38,6 @@ void XeFG_Dx12::xefgLogCallback(const char* message, xefg_swapchain_logging_leve
+     }
+ }
+ 
+-// OptiShade: the effects runtime hands games its own wrapper around a device or queue. XeFG makes
+-// its own queues, lists and fences and submits them itself, so it gets the object underneath.
+-template <typename T> static T* OptiShadeUnwrap(T* object)
+-{
+-    static const GUID unwrapped = { 0x7f2c9a11, 0x3b4e, 0x4d6a, { 0x81, 0x2f, 0x5e, 0x9c, 0xd3, 0x7a, 0x1b, 0x42 } };
+-    IUnknown* inner = nullptr;
+-    if (object != nullptr && object->QueryInterface(unwrapped, (void**) &inner) == S_OK && inner != nullptr)
+-    {
+-        T* real = nullptr;
+-        if (inner->QueryInterface(IID_PPV_ARGS(&real)) == S_OK && real != nullptr)
+-        {
+-            // Both are kept alive by the wrapper the game holds.
+-            real->Release();
+-            inner->Release();
+-            return real;
+-        }
+-        inner->Release();
+-    }
+-    return object;
+-}
+-
+ bool XeFG_Dx12::CreateSwapchainContext(ID3D12Device* device)
+ {
+     if (XeFGProxy::Module() == nullptr && !XeFGProxy::InitXeFG())
+diff --git a/OptiScaler/hooks/DxgiFactory_Hooks.h b/OptiScaler/hooks/DxgiFactory_Hooks.h
+--- a/OptiScaler/hooks/DxgiFactory_Hooks.h
++++ b/OptiScaler/hooks/DxgiFactory_Hooks.h
+@@ -7,6 +7,8 @@
+ 
+ class DxgiFactoryHooks
+ {
++    friend class VkwDx12SC; // OptiShade
++
+   public:
+     static void HookToFactory(IDXGIFactory* pFactory);
+     static void HookToDLSSGFactory(IDXGIFactory* pFactory);
+diff --git a/OptiScaler/hooks/FG_Hooks.cpp b/OptiScaler/hooks/FG_Hooks.cpp
+--- a/OptiScaler/hooks/FG_Hooks.cpp
++++ b/OptiScaler/hooks/FG_Hooks.cpp
+@@ -1253,7 +1253,7 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
+     // OptiShade: Image Effects on the game's frame. Before the lock below: an effects add-on can
+     // run an upscaler of its own, which takes the same lock.
+     if (willPresent && fg != nullptr && state.activeFgOutput == FGOutput::XeFG &&
+-        state.swapchainInteropApi == SwapchainInteropApi::None && This == state.currentFGSwapchain)
++        state.swapchainInteropApi != SwapchainInteropApi::Dx11wDx12 && This == state.currentFGSwapchain)
+         OptiShadeEffectsHost::Present(This, state.currentFG->AppCommandQueue());
+ 
+     bool mutexUsed = false;
+@@ -1290,7 +1290,7 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
+     }
+ 
+     const bool xeFgGamePicture = state.activeFgOutput == FGOutput::XeFG &&
+-                                 state.swapchainInteropApi == SwapchainInteropApi::None &&
++                                 state.swapchainInteropApi != SwapchainInteropApi::Dx11wDx12 &&
+                                  This == state.currentFGSwapchain;
+     if (willPresent && fgFeatureActive)
+     {
+diff --git a/OptiScaler/hooks/Vulkan_Hooks.cpp b/OptiScaler/hooks/Vulkan_Hooks.cpp
+--- a/OptiScaler/hooks/Vulkan_Hooks.cpp
++++ b/OptiScaler/hooks/Vulkan_Hooks.cpp
+@@ -25,6 +25,11 @@
+ 
+ #include "Hook_Utils.h"
+ 
++#include <with_dx12/vk_with_dx12_sc.h> // OptiShade
++
++#include <mutex>
++#include <unordered_map>
++
+ // for menu rendering
+ static VkDevice _device = VK_NULL_HANDLE;
+ static VkInstance _instance = VK_NULL_HANDLE;
+@@ -38,6 +43,17 @@ PFN_vkCreateInstance o_vkCreateInstance = nullptr;
+ PFN_vkCreateWin32SurfaceKHR o_vkCreateWin32SurfaceKHR = nullptr;
+ PFN_vkQueuePresentKHR o_QueuePresentKHR = nullptr;
+ PFN_vkCreateSwapchainKHR o_CreateSwapchainKHR = nullptr;
++
++// OptiShade: Vulkan games presented through a DX12 swapchain (with_dx12/vk_with_dx12_sc.h)
++static PFN_vkDestroySwapchainKHR o_DestroySwapchainKHR = nullptr;
++static PFN_vkSetHdrMetadataEXT o_SetHdrMetadataEXT = nullptr;
++static PFN_vkGetSwapchainImagesKHR o_GetSwapchainImagesKHR = nullptr;
++static PFN_vkAcquireFullScreenExclusiveModeEXT o_AcquireFullScreenExclusiveModeEXT = nullptr;
++static PFN_vkReleaseFullScreenExclusiveModeEXT o_ReleaseFullScreenExclusiveModeEXT = nullptr;
++static VkDevice _interopDevice = VK_NULL_HANDLE;
++static VkPhysicalDevice _interopPD = VK_NULL_HANDLE;
++static std::mutex _surfacesMutex;
++static std::unordered_map<VkSurfaceKHR, HWND> _surfaces;
+ static PFN_vkGetInstanceProcAddr o_vkGetInstanceProcAddr = nullptr;
+ static PFN_vkGetDeviceProcAddr o_vkGetDeviceProcAddr = nullptr;
+ 
+@@ -51,6 +67,78 @@ PFN_vkAntiLagUpdateAMD VulkanHooks::o_vkAntiLagUpdateAMD = nullptr;
+ static VkResult hkvkQueuePresentKHR(VkQueue queue, const VkPresentInfoKHR* pPresentInfo);
+ static VkResult hkvkCreateSwapchainKHR(VkDevice device, const VkSwapchainCreateInfoKHR* pCreateInfo,
+                                        const VkAllocationCallbacks* pAllocator, VkSwapchainKHR* pSwapchain);
++static void hkvkDestroySwapchainKHR(VkDevice device, VkSwapchainKHR swapchain, const VkAllocationCallbacks* pAllocator);
++static void hkvkSetHdrMetadataEXT(VkDevice device, uint32_t swapchainCount, const VkSwapchainKHR* pSwapchains,
++                                  const VkHdrMetadataEXT* pMetadata);
++static VkResult hkvkAcquireFullScreenExclusiveModeEXT(VkDevice device, VkSwapchainKHR swapchain);
++static VkResult hkvkReleaseFullScreenExclusiveModeEXT(VkDevice device, VkSwapchainKHR swapchain);
++
++PFN_vkVoidFunction VulkanHooks::GetDeviceProcAddr(VkDevice device, const char* pName)
++{
++    return o_vkGetDeviceProcAddr != nullptr ? o_vkGetDeviceProcAddr(device, pName) : vkGetDeviceProcAddr(device, pName);
++}
++
++PFN_vkVoidFunction VulkanHooks::GetInstanceProcAddr(VkInstance instance, const char* pName)
++{
++    return o_vkGetInstanceProcAddr != nullptr ? o_vkGetInstanceProcAddr(instance, pName)
++                                              : vkGetInstanceProcAddr(instance, pName);
++}
++
++// OptiShade: the shared fences are timeline semaphores, which a device only has when asked for. The game's own
++// feature structs are changed when it has them (and put back afterwards), else one is added.
++class TimelineSemaphores
++{
++    VkPhysicalDeviceTimelineSemaphoreFeatures _features {
++        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES
++    };
++    VkBool32* _changed = nullptr;
++
++  public:
++    bool Enable(VkPhysicalDevice physicalDevice, VkDeviceCreateInfo& createInfo)
++    {
++        if (o_vkGetPhysicalDeviceFeatures2 == nullptr)
++            return false;
++
++        VkPhysicalDeviceFeatures2 supported { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 };
++        supported.pNext = &_features;
++        o_vkGetPhysicalDeviceFeatures2(physicalDevice, &supported);
++        _features.pNext = nullptr;
++
++        if (_features.timelineSemaphore != VK_TRUE)
++            return false;
++
++        for (auto it = (VkBaseOutStructure*) createInfo.pNext; it != nullptr; it = it->pNext)
++        {
++            VkBool32* feature = nullptr;
++
++            if (it->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES)
++                feature = &((VkPhysicalDeviceVulkan12Features*) it)->timelineSemaphore;
++            else if (it->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES)
++                feature = &((VkPhysicalDeviceTimelineSemaphoreFeatures*) it)->timelineSemaphore;
++
++            if (feature == nullptr)
++                continue;
++
++            if (*feature != VK_TRUE)
++            {
++                *feature = VK_TRUE;
++                _changed = feature;
++            }
++
++            return true;
++        }
++
++        _features.pNext = (void*) createInfo.pNext;
++        createInfo.pNext = &_features;
++        return true;
++    }
++
++    ~TimelineSemaphores()
++    {
++        if (_changed != nullptr)
++            *_changed = VK_FALSE;
++    }
++};
+ 
+ static void HookDevice(VkDevice InDevice)
+ {
+@@ -62,6 +150,18 @@ static void HookDevice(VkDevice InDevice)
+     o_QueuePresentKHR = (PFN_vkQueuePresentKHR) (vkGetDeviceProcAddr(InDevice, "vkQueuePresentKHR"));
+     o_CreateSwapchainKHR = (PFN_vkCreateSwapchainKHR) (vkGetDeviceProcAddr(InDevice, "vkCreateSwapchainKHR"));
+ 
++    if (InDevice == _interopDevice)
++    {
++        o_GetSwapchainImagesKHR =
++            (PFN_vkGetSwapchainImagesKHR) vkGetDeviceProcAddr(InDevice, "vkGetSwapchainImagesKHR");
++        o_DestroySwapchainKHR = (PFN_vkDestroySwapchainKHR) vkGetDeviceProcAddr(InDevice, "vkDestroySwapchainKHR");
++        o_SetHdrMetadataEXT = (PFN_vkSetHdrMetadataEXT) vkGetDeviceProcAddr(InDevice, "vkSetHdrMetadataEXT");
++        o_AcquireFullScreenExclusiveModeEXT = (PFN_vkAcquireFullScreenExclusiveModeEXT) vkGetDeviceProcAddr(
++            InDevice, "vkAcquireFullScreenExclusiveModeEXT");
++        o_ReleaseFullScreenExclusiveModeEXT = (PFN_vkReleaseFullScreenExclusiveModeEXT) vkGetDeviceProcAddr(
++            InDevice, "vkReleaseFullScreenExclusiveModeEXT");
++    }
++
+     if (o_CreateSwapchainKHR)
+     {
+         LOG_DEBUG("Hooking VkDevice");
+@@ -76,12 +176,29 @@ static void HookDevice(VkDevice InDevice)
+         if (o_CreateSwapchainKHR != nullptr)
+             DetourAttach(&(PVOID&) o_CreateSwapchainKHR, hkvkCreateSwapchainKHR);
+ 
++        if (o_DestroySwapchainKHR != nullptr)
++            DetourAttach(&(PVOID&) o_DestroySwapchainKHR, hkvkDestroySwapchainKHR);
++
++        if (o_SetHdrMetadataEXT != nullptr)
++            DetourAttach(&(PVOID&) o_SetHdrMetadataEXT, hkvkSetHdrMetadataEXT);
++
++        if (o_AcquireFullScreenExclusiveModeEXT != nullptr)
++            DetourAttach(&(PVOID&) o_AcquireFullScreenExclusiveModeEXT, hkvkAcquireFullScreenExclusiveModeEXT);
++
++        if (o_ReleaseFullScreenExclusiveModeEXT != nullptr)
++            DetourAttach(&(PVOID&) o_ReleaseFullScreenExclusiveModeEXT, hkvkReleaseFullScreenExclusiveModeEXT);
++
+         auto detourResult = DetourTransactionCommit();
+         if (detourResult != NO_ERROR)
+         {
+             LOG_ERROR("Failed to hook VkDevice, error code: {:X}", detourResult);
+             o_QueuePresentKHR = nullptr;
+             o_CreateSwapchainKHR = nullptr;
++            o_DestroySwapchainKHR = nullptr;
++            o_SetHdrMetadataEXT = nullptr;
++            o_AcquireFullScreenExclusiveModeEXT = nullptr;
++            o_ReleaseFullScreenExclusiveModeEXT = nullptr;
++            _interopDevice = VK_NULL_HANDLE;
+         }
+     }
+ }
+@@ -101,6 +218,11 @@ static VkResult hkvkCreateWin32SurfaceKHR(VkInstance instance, const VkWin32Surf
+     {
+         MenuOverlayVk::DestroyVulkanObjects(false);
+ 
++        {
++            std::scoped_lock lock(_surfacesMutex);
++            _surfaces[*pSurface] = pCreateInfo->hwnd;
++        }
++
+         _instance = instance;
+         State::Instance().VulkanInstance = instance;
+         LOG_DEBUG("_instance captured: {0:X}", (UINT64) _instance);
+@@ -124,6 +246,21 @@ static VkResult hkvkCreateInstance(const VkInstanceCreateInfo* pCreateInfo, cons
+ 
+     VulkanSpoofing::hkvkCreateInstance(&localCreateInfo, pAllocator, pInstance);
+ 
++    // OptiShade: presenting through DX12 uses Vulkan 1.2 functions
++    VkApplicationInfo appInfo { VK_STRUCTURE_TYPE_APPLICATION_INFO };
++    if (VkwDx12SC::Wanted() && !State::Instance().creatingD3DDevice)
++    {
++        if (localCreateInfo.pApplicationInfo != nullptr)
++            appInfo = *localCreateInfo.pApplicationInfo;
++
++        if (appInfo.apiVersion < VK_API_VERSION_1_2)
++        {
++            LOG_INFO("Raising the Vulkan version for frame generation");
++            appInfo.apiVersion = VK_API_VERSION_1_2;
++            localCreateInfo.pApplicationInfo = &appInfo;
++        }
++    }
++
+     VkResult result;
+     {
+         ScopedSkipSpoofingGlobal skipSpoofingGlobal {};
+@@ -235,8 +372,28 @@ static VkResult hkvkCreateDevice(VkPhysicalDevice physicalDevice, const VkDevice
+         }
+     }
+ 
++    // OptiShade: the device the game's frames are shared from
++    TimelineSemaphores timelineSemaphores;
++    bool interopDevice = false;
++
++    if (VkwDx12SC::Wanted() && !State::Instance().creatingD3DDevice)
++    {
++        interopDevice = timelineSemaphores.Enable(physicalDevice, localCreteInfo);
++
++        if (!interopDevice)
++            LOG_WARN("Timeline semaphores aren't supported, frame generation stays off");
++    }
++
+     auto result = o_vkCreateDevice(physicalDevice, &localCreteInfo, pAllocator, pDevice);
+ 
++    if (result == VK_SUCCESS && interopDevice)
++    {
++        _interopDevice = *pDevice;
++        _interopPD = physicalDevice;
++        VkwDx12SC::DeviceCreated(*pDevice, &localCreteInfo);
++        HookDevice(*pDevice);
++    }
++
+     if (Config::Instance()->DlssNrEnabled.value_or_default())
+         LOG_INFO("DLSS-NR Vulkan: vkCreateDevice returned {} with {} extensions requested", (int) result,
+                  localCreteInfo.enabledExtensionCount);
+@@ -304,6 +461,77 @@ static VkResult hkvkQueuePresentKHR(VkQueue queue, const VkPresentInfoKHR* pPres
+ {
+     LOG_FUNC();
+ 
++    // OptiShade: the DX12 swapchain presents this one, with the menu and limits of DX12 games
++    if (pPresentInfo != nullptr && pPresentInfo->swapchainCount == 1 &&
++        VkwDx12SC::OwnsSwapchain(pPresentInfo->pSwapchains[0]))
++    {
++        VkPresentInfoKHR interopPresentInfo = *pPresentInfo;
++        DlssNr::FinishedVkPresent(queue, &interopPresentInfo);
++        auto interopResult = VkwDx12SC::QueuePresent(queue, &interopPresentInfo);
++        LOG_FUNC_RESULT(interopResult);
++        return interopResult;
++    }
++
++    if (VkwDx12SC::Active())
++    {
++        uint32_t ours = UINT32_MAX;
++
++        for (uint32_t i = 0; pPresentInfo != nullptr && i < pPresentInfo->swapchainCount; i++)
++        {
++            if (VkwDx12SC::OwnsSwapchain(pPresentInfo->pSwapchains[i]))
++                ours = i;
++        }
++
++        // The game's other windows
++        if (ours == UINT32_MAX)
++        {
++            ScopedVulkanCreatingSC otherWindows {};
++            return o_QueuePresentKHR(queue, pPresentInfo);
++        }
++
++        // Several windows in one present: the others first, waiting for the frame, then ours. A semaphore is only
++        // waited for once, and ours is copied on the same queue after them.
++        std::vector<VkSwapchainKHR> swapchains;
++        std::vector<uint32_t> indices;
++
++        for (uint32_t i = 0; i < pPresentInfo->swapchainCount; i++)
++        {
++            if (i == ours)
++                continue;
++
++            swapchains.push_back(pPresentInfo->pSwapchains[i]);
++            indices.push_back(pPresentInfo->pImageIndices[i]);
++        }
++
++        std::vector<VkResult> otherResults(swapchains.size(), VK_SUCCESS);
++        VkPresentInfoKHR others = *pPresentInfo;
++        others.pNext = nullptr;
++        others.swapchainCount = (uint32_t) swapchains.size();
++        others.pSwapchains = swapchains.data();
++        others.pImageIndices = indices.data();
++        others.pResults = otherResults.data();
++        VkResult result;
++        {
++            ScopedVulkanCreatingSC otherWindows {};
++            result = o_QueuePresentKHR(queue, &others);
++        }
++
++        VkPresentInfoKHR own { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
++        own.swapchainCount = 1;
++        own.pSwapchains = &pPresentInfo->pSwapchains[ours];
++        own.pImageIndices = &pPresentInfo->pImageIndices[ours];
++
++        auto ownResult = VkwDx12SC::QueuePresent(queue, &own);
++
++        if (pPresentInfo->pResults != nullptr)
++        {
++            for (uint32_t i = 0, other = 0; i < pPresentInfo->swapchainCount; i++)
++                pPresentInfo->pResults[i] = i == ours ? ownResult : otherResults[other++];
++        }
++
++        return result != VK_SUCCESS ? result : ownResult;
++    }
++
+     // get upscaler time
+     UpscalerTimeVk::ReadUpscalingTime(_device);
+ 
+@@ -363,6 +591,40 @@ static VkResult hkvkCreateSwapchainKHR(VkDevice device, const VkSwapchainCreateI
+                 capabilities.supportedUsageFlags & (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+         pCreateInfo = &nrCreateInfo;
+     }
++
++    // OptiShade: the game's frames go through a DX12 swapchain
++    if (device == _interopDevice && pCreateInfo != nullptr && pSwapchain != nullptr &&
++        !State::Instance().vulkanSkipHooks && o_DestroySwapchainKHR != nullptr)
++    {
++        HWND hwnd = nullptr;
++        {
++            std::scoped_lock lock(_surfacesMutex);
++            if (auto it = _surfaces.find(pCreateInfo->surface); it != _surfaces.end())
++                hwnd = it->second;
++        }
++
++        VkwDx12SC::Functions functions {};
++        functions.CreateWin32Surface = o_vkCreateWin32SurfaceKHR;
++        functions.CreateSwapchain = o_CreateSwapchainKHR;
++        functions.DestroySwapchain = o_DestroySwapchainKHR;
++        functions.GetSwapchainImages = o_GetSwapchainImagesKHR;
++        functions.QueuePresent = o_QueuePresentKHR;
++
++        VkResult interopResult = VK_SUCCESS;
++        if (VkwDx12SC::CreateSwapchain(device, _interopPD, _instance, hwnd, pCreateInfo, pAllocator, functions,
++                                       pSwapchain, interopResult))
++        {
++            State::Instance().screenWidth = static_cast<float>(pCreateInfo->imageExtent.width);
++            State::Instance().screenHeight = static_cast<float>(pCreateInfo->imageExtent.height);
++
++            if (interopResult == VK_SUCCESS && prepareNr)
++                DlssNr::FinishedVkSwapchain(device, *pSwapchain, *pCreateInfo);
++
++            LOG_FUNC_RESULT(interopResult);
++            return interopResult;
++        }
++    }
++
+     ScopedVulkanCreatingSC scopedVulkanCreatingSC {};
+     VkResult result = VK_SUCCESS;
+     {
+@@ -425,13 +687,48 @@ static VkResult hkvkCreateSwapchainKHR(VkDevice device, const VkSwapchainCreateI
+         _device = device;
+         LOG_DEBUG("_device captured: {0:X}", (UINT64) _device);
+ 
+-        MenuOverlayVk::CreateSwapchain(device, _PD, _instance, _hwnd, pCreateInfo, pAllocator, pSwapchain);
++        // OptiShade: the menu is in the window presented through DX12, not in the game's other windows
++        if (!VkwDx12SC::Active())
++            MenuOverlayVk::CreateSwapchain(device, _PD, _instance, _hwnd, pCreateInfo, pAllocator, pSwapchain);
+     }
+ 
+     LOG_FUNC_RESULT(result);
+     return result;
+ }
+ 
++VALIDATE_HOOK(hkvkDestroySwapchainKHR, PFN_vkDestroySwapchainKHR)
++static void hkvkDestroySwapchainKHR(VkDevice device, VkSwapchainKHR swapchain, const VkAllocationCallbacks* pAllocator)
++{
++    if (!VkwDx12SC::DestroySwapchain(device, swapchain, pAllocator))
++        o_DestroySwapchainKHR(device, swapchain, pAllocator);
++}
++
++VALIDATE_HOOK(hkvkSetHdrMetadataEXT, PFN_vkSetHdrMetadataEXT)
++static void hkvkSetHdrMetadataEXT(VkDevice device, uint32_t swapchainCount, const VkSwapchainKHR* pSwapchains,
++                                  const VkHdrMetadataEXT* pMetadata)
++{
++    for (uint32_t i = 0; i < swapchainCount; i++)
++    {
++        if (VkwDx12SC::OwnsSwapchain(pSwapchains[i]))
++            VkwDx12SC::SetHdrMetadata(pSwapchains[i], &pMetadata[i]);
++        else
++            o_SetHdrMetadataEXT(device, 1, &pSwapchains[i], &pMetadata[i]);
++    }
++}
++
++// The DX12 swapchain shows the picture in the game's window: there is no exclusive full screen to take.
++VALIDATE_HOOK(hkvkAcquireFullScreenExclusiveModeEXT, PFN_vkAcquireFullScreenExclusiveModeEXT)
++static VkResult hkvkAcquireFullScreenExclusiveModeEXT(VkDevice device, VkSwapchainKHR swapchain)
++{
++    return VkwDx12SC::OwnsSwapchain(swapchain) ? VK_SUCCESS : o_AcquireFullScreenExclusiveModeEXT(device, swapchain);
++}
++
++VALIDATE_HOOK(hkvkReleaseFullScreenExclusiveModeEXT, PFN_vkReleaseFullScreenExclusiveModeEXT)
++static VkResult hkvkReleaseFullScreenExclusiveModeEXT(VkDevice device, VkSwapchainKHR swapchain)
++{
++    return VkwDx12SC::OwnsSwapchain(swapchain) ? VK_SUCCESS : o_ReleaseFullScreenExclusiveModeEXT(device, swapchain);
++}
++
+ VALIDATE_HOOK(hkvkGetInstanceProcAddr, PFN_vkGetInstanceProcAddr)
+ PFN_vkVoidFunction hkvkGetInstanceProcAddr(VkInstance instance, const char* pName)
+ {
+@@ -583,6 +880,18 @@ void VulkanHooks::Unhook()
+     if (o_CreateSwapchainKHR != nullptr)
+         DetourDetach(&(PVOID&) o_CreateSwapchainKHR, hkvkCreateSwapchainKHR);
+ 
++    if (o_DestroySwapchainKHR != nullptr)
++        DetourDetach(&(PVOID&) o_DestroySwapchainKHR, hkvkDestroySwapchainKHR);
++
++    if (o_SetHdrMetadataEXT != nullptr)
++        DetourDetach(&(PVOID&) o_SetHdrMetadataEXT, hkvkSetHdrMetadataEXT);
++
++    if (o_AcquireFullScreenExclusiveModeEXT != nullptr)
++        DetourDetach(&(PVOID&) o_AcquireFullScreenExclusiveModeEXT, hkvkAcquireFullScreenExclusiveModeEXT);
++
++    if (o_ReleaseFullScreenExclusiveModeEXT != nullptr)
++        DetourDetach(&(PVOID&) o_ReleaseFullScreenExclusiveModeEXT, hkvkReleaseFullScreenExclusiveModeEXT);
++
+     if (o_vkCreateDevice != nullptr)
+         DetourDetach(&(PVOID&) o_vkCreateDevice, hkvkCreateDevice);
+ 
+diff --git a/OptiScaler/hooks/Vulkan_Hooks.h b/OptiScaler/hooks/Vulkan_Hooks.h
+--- a/OptiScaler/hooks/Vulkan_Hooks.h
++++ b/OptiScaler/hooks/Vulkan_Hooks.h
+@@ -8,6 +8,10 @@ class VulkanHooks
+     static PFN_vkSignalSemaphore o_vkSignalSemaphore;
+     static PFN_vkAntiLagUpdateAMD o_vkAntiLagUpdateAMD;
+ 
++    // OptiShade: the real ones, without the hooks above
++    static PFN_vkVoidFunction GetDeviceProcAddr(VkDevice device, const char* pName);
++    static PFN_vkVoidFunction GetInstanceProcAddr(VkInstance instance, const char* pName);
++
+     static void Hook(HMODULE vulkan1);
+     static void Unhook();
+ };
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -88,6 +88,9 @@ std::string xefgProblem()
+     auto* fg = state.currentFG;
+     if (state.currentFGSwapchain == nullptr || fg == nullptr)
+         return "Not started with the game's display";
++    // A Vulkan game presented through DX12 gets its inputs from OptiShade, not from an upscaler.
++    if (state.swapchainInteropApi == SwapchainInteropApi::VkwDx12)
++        return "";
+     IFeature* feature = state.currentFeature;
+     if (feature == nullptr || feature->IsFrozen())
+         return "Turn on DLSS, FSR or XeSS in the game's graphics settings";
+@@ -200,12 +203,21 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         return put(out, capacity, state.currentFG && state.currentFG->IsActive() && !state.currentFG->IsPaused() ? "1" : "0");
+     if (k == "fg.running")
+         return put(out, capacity, std::to_string(state.currentFG ? state.currentFG->GetInterpolatedFrameCount() + 1 : 0));
++    // What frames are made from: the upscaler, or the finished picture alone (Vulkan games without one).
++    if (k == "fg.inputs")
++        return put(out, capacity,
++                   config->FGVulkanPresent.value_or_default() &&
++                           (state.currentFeature == nullptr || state.currentFeature->IsFrozen())
++                       ? "picture"
++                       : "upscaler");
+     if (k == "fg.problem")
+         return put(out, capacity, xefgRoute() ? xefgProblem() : "");
+ 
+     if (k == "upscaler.api")
+     {
+-        const API api = state.swapchainApi != API::NotSelected ? state.swapchainApi : state.api;
++        const API api = state.swapchainInteropApi == SwapchainInteropApi::VkwDx12 ? API::Vulkan
++                        : state.swapchainApi != API::NotSelected                    ? state.swapchainApi
++                                                                                 : state.api;
+         return put(out, capacity, api == API::DX11 ? "DirectX 11" : api == API::DX12 ? "DirectX 12" : api == API::Vulkan ? "Vulkan" : "");
+     }
+ 
+diff --git a/OptiScaler/misc/optishade_unwrap.h b/OptiScaler/misc/optishade_unwrap.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_unwrap.h
+@@ -0,0 +1,24 @@
++#pragma once
++
++#include <unknwn.h>
++
++// OptiShade: the effects runtime hands games its own wrapper around a device or queue. XeFG makes
++// its own queues, lists and fences and submits them itself, so it gets the object underneath.
++template <typename T> inline T* OptiShadeUnwrap(T* object)
++{
++    static const GUID unwrapped = { 0x7f2c9a11, 0x3b4e, 0x4d6a, { 0x81, 0x2f, 0x5e, 0x9c, 0xd3, 0x7a, 0x1b, 0x42 } };
++    IUnknown* inner = nullptr;
++    if (object != nullptr && object->QueryInterface(unwrapped, (void**) &inner) == S_OK && inner != nullptr)
++    {
++        T* real = nullptr;
++        if (inner->QueryInterface(IID_PPV_ARGS(&real)) == S_OK && real != nullptr)
++        {
++            // Both are kept alive by the wrapper the game holds.
++            real->Release();
++            inner->Release();
++            return real;
++        }
++        inner->Release();
++    }
++    return object;
++}
+diff --git a/OptiScaler/misc/optishade_vulkan_inputs.cpp b/OptiScaler/misc/optishade_vulkan_inputs.cpp
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_vulkan_inputs.cpp
+@@ -0,0 +1,132 @@
++#include "pch.h"
++#include "optishade_vulkan_inputs.h"
++#include "optishade_unwrap.h"
++
++#include <Config.h>
++#include <State.h>
++#include <framegen/IFGFeature_Dx12.h>
++
++namespace
++{
++ID3D12Resource* depth = nullptr;
++ID3D12Resource* motion = nullptr;
++uint32_t inputWidth = 0;
++uint32_t inputHeight = 0;
++
++// Committed textures start cleared: depth 0 is the far plane (inverted depth), motion 0 is no motion.
++ID3D12Resource* Texture(ID3D12Device* device, DXGI_FORMAT format)
++{
++    D3D12_HEAP_PROPERTIES heap {};
++    heap.Type = D3D12_HEAP_TYPE_DEFAULT;
++
++    D3D12_RESOURCE_DESC desc {};
++    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
++    desc.Width = inputWidth;
++    desc.Height = inputHeight;
++    desc.DepthOrArraySize = 1;
++    desc.MipLevels = 1;
++    desc.Format = format;
++    desc.SampleDesc.Count = 1;
++
++    ID3D12Resource* texture = nullptr;
++    auto result = device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc,
++                                                  D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, nullptr,
++                                                  IID_PPV_ARGS(&texture));
++    if (FAILED(result))
++        LOG_ERROR("Can't create a frame generation input: {:X}", (UINT) result);
++
++    return texture;
++}
++
++bool Prepare(ID3D12Device* device, uint32_t width, uint32_t height)
++{
++    // Half size: XeSS takes inputs smaller than the picture, and they hold nothing yet.
++    const auto w = std::max(width / 2, 1u);
++    const auto h = std::max(height / 2, 1u);
++
++    if (depth != nullptr && motion != nullptr && inputWidth == w && inputHeight == h)
++        return true;
++
++    OptiShadeVulkanInputs::Release();
++    inputWidth = w;
++    inputHeight = h;
++    depth = Texture(device, DXGI_FORMAT_R32_FLOAT);
++    motion = Texture(device, DXGI_FORMAT_R16G16_FLOAT);
++    return depth != nullptr && motion != nullptr;
++}
++
++bool Set(IFGFeature_Dx12* fg, FG_ResourceType type, ID3D12Resource* resource)
++{
++    Dx12Resource input {};
++    input.type = type;
++    input.resource = resource;
++    input.width = inputWidth;
++    input.height = inputHeight;
++    input.cmdList = fg->GetUICommandList();
++    input.state = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE;
++    input.validity = FG_ResourceValidity::UntilPresent;
++    return fg->SetResource(&input);
++}
++} // namespace
++
++void OptiShadeVulkanInputs::Tag(ID3D12Device* device, ID3D12CommandQueue* queue, uint32_t width, uint32_t height)
++{
++    auto& state = State::Instance();
++    auto fg = state.currentFG;
++
++    if (fg == nullptr || device == nullptr || state.swapchainInteropApi != SwapchainInteropApi::VkwDx12 ||
++        state.activeFgInput != FGInput::Upscaler || state.isShuttingDown)
++    {
++        return;
++    }
++
++    // An upscaler that runs on the game's picture gives frame generation its own depth and motion, inside the present.
++    if (state.currentFeature != nullptr && !state.currentFeature->IsFrozen())
++        return;
++
++    // Image Effects wrap the device; frame generation submits its own lists to the queue underneath.
++    device = OptiShadeUnwrap(device);
++
++    FG_Constants constants {};
++    constants.displayWidth = width;
++    constants.displayHeight = height;
++    constants.flags |= FG_Flags::InvertedDepth;
++
++    fg->EvaluateState(device, constants);
++
++    if (!Config::Instance()->FGEnabled.value_or_default() || !Prepare(device, width, height))
++        return;
++
++    fg->StartNewFrame();
++    fg->SetCameraValues(10000.0f, 0.1f, 1.0471976f, (float) width / (float) height);
++    fg->SetFrameTimeDelta(state.lastFGFrameTime);
++    fg->SetMVScale(1.0f, 1.0f);
++    fg->SetJitter(0.0f, 0.0f);
++    fg->SetReset(0);
++    fg->SetInterpolationRect(width, height);
++
++    if (!fg->IsActive() || fg->IsPaused())
++        return;
++
++    static bool said = false;
++    if (!said)
++    {
++        said = true;
++        LOG_WARN("Frame generation running in a Vulkan game, {}x{}, {} generated per game frame", width, height,
++                 Config::Instance()->FGXeFGInterpolationCount.value_or_default());
++    }
++
++    Set(fg, FG_ResourceType::Velocity, motion);
++    Set(fg, FG_ResourceType::Depth, depth);
++}
++
++void OptiShadeVulkanInputs::Release()
++{
++    for (auto texture : { &depth, &motion })
++    {
++        if (*texture != nullptr)
++            (*texture)->Release();
++
++        *texture = nullptr;
++    }
++}
+diff --git a/OptiScaler/misc/optishade_vulkan_inputs.h b/OptiScaler/misc/optishade_vulkan_inputs.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_vulkan_inputs.h
+@@ -0,0 +1,17 @@
++#pragma once
++
++// OptiShade: depth and motion for frame generation in Vulkan games that give none.
++// Stage 1: both are flat (far away, nothing moves), so frame generation works from the picture alone.
++
++#include <cstdint>
++
++struct ID3D12Device;
++struct ID3D12CommandQueue;
++
++namespace OptiShadeVulkanInputs
++{
++// Before the game's frame is presented.
++void Tag(ID3D12Device* device, ID3D12CommandQueue* queue, uint32_t width, uint32_t height);
++// The GPU is done with them.
++void Release();
++} // namespace OptiShadeVulkanInputs
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Evaluate.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Evaluate.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Evaluate.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Evaluate.cpp
+@@ -34,7 +34,10 @@ void DlssNr_Dx12::State::EvaluateInternal(ID3D12GraphicsCommandList* cmd, NVSDK_
+     {
+         const bool dx11 = ::State::Instance().swapchainApi == API::DX11 ||
+                           ::State::Instance().swapchainInteropApi == SwapchainInteropApi::Dx11wDx12;
+-        if ((interop || ::State::Instance().swapchainInteropApi != SwapchainInteropApi::None) && !dx11)
++        // OptiShade: a Vulkan game shown through DX12 is a DX12 picture here
++        if ((interop || (::State::Instance().swapchainInteropApi != SwapchainInteropApi::None &&
++                         ::State::Instance().swapchainInteropApi != SwapchainInteropApi::VkwDx12)) &&
++            !dx11)
+         {
+             deferredSr.Cancel();
+             late.Cancel();
+diff --git a/OptiScaler/with_dx12/vk_with_dx12_sc.cpp b/OptiScaler/with_dx12/vk_with_dx12_sc.cpp
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/with_dx12/vk_with_dx12_sc.cpp
+@@ -0,0 +1,1532 @@
++#include "pch.h"
++#include "vk_with_dx12_sc.h"
++
++#include <with_dx12/with_dx12.h>
++#include <misc/optishade_vulkan_inputs.h>
++#include <misc/optishade_smooth_motion.h>
++#include <misc/optishade_unwrap.h>
++
++#include <hooks/FG_Hooks.h>
++#include <hooks/DxgiFactory_Hooks.h>
++#include <hooks/Vulkan_Hooks.h>
++#include <proxies/Dxgi_Proxy.h>
++
++#include <Config.h>
++
++#include <vulkan/vulkan_win32.h>
++
++#include <unordered_map>
++
++namespace
++{
++std::mutex queueFamiliesMutex;
++std::unordered_map<VkQueue, uint32_t> queueFamilies;
++
++// OptiShade: the hidden window has a thread of its own that answers its messages. A game can make its swapchain again
++// from another thread, and a window whose thread is waiting can't be resized.
++HWND HiddenWindow()
++{
++    static std::mutex mutex;
++    static HWND window = nullptr;
++    std::scoped_lock lock(mutex);
++
++    if (window != nullptr)
++        return window;
++
++    HANDLE ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
++
++    if (ready == nullptr)
++        return nullptr;
++
++    std::thread(
++        [ready]
++        {
++            WNDCLASSEXW wc {};
++            wc.cbSize = sizeof(wc);
++            wc.lpfnWndProc = DefWindowProcW;
++            wc.hInstance = GetModuleHandleW(nullptr);
++            wc.lpszClassName = L"OptiShadeVulkanHost";
++            RegisterClassExW(&wc);
++
++            window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, wc.lpszClassName, L"", WS_POPUP, 0, 0, 1, 1,
++                                     nullptr, nullptr, wc.hInstance, nullptr);
++            SetEvent(ready);
++
++            MSG message {};
++            while (window != nullptr && GetMessageW(&message, nullptr, 0, 0) > 0)
++                DispatchMessageW(&message);
++        })
++        .detach();
++
++    WaitForSingleObject(ready, 5000);
++    CloseHandle(ready);
++
++    return window;
++}
++
++// The game's image is copied to the UNORM format of its texels, flip model swapchains have no sRGB formats
++bool SwapchainFormats(VkFormat format, VkFormat& sharedFormat, DXGI_FORMAT& dxgiFormat)
++{
++    switch (format)
++    {
++    case VK_FORMAT_B8G8R8A8_UNORM:
++    case VK_FORMAT_B8G8R8A8_SRGB:
++        sharedFormat = VK_FORMAT_B8G8R8A8_UNORM;
++        dxgiFormat = DXGI_FORMAT_B8G8R8A8_UNORM;
++        return true;
++
++    case VK_FORMAT_R8G8B8A8_UNORM:
++    case VK_FORMAT_R8G8B8A8_SRGB:
++    case VK_FORMAT_A8B8G8R8_UNORM_PACK32:
++    case VK_FORMAT_A8B8G8R8_SRGB_PACK32:
++        sharedFormat = VK_FORMAT_R8G8B8A8_UNORM;
++        dxgiFormat = DXGI_FORMAT_R8G8B8A8_UNORM;
++        return true;
++
++    case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
++        sharedFormat = format;
++        dxgiFormat = DXGI_FORMAT_R10G10B10A2_UNORM;
++        return true;
++
++    case VK_FORMAT_R16G16B16A16_SFLOAT:
++        sharedFormat = format;
++        dxgiFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
++        return true;
++
++    default:
++        return false;
++    }
++}
++
++// Formats of the shared back buffers and FG inputs
++DXGI_FORMAT SharedDxgiFormat(VkFormat format)
++{
++    switch (format)
++    {
++    case VK_FORMAT_B8G8R8A8_UNORM:
++        return DXGI_FORMAT_B8G8R8A8_UNORM;
++    case VK_FORMAT_R8G8B8A8_UNORM:
++        return DXGI_FORMAT_R8G8B8A8_UNORM;
++    case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
++        return DXGI_FORMAT_R10G10B10A2_UNORM;
++    case VK_FORMAT_R16G16B16A16_SFLOAT:
++        return DXGI_FORMAT_R16G16B16A16_FLOAT;
++    case VK_FORMAT_R16G16_SFLOAT:
++        return DXGI_FORMAT_R16G16_FLOAT;
++    case VK_FORMAT_R32G32_SFLOAT:
++        return DXGI_FORMAT_R32G32_FLOAT;
++    case VK_FORMAT_R32_SFLOAT:
++        return DXGI_FORMAT_R32_FLOAT;
++    default:
++        return DXGI_FORMAT_UNKNOWN;
++    }
++}
++
++bool ColorSpace(VkColorSpaceKHR colorSpace, DXGI_COLOR_SPACE_TYPE& dxgiColorSpace)
++{
++    switch (colorSpace)
++    {
++    case VK_COLOR_SPACE_SRGB_NONLINEAR_KHR:
++        dxgiColorSpace = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
++        return true;
++
++    case VK_COLOR_SPACE_HDR10_ST2084_EXT:
++        dxgiColorSpace = DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
++        return true;
++
++    case VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT:
++        dxgiColorSpace = DXGI_COLOR_SPACE_RGB_FULL_G10_NONE_P709;
++        return true;
++
++    default:
++        return false;
++    }
++}
++
++void Transition(ID3D12GraphicsCommandList* commandList, ID3D12Resource* resource, D3D12_RESOURCE_STATES before,
++                D3D12_RESOURCE_STATES after)
++{
++    D3D12_RESOURCE_BARRIER barrier {};
++    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
++    barrier.Transition.pResource = resource;
++    barrier.Transition.StateBefore = before;
++    barrier.Transition.StateAfter = after;
++    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
++    commandList->ResourceBarrier(1, &barrier);
++}
++
++uint32_t MemoryTypeIndex(VkPhysicalDevice physicalDevice, uint32_t typeBits)
++{
++    VkPhysicalDeviceMemoryProperties properties {};
++    vkGetPhysicalDeviceMemoryProperties(physicalDevice, &properties);
++
++    for (auto flags : { (VkMemoryPropertyFlags) VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, (VkMemoryPropertyFlags) 0 })
++    {
++        for (uint32_t i = 0; i < properties.memoryTypeCount; i++)
++        {
++            if ((typeBits & (1u << i)) != 0 && (properties.memoryTypes[i].propertyFlags & flags) == flags)
++                return i;
++        }
++    }
++
++    return UINT32_MAX;
++}
++
++// A D3D12 fence imported as a timeline semaphore
++bool CreateSharedFence(VkDevice device, ID3D12Device* dx12Device, ID3D12Fence*& fence, VkSemaphore& semaphore)
++{
++    if (FAILED(dx12Device->CreateFence(0, D3D12_FENCE_FLAG_SHARED, IID_PPV_ARGS(&fence))))
++        return false;
++
++    HANDLE handle = nullptr;
++    if (FAILED(dx12Device->CreateSharedHandle(fence, nullptr, GENERIC_ALL, nullptr, &handle)))
++        return false;
++
++    VkSemaphoreTypeCreateInfo typeInfo { VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO };
++    typeInfo.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
++
++    VkSemaphoreCreateInfo createInfo { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
++    createInfo.pNext = &typeInfo;
++
++    auto importHandle =
++        (PFN_vkImportSemaphoreWin32HandleKHR) VulkanHooks::GetDeviceProcAddr(device, "vkImportSemaphoreWin32HandleKHR");
++
++    bool result = false;
++
++    if (importHandle != nullptr && vkCreateSemaphore(device, &createInfo, nullptr, &semaphore) == VK_SUCCESS)
++    {
++        VkImportSemaphoreWin32HandleInfoKHR importInfo { VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_WIN32_HANDLE_INFO_KHR };
++        importInfo.semaphore = semaphore;
++        importInfo.handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_D3D12_FENCE_BIT;
++        importInfo.handle = handle;
++
++        result = importHandle(device, &importInfo) == VK_SUCCESS;
++    }
++
++    CloseHandle(handle);
++    return result;
++}
++
++// Only the parts of the game's chain that keep working on the hidden window's swapchain
++struct SwapchainChain
++{
++    VkImageFormatListCreateInfo formatList {};
++    VkSwapchainLatencyCreateInfoNV latency {};
++
++    const void* Filter(const void* next)
++    {
++        const void* chain = nullptr;
++
++        for (auto it = (const VkBaseInStructure*) next; it != nullptr; it = it->pNext)
++        {
++            if (it->sType == VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO)
++            {
++                formatList = *(const VkImageFormatListCreateInfo*) it;
++                formatList.pNext = chain;
++                chain = &formatList;
++            }
++            else if (it->sType == VK_STRUCTURE_TYPE_SWAPCHAIN_LATENCY_CREATE_INFO_NV)
++            {
++                latency = *(const VkSwapchainLatencyCreateInfoNV*) it;
++                latency.pNext = chain;
++                chain = &latency;
++            }
++        }
++
++        return chain;
++    }
++};
++
++size_t PresentStructSize(VkStructureType type)
++{
++    switch (type)
++    {
++    case VK_STRUCTURE_TYPE_PRESENT_ID_KHR:
++        return sizeof(VkPresentIdKHR);
++    case VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_FENCE_INFO_EXT:
++        return sizeof(VkSwapchainPresentFenceInfoEXT);
++    case VK_STRUCTURE_TYPE_PRESENT_REGIONS_KHR:
++        return sizeof(VkPresentRegionsKHR);
++    case VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE:
++        return sizeof(VkPresentTimesInfoGOOGLE);
++    case VK_STRUCTURE_TYPE_DEVICE_GROUP_PRESENT_INFO_KHR:
++        return sizeof(VkDeviceGroupPresentInfoKHR);
++    case VK_STRUCTURE_TYPE_FRAME_BOUNDARY_EXT:
++        return sizeof(VkFrameBoundaryEXT);
++    default:
++        return 0;
++    }
++}
++
++// The hidden window's swapchain only has its own present mode, the rest of the present's chain is kept
++struct PresentChain
++{
++    std::vector<std::unique_ptr<uint8_t[]>> copies;
++
++    const void* WithoutPresentMode(const void* next)
++    {
++        auto found = false;
++
++        for (auto it = (const VkBaseInStructure*) next; it != nullptr; it = it->pNext)
++            found |= it->sType == VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_MODE_INFO_EXT;
++
++        if (!found)
++            return next;
++
++        VkBaseOutStructure* head = nullptr;
++        VkBaseOutStructure* tail = nullptr;
++
++        for (auto it = (const VkBaseInStructure*) next; it != nullptr; it = it->pNext)
++        {
++            if (it->sType == VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_MODE_INFO_EXT)
++                continue;
++
++            auto size = PresentStructSize(it->sType);
++
++            if (size == 0)
++            {
++                LOG_WARN("Dropping present struct {}", (UINT) it->sType);
++                continue;
++            }
++
++            auto& copy = copies.emplace_back(std::make_unique<uint8_t[]>(size));
++            memcpy(copy.get(), it, size);
++
++            auto out = (VkBaseOutStructure*) copy.get();
++            out->pNext = nullptr;
++
++            if (tail != nullptr)
++                tail->pNext = out;
++            else
++                head = out;
++
++            tail = out;
++        }
++
++        return head;
++    }
++};
++} // namespace
++
++bool VkwDx12SC::Wanted()
++{
++    auto& state = State::Instance();
++
++    if (!Config::Instance()->FGVulkanPresent.value_or_default() || OptiShadeSmoothMotion::Active())
++        return false;
++
++    // Every FG input, the Nvngx one has no FG output
++    return state.activeFgOutput == FGOutput::XeFG && state.activeFgInput != FGInput::NoFG &&
++           state.activeFgInput != FGInput::NvngxFG && !state.vulkanSkipHooks;
++}
++
++bool VkwDx12SC::CanShare(VkFormat format) { return SharedDxgiFormat(format) != DXGI_FORMAT_UNKNOWN; }
++
++void VkwDx12SC::DeviceCreated(VkDevice device, const VkDeviceCreateInfo* pCreateInfo)
++{
++    std::scoped_lock lock(queueFamiliesMutex);
++
++    for (uint32_t i = 0; i < pCreateInfo->queueCreateInfoCount; i++)
++    {
++        auto& info = pCreateInfo->pQueueCreateInfos[i];
++
++        // Protected queues are only returned by vkGetDeviceQueue2
++        if (info.flags != 0)
++            continue;
++
++        for (uint32_t index = 0; index < info.queueCount; index++)
++        {
++            VkQueue queue = VK_NULL_HANDLE;
++            vkGetDeviceQueue(device, info.queueFamilyIndex, index, &queue);
++
++            if (queue != VK_NULL_HANDLE)
++                queueFamilies[queue] = info.queueFamilyIndex;
++        }
++    }
++}
++
++bool VkwDx12SC::CreateSwapchain(VkDevice device, VkPhysicalDevice physicalDevice, VkInstance instance, HWND hwnd,
++                                const VkSwapchainCreateInfoKHR* pCreateInfo, const VkAllocationCallbacks* pAllocator,
++                                const Functions& functions, VkSwapchainKHR* pSwapchain, VkResult& result)
++{
++    std::scoped_lock lock(_mutex);
++
++    if (pCreateInfo == nullptr || hwnd == nullptr || instance == VK_NULL_HANDLE)
++        return false;
++
++    if (_current != nullptr)
++    {
++        // Swapchains of the game's other windows stay its own
++        if (_current->_hwnd != hwnd || _current->_device != device || pCreateInfo->oldSwapchain != _current->_swapchain)
++        {
++            LOG_WARN("Another window's swapchain, or not made from the old one: left to the game");
++            return false;
++        }
++
++        result = _current->Recreate(pCreateInfo, pAllocator);
++
++        if (result == VK_SUCCESS)
++            *pSwapchain = _current->_swapchain;
++
++        return true;
++    }
++
++    auto sc = new VkwDx12SC();
++    sc->_functions = functions;
++    sc->_device = device;
++    sc->_physicalDevice = physicalDevice;
++    sc->_instance = instance;
++    sc->_hwnd = hwnd;
++
++    if (!sc->Init(pCreateInfo, pAllocator))
++    {
++        LOG_WARN("Can't present through DX12, creating the game's own swapchain");
++        sc->Destroy(pAllocator);
++        delete sc;
++        return false;
++    }
++
++    _current = sc;
++    *pSwapchain = sc->_swapchain;
++    result = VK_SUCCESS;
++
++    _active = true;
++    LOG_WARN("Vulkan game presented through DX12 for frame generation: {}x{}, {} images, format {}, present mode {}",
++             sc->_extent.width, sc->_extent.height, sc->_swapchainImages.size(), (UINT) sc->_swapchainFormat,
++             (UINT) sc->_gamePresentMode);
++
++    return true;
++}
++
++bool VkwDx12SC::DestroySwapchain(VkDevice device, VkSwapchainKHR swapchain, const VkAllocationCallbacks* pAllocator)
++{
++    std::scoped_lock lock(_mutex);
++
++    if (_current == nullptr || swapchain == VK_NULL_HANDLE)
++        return false;
++
++    // The game destroys the old swapchain after creating the new one
++    auto& retired = _current->_retired;
++
++    if (auto it = std::ranges::find(retired, swapchain, &Retired::swapchain); it != retired.end())
++    {
++        _current->WaitForIdle();
++        _current->_functions.DestroySwapchain(device, swapchain, pAllocator);
++
++        for (auto semaphore : it->presentSemaphores)
++            vkDestroySemaphore(device, semaphore, nullptr);
++
++        retired.erase(it);
++        return true;
++    }
++
++    if (swapchain != _current->_swapchain)
++        return false;
++
++    _active = false;
++    _current->Destroy(pAllocator);
++    delete _current;
++    _current = nullptr;
++
++    return true;
++}
++
++bool VkwDx12SC::OwnsSwapchain(VkSwapchainKHR swapchain)
++{
++    std::scoped_lock lock(_mutex);
++    return _current != nullptr && swapchain != VK_NULL_HANDLE && swapchain == _current->_swapchain;
++}
++
++VkResult VkwDx12SC::QueuePresent(VkQueue queue, const VkPresentInfoKHR* pPresentInfo)
++{
++    std::scoped_lock lock(_mutex);
++
++    if (_current == nullptr)
++        return VK_ERROR_SURFACE_LOST_KHR;
++
++    return _current->Present(queue, pPresentInfo);
++}
++
++void VkwDx12SC::SetHdrMetadata(VkSwapchainKHR swapchain, const VkHdrMetadataEXT* pMetadata)
++{
++    std::scoped_lock lock(_mutex);
++
++    if (_current == nullptr || swapchain != _current->_swapchain || pMetadata == nullptr ||
++        _current->_fgSwapChain == nullptr)
++    {
++        return;
++    }
++
++    auto primary = [](float value) { return (UINT16) std::clamp(value * 50000.0f, 0.0f, 50000.0f); };
++
++    DXGI_HDR_METADATA_HDR10 metadata {};
++    metadata.RedPrimary[0] = primary(pMetadata->displayPrimaryRed.x);
++    metadata.RedPrimary[1] = primary(pMetadata->displayPrimaryRed.y);
++    metadata.GreenPrimary[0] = primary(pMetadata->displayPrimaryGreen.x);
++    metadata.GreenPrimary[1] = primary(pMetadata->displayPrimaryGreen.y);
++    metadata.BluePrimary[0] = primary(pMetadata->displayPrimaryBlue.x);
++    metadata.BluePrimary[1] = primary(pMetadata->displayPrimaryBlue.y);
++    metadata.WhitePoint[0] = primary(pMetadata->whitePoint.x);
++    metadata.WhitePoint[1] = primary(pMetadata->whitePoint.y);
++    metadata.MaxMasteringLuminance = (UINT) pMetadata->maxLuminance;
++    metadata.MinMasteringLuminance = (UINT) (pMetadata->minLuminance * 10000.0f);
++    metadata.MaxContentLightLevel = (UINT16) pMetadata->maxContentLightLevel;
++    metadata.MaxFrameAverageLightLevel = (UINT16) pMetadata->maxFrameAverageLightLevel;
++
++    auto result = _current->_fgSwapChain->SetHDRMetaData(DXGI_HDR_METADATA_TYPE_HDR10, sizeof(metadata), &metadata);
++
++    if (FAILED(result))
++        LOG_WARN("SetHDRMetaData failed: {:X}", (UINT) result);
++}
++
++bool VkwDx12SC::InteropDevices(VkDevice& device, VkPhysicalDevice& physicalDevice, ID3D12Device*& dx12Device)
++{
++    std::scoped_lock lock(_mutex);
++
++    if (_current == nullptr || _current->_fgSwapChain == nullptr)
++        return false;
++
++    device = _current->_device;
++    physicalDevice = _current->_physicalDevice;
++    dx12Device = _current->_dx12Device;
++
++    return true;
++}
++
++bool VkwDx12SC::CreateSharedImage(VkDevice device, VkPhysicalDevice physicalDevice, ID3D12Device* dx12Device,
++                                  VkwDx12Image& image, VkFormat format, uint32_t width, uint32_t height,
++                                  VkImageUsageFlags usage)
++{
++    auto dxgiFormat = SharedDxgiFormat(format);
++
++    if (dxgiFormat == DXGI_FORMAT_UNKNOWN)
++    {
++        LOG_ERROR("Can't share format {} with D3D12", (UINT) format);
++        return false;
++    }
++
++    D3D12_HEAP_PROPERTIES heapProperties {};
++    heapProperties.Type = D3D12_HEAP_TYPE_DEFAULT;
++
++    D3D12_RESOURCE_DESC desc {};
++    desc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
++    desc.Width = width;
++    desc.Height = height;
++    desc.DepthOrArraySize = 1;
++    desc.MipLevels = 1;
++    desc.Format = dxgiFormat;
++    desc.SampleDesc.Count = 1;
++    desc.Flags = D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS;
++
++    if (usage & VK_IMAGE_USAGE_STORAGE_BIT)
++        desc.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
++
++    auto result =
++        dx12Device->CreateCommittedResource(&heapProperties, D3D12_HEAP_FLAG_SHARED, &desc, D3D12_RESOURCE_STATE_COMMON,
++                                            nullptr, IID_PPV_ARGS(&image.resource));
++
++    if (FAILED(result))
++    {
++        LOG_ERROR("CreateCommittedResource failed: {:X}", (UINT) result);
++        return false;
++    }
++
++    HANDLE handle = nullptr;
++    result = dx12Device->CreateSharedHandle(image.resource, nullptr, GENERIC_ALL, nullptr, &handle);
++
++    if (FAILED(result))
++    {
++        LOG_ERROR("CreateSharedHandle failed: {:X}", (UINT) result);
++        DestroySharedImage(device, image);
++        return false;
++    }
++
++    VkExternalMemoryImageCreateInfo externalInfo { VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO };
++    externalInfo.handleTypes = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D12_RESOURCE_BIT;
++
++    VkImageCreateInfo imageInfo { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
++    imageInfo.pNext = &externalInfo;
++    imageInfo.imageType = VK_IMAGE_TYPE_2D;
++    imageInfo.format = format;
++    imageInfo.extent = { width, height, 1 };
++    imageInfo.mipLevels = 1;
++    imageInfo.arrayLayers = 1;
++    imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
++    imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
++    imageInfo.usage = usage;
++    imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++    imageInfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++
++    auto getHandleProperties = (PFN_vkGetMemoryWin32HandlePropertiesKHR) VulkanHooks::GetDeviceProcAddr(
++        device, "vkGetMemoryWin32HandlePropertiesKHR");
++
++    VkMemoryWin32HandlePropertiesKHR handleProperties { VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR };
++
++    if (getHandleProperties == nullptr || vkCreateImage(device, &imageInfo, nullptr, &image.image) != VK_SUCCESS ||
++        getHandleProperties(device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D12_RESOURCE_BIT, handle, &handleProperties) !=
++            VK_SUCCESS)
++    {
++        LOG_ERROR("Can't create the Vulkan image of the shared texture");
++        CloseHandle(handle);
++        DestroySharedImage(device, image);
++        return false;
++    }
++
++    VkMemoryRequirements requirements {};
++    vkGetImageMemoryRequirements(device, image.image, &requirements);
++
++    VkMemoryDedicatedAllocateInfo dedicatedInfo { VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO };
++    dedicatedInfo.image = image.image;
++
++    VkImportMemoryWin32HandleInfoKHR importInfo { VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR };
++    importInfo.pNext = &dedicatedInfo;
++    importInfo.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D12_RESOURCE_BIT;
++    importInfo.handle = handle;
++
++    VkMemoryAllocateInfo allocateInfo { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
++    allocateInfo.pNext = &importInfo;
++    allocateInfo.allocationSize = requirements.size;
++    allocateInfo.memoryTypeIndex =
++        MemoryTypeIndex(physicalDevice, requirements.memoryTypeBits & handleProperties.memoryTypeBits);
++
++    auto bound = allocateInfo.memoryTypeIndex != UINT32_MAX &&
++                 vkAllocateMemory(device, &allocateInfo, nullptr, &image.memory) == VK_SUCCESS &&
++                 vkBindImageMemory(device, image.image, image.memory, 0) == VK_SUCCESS;
++
++    // The import doesn't take the handle's ownership
++    CloseHandle(handle);
++
++    if (!bound)
++    {
++        LOG_ERROR("Can't import the shared texture's memory");
++        DestroySharedImage(device, image);
++        return false;
++    }
++
++    if (usage & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT))
++    {
++        VkImageViewCreateInfo viewInfo { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
++        viewInfo.image = image.image;
++        viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
++        viewInfo.format = format;
++        viewInfo.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
++
++        if (vkCreateImageView(device, &viewInfo, nullptr, &image.view) != VK_SUCCESS)
++        {
++            LOG_ERROR("Can't create the shared texture's view");
++            DestroySharedImage(device, image);
++            return false;
++        }
++    }
++
++    image.format = format;
++    image.width = width;
++    image.height = height;
++    image.layout = VK_IMAGE_LAYOUT_UNDEFINED;
++
++    return true;
++}
++
++void VkwDx12SC::DestroySharedImage(VkDevice device, VkwDx12Image& image)
++{
++    if (image.view != VK_NULL_HANDLE)
++        vkDestroyImageView(device, image.view, nullptr);
++
++    if (image.image != VK_NULL_HANDLE)
++        vkDestroyImage(device, image.image, nullptr);
++
++    if (image.memory != VK_NULL_HANDLE)
++        vkFreeMemory(device, image.memory, nullptr);
++
++    if (image.resource != nullptr)
++        image.resource->Release();
++
++    image = {};
++}
++
++bool VkwDx12SC::Init(const VkSwapchainCreateInfoKHR* pCreateInfo, const VkAllocationCallbacks* pAllocator)
++{
++    if (!SwapchainFormats(pCreateInfo->imageFormat, _sharedFormat, _dxgiFormat))
++    {
++        LOG_WARN("Frame generation left off: swapchain format {} can't be presented through DX12", (UINT) pCreateInfo->imageFormat);
++        return false;
++    }
++
++    DXGI_COLOR_SPACE_TYPE dxgiColorSpace {};
++    if (!ColorSpace(pCreateInfo->imageColorSpace, dxgiColorSpace) || pCreateInfo->imageArrayLayers != 1)
++    {
++        LOG_WARN("Frame generation left off: colour space {} can't be presented through DX12", (UINT) pCreateInfo->imageColorSpace);
++        return false;
++    }
++
++    _swapchainFormat = pCreateInfo->imageFormat;
++    _colorSpace = pCreateInfo->imageColorSpace;
++    _gamePresentMode = pCreateInfo->presentMode;
++    _extent = pCreateInfo->imageExtent;
++
++    if (!CreateDx12Objects() || !CreateSyncObjects())
++        return false;
++
++    _hiddenHwnd = HiddenWindow();
++
++    if (_hiddenHwnd == nullptr)
++    {
++        LOG_ERROR("Can't create the hidden window");
++        return false;
++    }
++
++    VkWin32SurfaceCreateInfoKHR surfaceInfo { VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR };
++    surfaceInfo.hinstance = GetModuleHandleW(nullptr);
++    surfaceInfo.hwnd = _hiddenHwnd;
++
++    auto createSurface = _functions.CreateWin32Surface;
++
++    if (createSurface == nullptr)
++        createSurface =
++            (PFN_vkCreateWin32SurfaceKHR) VulkanHooks::GetInstanceProcAddr(_instance, "vkCreateWin32SurfaceKHR");
++
++    if (createSurface == nullptr || createSurface(_instance, &surfaceInfo, nullptr, &_hiddenSurface) != VK_SUCCESS)
++    {
++        LOG_ERROR("Can't create the hidden window's surface");
++        return false;
++    }
++
++    if (CreateRealSwapchain(pCreateInfo, pAllocator, VK_NULL_HANDLE) != VK_SUCCESS || !CreateFGSwapchain())
++        return false;
++
++    if (_colorSpace != VK_COLOR_SPACE_SRGB_NONLINEAR_KHR)
++    {
++        auto result = _fgSwapChain->SetColorSpace1(dxgiColorSpace);
++
++        if (FAILED(result))
++            LOG_WARN("SetColorSpace1 failed: {:X}", (UINT) result);
++    }
++
++    return CreatePresentImages();
++}
++
++bool VkwDx12SC::CreateDx12Objects()
++{
++    ScopedSkipSpoofingGlobal skipSpoofingGlobal {};
++    ScopedSkipVulkanHooks skipVulkanHooks {};
++
++    // The D3D12 device has to be on the game's GPU
++    VkPhysicalDeviceIDProperties idProperties { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES };
++    VkPhysicalDeviceProperties2 properties { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 };
++    properties.pNext = &idProperties;
++    vkGetPhysicalDeviceProperties2(_physicalDevice, &properties);
++
++    if (!idProperties.deviceLUIDValid)
++    {
++        LOG_ERROR("The Vulkan device has no LUID");
++        return false;
++    }
++
++    HRESULT result;
++
++    // OptiShade: one factory for as long as the game runs
++    static IDXGIFactory4* factory = nullptr;
++
++    if (factory != nullptr)
++        result = S_OK;
++    else if (DxgiProxy::Module() == nullptr)
++        result = CreateDXGIFactory2(0, IID_PPV_ARGS(&factory));
++    else
++        result = DxgiProxy::CreateDxgiFactory2_()(0, __uuidof(IDXGIFactory4), (IDXGIFactory2**) &factory);
++
++    _factory = factory;
++
++    if (FAILED(result) || _factory == nullptr)
++    {
++        LOG_ERROR("Can't create the DXGI factory: {:X}", (UINT) result);
++        return false;
++    }
++
++    LUID luid {};
++    memcpy(&luid, idProperties.deviceLUID, sizeof(luid));
++
++    IDXGIAdapter* adapter = nullptr;
++    result = _factory->EnumAdapterByLuid(luid, IID_PPV_ARGS(&adapter));
++
++    if (FAILED(result) || adapter == nullptr)
++    {
++        LOG_ERROR("No DXGI adapter with the Vulkan device's LUID: {:X}", (UINT) result);
++        return false;
++    }
++
++    // OptiShade: set before the device is made, so resource tracking for DX12 games isn't put on it
++    State::Instance().swapchainInteropApi = SwapchainInteropApi::VkwDx12;
++
++    // A device the driver made for itself is never used for this
++    if (WithDx12::GetD3D12Device() == nullptr)
++    {
++        State::Instance().currentD3D12Device = nullptr;
++        State::Instance().currentCommandQueue = nullptr;
++    }
++
++    _dx12Device = WithDx12::RequestD3D12Device(D3D_FEATURE_LEVEL_12_0, adapter);
++    _dx12Queue = WithDx12::GetD3D12CommandQueue();
++    adapter->Release();
++
++    if (_dx12Device == nullptr || _dx12Queue == nullptr)
++    {
++        LOG_ERROR("Can't create the D3D12 device");
++        return false;
++    }
++
++    // OptiShade: a device made earlier can be on another GPU, shared textures only work on the same one
++    if (auto deviceLuid = _dx12Device->GetAdapterLuid(); memcmp(&luid, &deviceLuid, sizeof(luid)) != 0)
++    {
++        LOG_ERROR("The D3D12 device is on another GPU than the Vulkan device");
++        return false;
++    }
++
++    // OptiShade: Image Effects wrap the device and queue. The copies here are made with the objects underneath; the
++    // wrapped ones are for the DX12 swapchain, where effects run.
++    _appDevice = _dx12Device;
++    _appQueue = _dx12Queue;
++    _dx12Device = OptiShadeUnwrap(_dx12Device);
++    _dx12Queue = OptiShadeUnwrap(_dx12Queue);
++
++    IDXGIFactory5* factory5 = nullptr;
++    if (SUCCEEDED(_factory->QueryInterface(IID_PPV_ARGS(&factory5))))
++    {
++        BOOL tearing = FALSE;
++        _tearingSupported =
++            SUCCEEDED(factory5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tearing, sizeof(tearing))) &&
++            tearing;
++        factory5->Release();
++    }
++
++    return true;
++}
++
++bool VkwDx12SC::CreateSyncObjects()
++{
++    _fenceEvent = CreateEvent(nullptr, FALSE, FALSE, nullptr);
++
++    if (_fenceEvent == nullptr || !CreateSharedFence(_device, _dx12Device, _vkDoneFence, _vkDone) ||
++        !CreateSharedFence(_device, _dx12Device, _dxDoneFence, _dxDone))
++    {
++        LOG_ERROR("Can't create the shared fences");
++        return false;
++    }
++
++    return true;
++}
++
++VkResult VkwDx12SC::CreateRealSwapchain(const VkSwapchainCreateInfoKHR* pCreateInfo,
++                                        const VkAllocationCallbacks* pAllocator, VkSwapchainKHR oldSwapchain)
++{
++    // The hidden window's surface has the window's size
++    SetWindowPos(_hiddenHwnd, nullptr, 0, 0, (int) pCreateInfo->imageExtent.width,
++                 (int) pCreateInfo->imageExtent.height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
++
++    VkSurfaceCapabilitiesKHR caps {};
++    auto result = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(_physicalDevice, _hiddenSurface, &caps);
++
++    if (result != VK_SUCCESS)
++    {
++        LOG_ERROR("vkGetPhysicalDeviceSurfaceCapabilitiesKHR: {}", (int) result);
++        return result;
++    }
++
++    if (caps.currentExtent.width != UINT32_MAX && (caps.currentExtent.width != pCreateInfo->imageExtent.width ||
++                                                   caps.currentExtent.height != pCreateInfo->imageExtent.height))
++    {
++        LOG_ERROR("Hidden window is {}x{}, the swapchain {}x{}", caps.currentExtent.width, caps.currentExtent.height,
++                  pCreateInfo->imageExtent.width, pCreateInfo->imageExtent.height);
++        return VK_ERROR_INITIALIZATION_FAILED;
++    }
++
++    // Its presents mustn't wait for the display, the FG swapchain does
++    uint32_t modeCount = 0;
++    vkGetPhysicalDeviceSurfacePresentModesKHR(_physicalDevice, _hiddenSurface, &modeCount, nullptr);
++    std::vector<VkPresentModeKHR> modes(modeCount);
++    vkGetPhysicalDeviceSurfacePresentModesKHR(_physicalDevice, _hiddenSurface, &modeCount, modes.data());
++
++    auto presentMode = VK_PRESENT_MODE_FIFO_KHR;
++
++    for (auto mode : { VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR })
++    {
++        if (std::find(modes.begin(), modes.end(), mode) != modes.end())
++            presentMode = mode;
++    }
++
++    auto usage = pCreateInfo->imageUsage | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++
++    if ((caps.supportedUsageFlags & usage) != usage)
++    {
++        LOG_ERROR("Hidden window's swapchain doesn't support usage {:X}", (UINT) usage);
++        return VK_ERROR_INITIALIZATION_FAILED;
++    }
++
++    SwapchainChain chain;
++
++    VkSwapchainCreateInfoKHR createInfo = *pCreateInfo;
++    createInfo.pNext = chain.Filter(pCreateInfo->pNext);
++    createInfo.flags &= VK_SWAPCHAIN_CREATE_MUTABLE_FORMAT_BIT_KHR;
++    createInfo.surface = _hiddenSurface;
++    createInfo.minImageCount = std::max(pCreateInfo->minImageCount, caps.minImageCount);
++    createInfo.imageUsage = usage;
++    createInfo.preTransform = caps.currentTransform;
++    createInfo.presentMode = presentMode;
++    createInfo.oldSwapchain = oldSwapchain;
++
++    if (caps.maxImageCount != 0)
++        createInfo.minImageCount = std::min(createInfo.minImageCount, caps.maxImageCount);
++
++    if ((caps.supportedCompositeAlpha & createInfo.compositeAlpha) == 0)
++        createInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
++
++    VkSwapchainKHR swapchain = VK_NULL_HANDLE;
++    {
++        // OptiShade: the driver may build this one on DXGI, its calls are left alone
++        ScopedVulkanCreatingSC vulkanCreatingSC {};
++        result = _functions.CreateSwapchain(_device, &createInfo, pAllocator, &swapchain);
++    }
++
++    if (result != VK_SUCCESS)
++    {
++        LOG_ERROR("Can't create the hidden window's swapchain: {}", (int) result);
++        return result;
++    }
++
++    uint32_t count = 0;
++    _functions.GetSwapchainImages(_device, swapchain, &count, nullptr);
++    _swapchainImages.resize(count);
++    _functions.GetSwapchainImages(_device, swapchain, &count, _swapchainImages.data());
++
++    _swapchain = swapchain;
++    _swapchainFormat = pCreateInfo->imageFormat;
++    _gamePresentMode = pCreateInfo->presentMode;
++    _extent = pCreateInfo->imageExtent;
++
++    LOG_DEBUG("Hidden window swapchain {:X}: {}x{}, {} images, present mode {}", (size_t) swapchain, _extent.width,
++              _extent.height, count, (int) presentMode);
++
++    return VK_SUCCESS;
++}
++
++// OptiShade: the DX12 swapchain of a window whose game destroyed its own. It stays for the next one the game makes:
++// frame generation and Image Effects hold on to it, and a window takes only one.
++static HWND parkedWindow = nullptr;
++static IDXGISwapChain4* parkedSwapChain = nullptr;
++
++bool VkwDx12SC::CreateFGSwapchain()
++{
++    if (parkedSwapChain != nullptr && parkedWindow == _hwnd)
++    {
++        _fgSwapChain = parkedSwapChain;
++        parkedSwapChain = nullptr;
++
++        DXGI_SWAP_CHAIN_DESC1 desc1 {};
++        _fgSwapChain->GetDesc1(&desc1);
++        _fgFlags = desc1.Flags;
++
++        auto& state = State::Instance();
++        state.currentD3D12Device = _appDevice;
++        state.currentCommandQueue = _appQueue;
++        state.swapchainInteropApi = SwapchainInteropApi::VkwDx12;
++        state.currentSwapchain = _fgSwapChain;
++
++        return ResizeFGSwapchain();
++    }
++
++    if (parkedSwapChain != nullptr)
++    {
++        parkedSwapChain->Release();
++        parkedSwapChain = nullptr;
++    }
++
++    DXGI_SWAP_CHAIN_DESC desc {};
++    desc.BufferDesc.Width = _extent.width;
++    desc.BufferDesc.Height = _extent.height;
++    desc.BufferDesc.Format = _dxgiFormat;
++    desc.SampleDesc.Count = 1;
++    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
++    desc.BufferCount = std::clamp((UINT) _swapchainImages.size(), 2u, 16u);
++    desc.OutputWindow = _hwnd;
++    desc.Windowed = TRUE;
++    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
++    desc.Flags = _tearingSupported ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
++
++    _fgFlags = desc.Flags;
++
++    // OptiShade: the driver may have made a DX12 device of its own for the hidden window just now
++    State::Instance().currentD3D12Device = _appDevice;
++    State::Instance().currentCommandQueue = _appQueue;
++
++    IDXGISwapChain* swapchain = nullptr;
++    HRESULT result;
++
++    {
++        DxgiFactoryHooks::ScopedSkipFGSCCreation skipFGSCCreation {};
++        result = FGHooks::CreateSwapChain(_factory, _appQueue, &desc, &swapchain);
++    }
++
++    if (FAILED(result) || swapchain == nullptr)
++    {
++        LOG_ERROR("Can't create the FG swapchain: {:X}", (UINT) result);
++        return false;
++    }
++
++    swapchain->QueryInterface(IID_PPV_ARGS(&_fgSwapChain));
++    swapchain->Release();
++
++    if (_fgSwapChain == nullptr)
++        return false;
++
++    // OptiShade: the game decides about full screen, not DXGI
++    _factory->MakeWindowAssociation(_hwnd, DXGI_MWA_NO_WINDOW_CHANGES | DXGI_MWA_NO_ALT_ENTER);
++
++    auto& state = State::Instance();
++    state.currentSwapchainDesc = desc;
++    state.currentD3D12Device = _appDevice;
++    state.currentCommandQueue = _appQueue;
++    state.swapchainInteropApi = SwapchainInteropApi::VkwDx12;
++    state.SCAllowTearing = (desc.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0;
++    state.SCLastFlags = desc.Flags;
++
++    return true;
++}
++
++bool VkwDx12SC::ResizeFGSwapchain()
++{
++    DXGI_SWAP_CHAIN_DESC1 desc {};
++    _fgSwapChain->GetDesc1(&desc);
++
++    const auto count = std::clamp((UINT) _swapchainImages.size(), 2u, 16u);
++
++    if (desc.Width == _extent.width && desc.Height == _extent.height && desc.Format == _dxgiFormat &&
++        desc.BufferCount == count)
++    {
++        return true;
++    }
++
++    auto result = _fgSwapChain->ResizeBuffers(count, _extent.width, _extent.height, _dxgiFormat, _fgFlags);
++
++    if (FAILED(result))
++    {
++        LOG_ERROR("FG swapchain ResizeBuffers failed: {:X}", (UINT) result);
++        return false;
++    }
++
++    auto& state = State::Instance();
++    _fgSwapChain->GetDesc(&state.currentSwapchainDesc);
++    state.scChanged = true;
++
++    if (Config::Instance()->FGEnabled.value_or_default())
++    {
++        state.fgResetCapturedResources = true;
++        state.fgOnlyUseCapturedResources = false;
++        state.fgChanged = true;
++    }
++
++    return true;
++}
++
++VkResult VkwDx12SC::Recreate(const VkSwapchainCreateInfoKHR* pCreateInfo, const VkAllocationCallbacks* pAllocator)
++{
++    VkFormat sharedFormat;
++    DXGI_FORMAT dxgiFormat;
++    DXGI_COLOR_SPACE_TYPE dxgiColorSpace {};
++
++    if (!SwapchainFormats(pCreateInfo->imageFormat, sharedFormat, dxgiFormat) ||
++        !ColorSpace(pCreateInfo->imageColorSpace, dxgiColorSpace))
++    {
++        // The window is DX12's now, Vulkan can't have it back while the FG swapchain lives
++        LOG_ERROR("Swapchain format {} or color space {} can't be presented through DX12",
++                  (UINT) pCreateInfo->imageFormat, (UINT) pCreateInfo->imageColorSpace);
++        return VK_ERROR_INITIALIZATION_FAILED;
++    }
++
++    WaitForIdle();
++
++    // The hidden window's presents may still wait for their semaphores, they go with the old swapchain
++    for (auto& presentImage : _images)
++    {
++        if (presentImage.presentSemaphore != VK_NULL_HANDLE)
++            _swapchainSemaphores.push_back(std::exchange(presentImage.presentSemaphore, VK_NULL_HANDLE));
++    }
++
++    DestroyPresentImages();
++
++    auto oldSwapchain = _swapchain;
++    auto result = CreateRealSwapchain(pCreateInfo, pAllocator, oldSwapchain);
++
++    if (result != VK_SUCCESS)
++        return result;
++
++    _retired.push_back({ oldSwapchain, std::exchange(_swapchainSemaphores, {}) });
++    _sharedFormat = sharedFormat;
++    _dxgiFormat = dxgiFormat;
++
++    if (!ResizeFGSwapchain() || !CreatePresentImages())
++        return VK_ERROR_INITIALIZATION_FAILED;
++
++    // Games switching HDR on or off recreate the swapchain with the new format and color space
++    if (pCreateInfo->imageColorSpace != _colorSpace)
++    {
++        auto hr = _fgSwapChain->SetColorSpace1(dxgiColorSpace);
++
++        if (FAILED(hr))
++            LOG_WARN("SetColorSpace1 failed: {:X}", (UINT) hr);
++
++        _colorSpace = pCreateInfo->imageColorSpace;
++    }
++
++    LOG_WARN("Vulkan swapchain made again: {:X}, {}x{}, {} images, format {}, color space {}", (size_t) _swapchain,
++             _extent.width, _extent.height, _swapchainImages.size(), (UINT) _swapchainFormat, (UINT) _colorSpace);
++
++    return VK_SUCCESS;
++}
++
++bool VkwDx12SC::CreatePresentImages()
++{
++    _images.resize(_swapchainImages.size());
++
++    for (auto& presentImage : _images)
++    {
++        if (!CreateSharedImage(_device, _physicalDevice, _dx12Device, presentImage.shared, _sharedFormat, _extent.width,
++                               _extent.height, VK_IMAGE_USAGE_TRANSFER_DST_BIT))
++        {
++            return false;
++        }
++
++        VkFenceCreateInfo fenceInfo { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
++        VkSemaphoreCreateInfo semaphoreInfo { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
++
++        if (vkCreateFence(_device, &fenceInfo, nullptr, &presentImage.fence) != VK_SUCCESS ||
++            vkCreateSemaphore(_device, &semaphoreInfo, nullptr, &presentImage.presentSemaphore) != VK_SUCCESS)
++        {
++            LOG_ERROR("Can't create the present's sync objects");
++            return false;
++        }
++
++        if (FAILED(_dx12Device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT,
++                                                       IID_PPV_ARGS(&presentImage.allocator))) ||
++            FAILED(_dx12Device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, presentImage.allocator, nullptr,
++                                                  IID_PPV_ARGS(&presentImage.commandList))))
++        {
++            LOG_ERROR("Can't create the D3D12 copy command list");
++            return false;
++        }
++
++        presentImage.commandList->Close();
++    }
++
++    // Command buffers are allocated for the queue family of the present
++    _commandPoolFamily = UINT32_MAX;
++
++    return true;
++}
++
++void VkwDx12SC::DestroyPresentImages()
++{
++    if (_commandPool != VK_NULL_HANDLE)
++    {
++        vkDestroyCommandPool(_device, _commandPool, nullptr);
++        _commandPool = VK_NULL_HANDLE;
++    }
++
++    for (auto& presentImage : _images)
++    {
++        DestroySharedImage(_device, presentImage.shared);
++
++        if (presentImage.fence != VK_NULL_HANDLE)
++            vkDestroyFence(_device, presentImage.fence, nullptr);
++
++        if (presentImage.presentSemaphore != VK_NULL_HANDLE)
++            vkDestroySemaphore(_device, presentImage.presentSemaphore, nullptr);
++
++        if (presentImage.commandList != nullptr)
++            presentImage.commandList->Release();
++
++        if (presentImage.allocator != nullptr)
++            presentImage.allocator->Release();
++    }
++
++    _images.clear();
++    _commandPoolFamily = UINT32_MAX;
++}
++
++bool VkwDx12SC::PrepareCommandPool(uint32_t queueFamily)
++{
++    if (_commandPool != VK_NULL_HANDLE && queueFamily == _commandPoolFamily)
++        return true;
++
++    WaitForIdle();
++
++    if (_commandPool != VK_NULL_HANDLE)
++        vkDestroyCommandPool(_device, _commandPool, nullptr);
++
++    _commandPool = VK_NULL_HANDLE;
++
++    VkCommandPoolCreateInfo poolInfo { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
++    poolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
++    poolInfo.queueFamilyIndex = queueFamily;
++
++    if (vkCreateCommandPool(_device, &poolInfo, nullptr, &_commandPool) != VK_SUCCESS)
++    {
++        LOG_ERROR("Can't create the command pool");
++        return false;
++    }
++
++    for (auto& presentImage : _images)
++    {
++        VkCommandBufferAllocateInfo allocateInfo { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
++        allocateInfo.commandPool = _commandPool;
++        allocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
++        allocateInfo.commandBufferCount = 1;
++
++        if (vkAllocateCommandBuffers(_device, &allocateInfo, &presentImage.commandBuffer) != VK_SUCCESS)
++        {
++            LOG_ERROR("Can't allocate the command buffers");
++            return false;
++        }
++    }
++
++    _commandPoolFamily = queueFamily;
++    return true;
++}
++
++bool VkwDx12SC::WaitForDx12(UINT64 value)
++{
++    if (_dxDoneFence == nullptr || _dxDoneFence->GetCompletedValue() >= value)
++        return true;
++
++    if (FAILED(_dxDoneFence->SetEventOnCompletion(value, _fenceEvent)) ||
++        WaitForSingleObject(_fenceEvent, 5000) != WAIT_OBJECT_0)
++    {
++        LOG_ERROR("D3D12 wait failed, value {}, completed {}", value, _dxDoneFence->GetCompletedValue());
++        return false;
++    }
++
++    return true;
++}
++
++void VkwDx12SC::WaitForIdle()
++{
++    for (auto& presentImage : _images)
++    {
++        if (presentImage.submitted)
++            vkWaitForFences(_device, 1, &presentImage.fence, VK_TRUE, 5'000'000'000ull);
++
++        presentImage.submitted = false;
++    }
++
++    if (_dx12Queue != nullptr && _dxDoneFence != nullptr && SUCCEEDED(_dx12Queue->Signal(_dxDoneFence, ++_dxDoneValue)))
++        WaitForDx12(_dxDoneValue);
++}
++
++void VkwDx12SC::Destroy(const VkAllocationCallbacks* pAllocator)
++{
++    WaitForIdle();
++
++    // The semaphores of the presents after their swapchain
++    if (_swapchain != VK_NULL_HANDLE)
++        _functions.DestroySwapchain(_device, _swapchain, pAllocator);
++
++    _swapchain = VK_NULL_HANDLE;
++
++    DestroyPresentImages();
++
++    for (auto semaphore : _swapchainSemaphores)
++        vkDestroySemaphore(_device, semaphore, nullptr);
++
++    _swapchainSemaphores.clear();
++    OptiShadeVulkanInputs::Release();
++
++    if (_hiddenSurface != VK_NULL_HANDLE)
++        vkDestroySurfaceKHR(_instance, _hiddenSurface, nullptr);
++
++    _hiddenSurface = VK_NULL_HANDLE;
++
++    auto& state = State::Instance();
++
++    if (_fgSwapChain != nullptr)
++    {
++        // Like a DX12 game's last release, FGHooks then releases the FG's swapchain context
++        if (auto fg = state.currentFG; fg != nullptr && fg->IsActive())
++            fg->Deactivate();
++
++        if (state.currentSwapchain == _fgSwapChain)
++            state.currentSwapchain = nullptr;
++
++        parkedWindow = _hwnd;
++        parkedSwapChain = _fgSwapChain;
++        _fgSwapChain = nullptr;
++    }
++
++    if (state.swapchainInteropApi == SwapchainInteropApi::VkwDx12)
++        state.swapchainInteropApi = SwapchainInteropApi::None;
++
++    if (_vkDone != VK_NULL_HANDLE)
++        vkDestroySemaphore(_device, _vkDone, nullptr);
++
++    if (_dxDone != VK_NULL_HANDLE)
++        vkDestroySemaphore(_device, _dxDone, nullptr);
++
++    _vkDone = VK_NULL_HANDLE;
++    _dxDone = VK_NULL_HANDLE;
++
++    if (_vkDoneFence != nullptr)
++        _vkDoneFence->Release();
++
++    if (_dxDoneFence != nullptr)
++        _dxDoneFence->Release();
++
++    _vkDoneFence = nullptr;
++    _dxDoneFence = nullptr;
++
++    if (_fenceEvent != nullptr)
++        CloseHandle(_fenceEvent);
++
++    _fenceEvent = nullptr;
++
++    // OptiShade: the DX12 swapchain that stays was made with this factory
++    _factory = nullptr;
++}
++
++VkResult VkwDx12SC::Present(VkQueue queue, const VkPresentInfoKHR* pPresentInfo)
++{
++    const auto index = pPresentInfo->pImageIndices[0];
++
++    uint32_t queueFamily = UINT32_MAX;
++    {
++        std::scoped_lock lock(queueFamiliesMutex);
++
++        if (auto it = queueFamilies.find(queue); it != queueFamilies.end())
++            queueFamily = it->second;
++    }
++
++    if (index >= _images.size() || queueFamily == UINT32_MAX || !PrepareCommandPool(queueFamily))
++    {
++        LOG_ERROR("Can't present image {} from queue {:X}", index, (size_t) queue);
++        return VK_ERROR_OUT_OF_DATE_KHR;
++    }
++
++    auto& presentImage = _images[index];
++
++    if (presentImage.submitted)
++    {
++        vkWaitForFences(_device, 1, &presentImage.fence, VK_TRUE, 5'000'000'000ull);
++        vkResetFences(_device, 1, &presentImage.fence);
++        presentImage.submitted = false;
++    }
++
++    if (!RecordCopy(presentImage, _swapchainImages[index]))
++        return VK_ERROR_OUT_OF_DATE_KHR;
++
++    // Waits for the game's frame and the last D3D12 copy from the shared texture
++    std::vector<VkSemaphore> waits(pPresentInfo->pWaitSemaphores,
++                                   pPresentInfo->pWaitSemaphores + pPresentInfo->waitSemaphoreCount);
++    std::vector<uint64_t> waitValues(waits.size(), 0);
++    waits.push_back(_dxDone);
++    waitValues.push_back(presentImage.copiedValue);
++    std::vector<VkPipelineStageFlags> waitStages(waits.size(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
++
++    const VkSemaphore signals[] = { _vkDone, presentImage.presentSemaphore };
++    const uint64_t signalValues[] = { ++_vkDoneValue, 0 };
++
++    VkTimelineSemaphoreSubmitInfo timelineInfo { VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO };
++    timelineInfo.waitSemaphoreValueCount = (uint32_t) waitValues.size();
++    timelineInfo.pWaitSemaphoreValues = waitValues.data();
++    timelineInfo.signalSemaphoreValueCount = 2;
++    timelineInfo.pSignalSemaphoreValues = signalValues;
++
++    VkSubmitInfo submitInfo { VK_STRUCTURE_TYPE_SUBMIT_INFO };
++    submitInfo.pNext = &timelineInfo;
++    submitInfo.waitSemaphoreCount = (uint32_t) waits.size();
++    submitInfo.pWaitSemaphores = waits.data();
++    submitInfo.pWaitDstStageMask = waitStages.data();
++    submitInfo.commandBufferCount = 1;
++    submitInfo.pCommandBuffers = &presentImage.commandBuffer;
++    submitInfo.signalSemaphoreCount = 2;
++    submitInfo.pSignalSemaphores = signals;
++
++    auto vkResult = vkQueueSubmit(queue, 1, &submitInfo, presentImage.fence);
++
++    if (vkResult != VK_SUCCESS)
++    {
++        LOG_ERROR("vkQueueSubmit: {}", (int) vkResult);
++        return vkResult;
++    }
++
++    presentImage.submitted = true;
++
++    // D3D12 takes the frame once Vulkan copied it
++    if (FAILED(_dx12Queue->Wait(_vkDoneFence, _vkDoneValue)) || !CopyToFGBackBuffer(presentImage))
++        return VK_ERROR_DEVICE_LOST;
++
++    // With swapchain maintenance1 games switch V-Sync with the present's mode, it stays for the next presents
++    for (auto it = (const VkBaseInStructure*) pPresentInfo->pNext; it != nullptr; it = it->pNext)
++    {
++        if (it->sType != VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_MODE_INFO_EXT)
++            continue;
++
++        if (auto modeInfo = (const VkSwapchainPresentModeInfoEXT*) it;
++            modeInfo->swapchainCount == 1 && modeInfo->pPresentModes != nullptr)
++        {
++            _gamePresentMode = modeInfo->pPresentModes[0];
++        }
++    }
++
++    // OptiShade: depth and motion for frame generation, when nothing else gives them.
++    OptiShadeVulkanInputs::Tag(_dx12Device, _dx12Queue, _extent.width, _extent.height);
++
++    auto result = _fgSwapChain->Present(SyncInterval(), PresentFlags());
++
++    _dx12Queue->Signal(_dxDoneFence, ++_dxDoneValue);
++
++    if (result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_RESET || result == DXGI_ERROR_DEVICE_HUNG)
++    {
++        LOG_ERROR("FG Present: {:X}", (UINT) result);
++        return VK_ERROR_DEVICE_LOST;
++    }
++
++    if (FAILED(result))
++        LOG_WARN("FG Present: {:X}", (UINT) result);
++
++    // The hidden window's present gives the image back to the game
++    PresentChain chain;
++
++    VkPresentInfoKHR presentInfo = *pPresentInfo;
++    presentInfo.pNext = chain.WithoutPresentMode(pPresentInfo->pNext);
++    presentInfo.waitSemaphoreCount = 1;
++    presentInfo.pWaitSemaphores = &presentImage.presentSemaphore;
++
++    {
++        ScopedVulkanCreatingSC vulkanCreatingSC {};
++        vkResult = _functions.QueuePresent(queue, &presentInfo);
++    }
++
++    // The hidden window doesn't follow the game's, its new size is for the game to pick up
++    RECT rect {};
++    if (vkResult == VK_SUCCESS && GetClientRect(_hwnd, &rect) && rect.right > 0 && rect.bottom > 0 &&
++        ((uint32_t) rect.right != _extent.width || (uint32_t) rect.bottom != _extent.height))
++    {
++        vkResult = VK_SUBOPTIMAL_KHR;
++    }
++
++    return vkResult;
++}
++
++bool VkwDx12SC::RecordCopy(PresentImage& presentImage, VkImage swapchainImage)
++{
++    auto commandBuffer = presentImage.commandBuffer;
++
++    VkCommandBufferBeginInfo beginInfo { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
++    beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
++
++    if (vkBeginCommandBuffer(commandBuffer, &beginInfo) != VK_SUCCESS)
++        return false;
++
++    VkImageMemoryBarrier barriers[2] {};
++
++    for (auto& barrier : barriers)
++    {
++        barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
++        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++        barrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
++    }
++
++    barriers[0].image = swapchainImage;
++    barriers[0].oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++    barriers[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++    barriers[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++
++    barriers[1].image = presentImage.shared.image;
++    barriers[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++    barriers[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++    barriers[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++
++    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0,
++                         nullptr, 0, nullptr, 2, barriers);
++
++    VkImageCopy region {};
++    region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
++    region.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
++    region.extent = { _extent.width, _extent.height, 1 };
++
++    vkCmdCopyImage(commandBuffer, swapchainImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, presentImage.shared.image,
++                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
++
++    barriers[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++    barriers[0].newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++    barriers[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++    barriers[0].dstAccessMask = 0;
++
++    barriers[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++    barriers[1].newLayout = VK_IMAGE_LAYOUT_GENERAL;
++    barriers[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++    barriers[1].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
++
++    vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0,
++                         nullptr, 0, nullptr, 2, barriers);
++
++    return vkEndCommandBuffer(commandBuffer) == VK_SUCCESS;
++}
++
++bool VkwDx12SC::CopyToFGBackBuffer(PresentImage& presentImage)
++{
++    // The allocator's last list is done once its copy is
++    if (!WaitForDx12(presentImage.copiedValue))
++        return false;
++
++    if (FAILED(presentImage.allocator->Reset()) ||
++        FAILED(presentImage.commandList->Reset(presentImage.allocator, nullptr)))
++    {
++        LOG_ERROR("Can't reset the D3D12 copy command list");
++        return false;
++    }
++
++    ID3D12Resource* backBuffer = nullptr;
++    auto result = _fgSwapChain->GetBuffer(_fgSwapChain->GetCurrentBackBufferIndex(), IID_PPV_ARGS(&backBuffer));
++
++    if (FAILED(result) || backBuffer == nullptr)
++    {
++        LOG_ERROR("FG GetBuffer failed: {:X}", (UINT) result);
++        presentImage.commandList->Close();
++        return false;
++    }
++
++    auto commandList = presentImage.commandList;
++    auto shared = presentImage.shared.resource;
++
++    Transition(commandList, shared, D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COPY_SOURCE);
++    Transition(commandList, backBuffer, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COPY_DEST);
++
++    commandList->CopyResource(backBuffer, shared);
++
++    Transition(commandList, backBuffer, D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PRESENT);
++    Transition(commandList, shared, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COMMON);
++
++    backBuffer->Release();
++
++    if (FAILED(commandList->Close()))
++        return false;
++
++    ID3D12CommandList* lists[] = { commandList };
++    _dx12Queue->ExecuteCommandLists(1, lists);
++
++    if (FAILED(_dx12Queue->Signal(_dxDoneFence, ++_dxDoneValue)))
++        return false;
++
++    presentImage.copiedValue = _dxDoneValue;
++    return true;
++}
++
++UINT VkwDx12SC::SyncInterval() const
++{
++    return _gamePresentMode == VK_PRESENT_MODE_FIFO_KHR || _gamePresentMode == VK_PRESENT_MODE_FIFO_RELAXED_KHR ? 1 : 0;
++}
++
++UINT VkwDx12SC::PresentFlags() const
++{
++    return _gamePresentMode == VK_PRESENT_MODE_IMMEDIATE_KHR && (_fgFlags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) != 0
++               ? DXGI_PRESENT_ALLOW_TEARING
++               : 0;
++}
+diff --git a/OptiScaler/with_dx12/vk_with_dx12_sc.h b/OptiScaler/with_dx12/vk_with_dx12_sc.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/with_dx12/vk_with_dx12_sc.h
+@@ -0,0 +1,163 @@
++#pragma once
++
++#include "SysUtils.h"
++
++#include <d3d12.h>
++#include <dxgi1_6.h>
++#include <vulkan/vulkan.h>
++
++#include <atomic>
++#include <mutex>
++#include <vector>
++
++// A Vulkan image backed by a D3D12 resource
++struct VkwDx12Image
++{
++    VkImage image = VK_NULL_HANDLE;
++    VkImageView view = VK_NULL_HANDLE;
++    VkDeviceMemory memory = VK_NULL_HANDLE;
++    VkFormat format = VK_FORMAT_UNDEFINED;
++    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
++    uint32_t width = 0;
++    uint32_t height = 0;
++    ID3D12Resource* resource = nullptr;
++};
++
++// OptiShade: brought from a later version of the upstream project (component.json, vulkanPresentingSource), without
++// the parts this pinned version has no use for. Off unless [FrameGen] VulkanPresent is on.
++//
++// The game's Vulkan swapchain for the DX12 FG outputs, what Dx11wDx12SC is for DX11 games.
++// The game renders to a real swapchain on a hidden window, its presented image is copied to a texture shared with
++// D3D12 and presented through the DX12 FG swapchain on the game's window.
++class VkwDx12SC
++{
++  public:
++    struct Functions
++    {
++        PFN_vkCreateWin32SurfaceKHR CreateWin32Surface = nullptr;
++        PFN_vkCreateSwapchainKHR CreateSwapchain = nullptr;
++        PFN_vkDestroySwapchainKHR DestroySwapchain = nullptr;
++        PFN_vkGetSwapchainImagesKHR GetSwapchainImages = nullptr;
++        PFN_vkQueuePresentKHR QueuePresent = nullptr;
++    };
++
++    // The selected FG output only runs on DX12
++    static bool Wanted();
++
++    // Presents need the queue families of the device's queues
++    static void DeviceCreated(VkDevice device, const VkDeviceCreateInfo* pCreateInfo);
++
++    // False when the swapchain can't be presented through DX12, the game's own is created then
++    static bool CreateSwapchain(VkDevice device, VkPhysicalDevice physicalDevice, VkInstance instance, HWND hwnd,
++                                const VkSwapchainCreateInfoKHR* pCreateInfo, const VkAllocationCallbacks* pAllocator,
++                                const Functions& functions, VkSwapchainKHR* pSwapchain, VkResult& result);
++
++    // False when the swapchain isn't one of ours
++    static bool DestroySwapchain(VkDevice device, VkSwapchainKHR swapchain, const VkAllocationCallbacks* pAllocator);
++
++    static bool OwnsSwapchain(VkSwapchainKHR swapchain);
++
++    // OptiShade: a swapchain is presented through DX12 now. Doesn't wait for a present.
++    static bool Active() { return _active; }
++
++    static VkResult QueuePresent(VkQueue queue, const VkPresentInfoKHR* pPresentInfo);
++    static void SetHdrMetadata(VkSwapchainKHR swapchain, const VkHdrMetadataEXT* pMetadata);
++
++    // The devices the FG inputs are shared between, false without an FG swapchain
++    static bool InteropDevices(VkDevice& device, VkPhysicalDevice& physicalDevice, ID3D12Device*& dx12Device);
++
++    // Formats the FG inputs can be shared in
++    static bool CanShare(VkFormat format);
++
++    static bool CreateSharedImage(VkDevice device, VkPhysicalDevice physicalDevice, ID3D12Device* dx12Device,
++                                  VkwDx12Image& image, VkFormat format, uint32_t width, uint32_t height,
++                                  VkImageUsageFlags usage);
++    static void DestroySharedImage(VkDevice device, VkwDx12Image& image);
++
++  private:
++    struct PresentImage
++    {
++        VkwDx12Image shared;
++        VkCommandBuffer commandBuffer = VK_NULL_HANDLE;
++        VkFence fence = VK_NULL_HANDLE;
++        bool submitted = false;
++        VkSemaphore presentSemaphore = VK_NULL_HANDLE; // The hidden window's present waits for the copy
++        ID3D12CommandAllocator* allocator = nullptr;
++        ID3D12GraphicsCommandList* commandList = nullptr;
++        UINT64 copiedValue = 0; // _dxDone after D3D12 copied from shared
++    };
++
++    inline static std::mutex _mutex;
++    inline static VkwDx12SC* _current = nullptr;
++    inline static std::atomic<bool> _active = false;
++
++    Functions _functions;
++    VkDevice _device = VK_NULL_HANDLE;
++    VkPhysicalDevice _physicalDevice = VK_NULL_HANDLE;
++    VkInstance _instance = VK_NULL_HANDLE;
++    HWND _hwnd = nullptr;
++    HWND _hiddenHwnd = nullptr;
++    VkSurfaceKHR _hiddenSurface = VK_NULL_HANDLE;
++
++    // A swapchain the game recreated, the presents to it may still wait for their semaphores until it's destroyed
++    struct Retired
++    {
++        VkSwapchainKHR swapchain = VK_NULL_HANDLE;
++        std::vector<VkSemaphore> presentSemaphores;
++    };
++
++    // The game's handle, a real swapchain on the hidden window
++    VkSwapchainKHR _swapchain = VK_NULL_HANDLE;
++    std::vector<Retired> _retired;
++    std::vector<VkSemaphore> _swapchainSemaphores; // Of presents to _swapchain, beyond its images' current ones
++    std::vector<VkImage> _swapchainImages;
++    VkFormat _swapchainFormat = VK_FORMAT_UNDEFINED;
++    VkFormat _sharedFormat = VK_FORMAT_UNDEFINED;
++    VkExtent2D _extent {};
++    VkPresentModeKHR _gamePresentMode = VK_PRESENT_MODE_FIFO_KHR;
++    VkColorSpaceKHR _colorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
++
++    std::vector<PresentImage> _images;
++    VkCommandPool _commandPool = VK_NULL_HANDLE;
++    uint32_t _commandPoolFamily = UINT32_MAX;
++
++    IDXGIFactory4* _factory = nullptr;
++    ID3D12Device* _dx12Device = nullptr;
++    ID3D12CommandQueue* _dx12Queue = nullptr;
++    ID3D12Device* _appDevice = nullptr; // OptiShade: as the rest of the engine knows them
++    ID3D12CommandQueue* _appQueue = nullptr;
++    IDXGISwapChain4* _fgSwapChain = nullptr;
++    DXGI_FORMAT _dxgiFormat = DXGI_FORMAT_UNKNOWN;
++    UINT _fgFlags = 0;
++    bool _tearingSupported = false;
++
++    // Vulkan signals _vkDone once the presented image is in the shared texture, D3D12 _dxDone after its copies
++    ID3D12Fence* _vkDoneFence = nullptr;
++    ID3D12Fence* _dxDoneFence = nullptr;
++    VkSemaphore _vkDone = VK_NULL_HANDLE;
++    VkSemaphore _dxDone = VK_NULL_HANDLE;
++    UINT64 _vkDoneValue = 0;
++    UINT64 _dxDoneValue = 0;
++    HANDLE _fenceEvent = nullptr;
++
++    bool Init(const VkSwapchainCreateInfoKHR* pCreateInfo, const VkAllocationCallbacks* pAllocator);
++    VkResult Recreate(const VkSwapchainCreateInfoKHR* pCreateInfo, const VkAllocationCallbacks* pAllocator);
++    bool CreateDx12Objects();
++    bool CreateSyncObjects();
++    VkResult CreateRealSwapchain(const VkSwapchainCreateInfoKHR* pCreateInfo, const VkAllocationCallbacks* pAllocator,
++                                 VkSwapchainKHR oldSwapchain);
++    bool CreateFGSwapchain();
++    bool ResizeFGSwapchain();
++    bool CreatePresentImages();
++    void DestroyPresentImages();
++    bool PrepareCommandPool(uint32_t queueFamily);
++    bool WaitForDx12(UINT64 value);
++    void WaitForIdle();
++    void Destroy(const VkAllocationCallbacks* pAllocator);
++
++    VkResult Present(VkQueue queue, const VkPresentInfoKHR* pPresentInfo);
++    bool RecordCopy(PresentImage& presentImage, VkImage swapchainImage);
++    bool CopyToFGBackBuffer(PresentImage& presentImage);
++    UINT SyncInterval() const;
++    UINT PresentFlags() const;
++};
+diff --git a/OptiScaler/wrapped/wrapped_swapchain.cpp b/OptiScaler/wrapped/wrapped_swapchain.cpp
+--- a/OptiScaler/wrapped/wrapped_swapchain.cpp
++++ b/OptiScaler/wrapped/wrapped_swapchain.cpp
+@@ -521,7 +521,7 @@ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT
+         // even with interpolation off. Its internal display buffer is not that frame.
+         const bool xeFgGamePicture = fg != nullptr && State::Instance().currentFGSwapchain != nullptr &&
+                                      State::Instance().activeFgOutput == FGOutput::XeFG &&
+-                                     State::Instance().swapchainInteropApi == SwapchainInteropApi::None &&
++                                     State::Instance().swapchainInteropApi != SwapchainInteropApi::Dx11wDx12 &&
+                                      fg->Hwnd() == hWnd;
+         if (cq && !xeFgGamePicture && (fg == nullptr || !fg->IsActive() || fg->IsPaused()))
+             DlssNr::ApplyToFinishedPicture(pSwapChain, cq);

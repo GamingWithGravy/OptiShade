@@ -1,0 +1,61 @@
+diff --git a/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp b/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
+--- a/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
++++ b/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
+@@ -210,8 +210,19 @@
+     result = Dx12CommandList[commandFrame]->Reset(Dx12CommandAllocator[commandFrame], nullptr);
+     if (result != S_OK)
+     {
+-        LOG_ERROR("CommandList Reset error: {:X}", (UINT) result);
+-        return false;
++        // A list left unusable (its Close failed, or it was left recording) refuses every Reset, and the frame
++        // count only moves on a good frame, so the same slot came back each frame: no upscaled picture ever
++        // again, a black world under the game's own UI. Make that one list again; a new list starts recording.
++        LOG_WARN("CommandList Reset error {:X} on list {}: making that list again", (UINT) result, commandFrame);
++        SAFE_RELEASE(Dx12CommandList[commandFrame]);
++        result = _dx11on12Device->CreateCommandList(0, Dx12CommandListType, Dx12CommandAllocator[commandFrame], nullptr,
++                                                    IID_PPV_ARGS(&Dx12CommandList[commandFrame]));
++        if (result != S_OK || Dx12CommandList[commandFrame] == nullptr)
++        {
++            LOG_ERROR("CommandList Reset error, and making it again failed: {:X}", (UINT) result);
++            Dx12CommandList[commandFrame] = nullptr;
++            return false;
++        }
+     }
+ 
+     LOG_DEBUG("Shared handles prepared and synchronized by Dx11WithDx12 cache, frameKey: {}", cacheFrameKey);
+@@ -310,6 +321,22 @@
+     {
+         LOG_WARN("Init: could not submit the feature creation work; a feature that records during "
+                  "creation will be missing it");
++
++        // A list whose Close failed can't be reset again. Make list 0 again, closed, ready for the first frame.
++        SAFE_RELEASE(Dx12CommandList[0]);
++        Dx12CommandAllocator[0]->Reset();
++        if (_dx11on12Device->CreateCommandList(0, Dx12CommandListType, Dx12CommandAllocator[0], nullptr,
++                                               IID_PPV_ARGS(&Dx12CommandList[0])) == S_OK &&
++            Dx12CommandList[0] != nullptr)
++        {
++            Dx12CommandList[0]->Close();
++            LOG_INFO("Init: creation command list made again");
++        }
++        else
++        {
++            Dx12CommandList[0] = nullptr;
++            CreateD3D12Objects();
++        }
+     }
+ 
+     return IsInited();
+@@ -445,8 +472,12 @@
+             break;
+         }
+ 
++        cmdList = Dx12CommandList[commandFrame];
++
+         if (State::Instance().changeBackend[Handle()->Id])
+         {
++            // The list was reset and is recording: close it, or the next Reset of it fails.
++            cmdList->Close();
+             break;
+         }
+ 

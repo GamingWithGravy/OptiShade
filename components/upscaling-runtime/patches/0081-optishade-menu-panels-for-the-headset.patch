@@ -1,0 +1,295 @@
+diff --git a/OptiScaler/menu/optishade_menu_host.h b/OptiScaler/menu/optishade_menu_host.h
+--- a/OptiScaler/menu/optishade_menu_host.h
++++ b/OptiScaler/menu/optishade_menu_host.h
+@@ -18,4 +18,7 @@
+ void DrawOverlay();
+ // Draws OptiShade's menu window. Returns false when the menu asked to close.
+ bool DrawMenu();
++// Where the menu (with its open lists) and the readout were drawn this frame, in the screen picture's pixels: left, top,
++// right, bottom of each. Bit 1: the menu is there, bit 2: the readout. 0 with an older menu.
++int Panels(float out[8]);
+ } // namespace OptiShadeMenuHost
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -50,6 +50,8 @@
+ FrameFn frameFn = nullptr;
+ VoidFn overlayFn = nullptr;
+ DrawFn drawFn = nullptr;
++using PanelsFn = int(__cdecl*)(float* out, int capacity);
++PanelsFn panelsFn = nullptr; // menus before 1.0.87 have none
+ AttachFn attachFn = nullptr;
+ ImGuiContext* attachedContext = nullptr;
+ std::filesystem::path menuDir;
+@@ -480,6 +482,7 @@
+     frameFn = reinterpret_cast<FrameFn>(GetProcAddress(module, "OptiShadeMenu_Frame"));
+     overlayFn = reinterpret_cast<VoidFn>(GetProcAddress(module, "OptiShadeMenu_DrawOverlay"));
+     drawFn = reinterpret_cast<DrawFn>(GetProcAddress(module, "OptiShadeMenu_Draw"));
++    panelsFn = reinterpret_cast<PanelsFn>(GetProcAddress(module, "OptiShadeMenu_Panels"));
+     if (!attach || !frameFn || !overlayFn || !drawFn ||
+         attach(MENU_ABI, ImGui::GetCurrentContext(), reinterpret_cast<void*>(&imguiAlloc), reinterpret_cast<void*>(&imguiFree),
+                nullptr, &control, dir.c_str()) != 0)
+@@ -593,3 +596,5 @@
+ }
+ 
+ bool OptiShadeMenuHost::DrawMenu() { return !active || drawFn() != 0; }
++
++int OptiShadeMenuHost::Panels(float out[8]) { return active && panelsFn != nullptr ? panelsFn(out, 8) : 0; }
+diff --git a/OptiScaler/misc/optishade_view.h b/OptiScaler/misc/optishade_view.h
+--- a/OptiScaler/misc/optishade_view.h
++++ b/OptiScaler/misc/optishade_view.h
+@@ -72,4 +72,11 @@
+ void KeepMotion(ID3D12Device* device, ID3D12GraphicsCommandList* list, uint64_t number, ID3D12Resource* motion,
+                 D3D12_RESOURCE_STATES state);
+ void MotionSubmitted(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList* const* lists);
++
++// OptiShade's menu and readout on panels in the headset: while the headset part asks (OptiShadeViewWantPanels), the
++// parts of the screen's picture they were drawn in are copied, on the menu's own list, right after they are drawn
++// (`back` is a render target then and stays one). Then, after that list went to the card, PanelsSubmitted. The headset
++// part takes the copies by OptiShadeViewPanel.
++void CopyPanels(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resource* back);
++void PanelsSubmitted(ID3D12CommandQueue* queue);
+ } // namespace OptiShadeView
+diff --git a/OptiScaler/misc/optishade_view.cpp b/OptiScaler/misc/optishade_view.cpp
+--- a/OptiScaler/misc/optishade_view.cpp
++++ b/OptiScaler/misc/optishade_view.cpp
+@@ -2,6 +2,7 @@
+ #include "optishade_view.h"
+ 
+ #include <State.h>
++#include <menu/optishade_menu_host.h>
+ #include <misc/optishade_unwrap.h>
+ #include <resource_tracking/ResTrack_dx12.h>
+ 
+@@ -256,6 +257,203 @@
+             m.value = value;
+ }
+ 
++namespace
++{
++std::atomic<bool> panelsWanted { false };
++// A few copies of each panel, used in turn: the headset part reads the newest while the next is written.
++struct PanelCopy
++{
++    Microsoft::WRL::ComPtr<ID3D12Resource> picture;
++    uint64_t value = 0; // of panelFence, once it is on the card
++    uint32_t width = 0, height = 0;
++    bool written = false;
++};
++struct Panel
++{
++    PanelCopy ring[3];
++    size_t next = 0;
++    int shown = -1, pending = -1;
++    ULONGLONG at = 0;
++    uint64_t serial = 0;
++};
++std::mutex panelLock;
++Panel panels[2];
++Microsoft::WRL::ComPtr<ID3D12Fence> panelFence;
++ID3D12Device* panelDevice = nullptr;
++uint64_t panelValue = 0;
++std::vector<std::pair<Microsoft::WRL::ComPtr<ID3D12Resource>, ULONGLONG>> panelRetired;
++
++// Pictures that are copied as they are: 8 bits a colour, as the headset part's panels are. Others aren't yet.
++bool PanelFormat(DXGI_FORMAT format)
++{
++    switch (format)
++    {
++    case DXGI_FORMAT_R8G8B8A8_UNORM:
++    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB:
++    case DXGI_FORMAT_B8G8R8A8_UNORM:
++    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
++        return true;
++    default:
++        return false;
++    }
++}
++} // namespace
++
++void OptiShadeView::CopyPanels(ID3D12Device* device, ID3D12GraphicsCommandList* list, ID3D12Resource* back)
++{
++    if (!panelsWanted.load(std::memory_order_relaxed) || device == nullptr || list == nullptr || back == nullptr || !Vr())
++        return;
++    float boxes[8] = {};
++    const int which = OptiShadeMenuHost::Panels(boxes);
++    if (which == 0)
++        return;
++    const auto desc = back->GetDesc();
++    if (!PanelFormat(desc.Format))
++    {
++        static bool said = false;
++        if (!said)
++            LOG_WARN("The menu isn't shown in the headset: the screen's picture is of format {}, not 8 bits a colour",
++                     (int) desc.Format);
++        said = true;
++        return;
++    }
++    ID3D12Device* const real = OptiShadeReal(device);
++    std::scoped_lock guard(panelLock);
++    if (panelDevice != real)
++    {
++        for (auto& p : panels)
++            p = {};
++        panelFence.Reset();
++        panelValue = 0;
++        panelDevice = nullptr;
++        if (FAILED(real->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&panelFence))))
++            return;
++        panelDevice = real;
++        LOG_INFO("The menu is copied for OptiShade's panels in the headset");
++    }
++    const ULONGLONG now = GetTickCount64();
++    std::erase_if(panelRetired, [now](const auto& item) { return now - item.second > 3000; });
++    bool taken = false;
++    for (int i = 0; i < 2; ++i)
++    {
++        if (!(which & (1 << i)))
++            continue;
++        // Inside the picture, whole pixels.
++        const float* b = boxes + i * 4;
++        const LONG x0 = std::clamp((LONG) std::floor(b[0]), 0L, (LONG) desc.Width);
++        const LONG y0 = std::clamp((LONG) std::floor(b[1]), 0L, (LONG) desc.Height);
++        const LONG x1 = std::clamp((LONG) std::ceil(b[2]), 0L, (LONG) desc.Width);
++        const LONG y1 = std::clamp((LONG) std::ceil(b[3]), 0L, (LONG) desc.Height);
++        if (x1 - x0 < 8 || y1 - y0 < 8)
++            continue;
++        const UINT w = (UINT) std::min<LONG>(x1 - x0, 4096), h = (UINT) std::min<LONG>(y1 - y0, 4096);
++        Panel& p = panels[i];
++        PanelCopy& c = p.ring[p.next];
++        if (c.picture)
++        {
++            const auto have = c.picture->GetDesc();
++            if (have.Width != w || have.Height != h || have.Format != desc.Format)
++            {
++                panelRetired.emplace_back(std::move(c.picture), now);
++                c.written = false;
++            }
++        }
++        if (!c.picture)
++        {
++            const D3D12_HEAP_PROPERTIES heap = { D3D12_HEAP_TYPE_DEFAULT };
++            D3D12_RESOURCE_DESC made = {};
++            made.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
++            made.Width = w;
++            made.Height = h;
++            made.DepthOrArraySize = 1;
++            made.MipLevels = 1;
++            made.Format = desc.Format;
++            made.SampleDesc.Count = 1;
++            if (FAILED(real->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &made, D3D12_RESOURCE_STATE_COPY_DEST,
++                                                     nullptr, IID_PPV_ARGS(&c.picture))))
++                continue;
++            c.picture->SetName(i == 0 ? L"OptiShade menu panel" : L"OptiShade readout panel");
++            c.written = false;
++        }
++        if (!taken)
++            Barrier(list, back, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
++        taken = true;
++        if (c.written)
++            Barrier(list, c.picture.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
++        D3D12_TEXTURE_COPY_LOCATION to = {}, from = {};
++        to.pResource = c.picture.Get();
++        to.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
++        from.pResource = back;
++        from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
++        const D3D12_BOX box = { (UINT) x0, (UINT) y0, 0, (UINT) x0 + w, (UINT) y0 + h, 1 };
++        list->CopyTextureRegion(&to, 0, 0, 0, &from, &box);
++        Barrier(list, c.picture.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
++        c.written = true;
++        c.width = w;
++        c.height = h;
++        c.value = 0;
++        p.pending = (int) p.next;
++        p.next = (p.next + 1) % std::size(p.ring);
++    }
++    if (taken)
++        Barrier(list, back, D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
++}
++
++void OptiShadeView::PanelsSubmitted(ID3D12CommandQueue* queue)
++{
++    if (queue == nullptr)
++        return;
++    std::scoped_lock guard(panelLock);
++    if (!panelFence || (panels[0].pending < 0 && panels[1].pending < 0))
++        return;
++    const uint64_t value = ++panelValue;
++    if (FAILED(queue->Signal(panelFence.Get(), value)))
++        return;
++    const ULONGLONG now = GetTickCount64();
++    for (auto& p : panels)
++        if (p.pending >= 0)
++        {
++            p.ring[p.pending].value = value;
++            p.shown = p.pending;
++            p.pending = -1;
++            p.at = now;
++            ++p.serial;
++        }
++}
++
++// The headset part asks for the panels while VR runs and it shows them.
++extern "C" __declspec(dllexport) int __cdecl OptiShadeViewWantPanels(int on)
++{
++    panelsWanted = on != 0;
++    return 1;
++}
++
++// Panel `which` (0 the menu, 1 the readout) as it was drawn last, when that was a moment ago: read it as a copy source
++// once `value` of `fence` is reached. `serial` changes with each new picture. 0: none now (the menu is closed).
++extern "C" __declspec(dllexport) int __cdecl OptiShadeViewPanel(int which, ID3D12Resource** picture, uint32_t* format,
++                                                                ID3D12Fence** fence, uint64_t* value, uint32_t* width,
++                                                                uint32_t* height, uint64_t* serial)
++{
++    if (which < 0 || which > 1 || picture == nullptr || format == nullptr || fence == nullptr || value == nullptr ||
++        width == nullptr || height == nullptr || serial == nullptr)
++        return 0;
++    std::scoped_lock guard(panelLock);
++    const Panel& p = panels[which];
++    if (p.shown < 0 || !panelFence || GetTickCount64() - p.at > 300)
++        return 0;
++    const PanelCopy& c = p.ring[p.shown];
++    if (!c.picture || c.value == 0)
++        return 0;
++    *picture = c.picture.Get();
++    *format = (uint32_t) c.picture->GetDesc().Format;
++    *fence = panelFence.Get();
++    *value = c.value;
++    *width = c.width;
++    *height = c.height;
++    *serial = p.serial;
++    return 1;
++}
++
+ // The headset part asks for the eyes' motion while it makes frames of its own, and stops asking when it doesn't.
+ extern "C" __declspec(dllexport) int __cdecl OptiShadeViewWantMotion(int on)
+ {
+diff --git a/OptiScaler/menu/menu_overlay_dx.cpp b/OptiScaler/menu/menu_overlay_dx.cpp
+--- a/OptiScaler/menu/menu_overlay_dx.cpp
++++ b/OptiScaler/menu/menu_overlay_dx.cpp
+@@ -1,5 +1,6 @@
+ #include "pch.h"
+ #include <misc/optishade_menu_output.h>
++#include <misc/optishade_view.h>
+ #include "menu_overlay_base.h"
+ #include "menu_overlay_dx.h"
+ 
+@@ -581,6 +582,9 @@
+                 g_pd3dCommandList->SetDescriptorHeaps(1, &g_pd3dSrvDescHeap);
+ 
+                 ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), g_pd3dCommandList);
++                // OptiShade: the menu and readout for the panels in a headset, while it asks
++                OptiShadeView::CopyPanels(g_pd3dDeviceParam, g_pd3dCommandList,
++                                          g_mainRenderTargetResource[backBufferIdx]);
+ 
+                 barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+                 barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
+@@ -598,6 +602,7 @@
+                 ID3D12CommandList* ppCommandLists[] = { g_pd3dCommandList };
+                 ((ID3D12CommandQueue*) currentSCCommandQueue)->ExecuteCommandLists(1, ppCommandLists);
+                 ((ID3D12CommandQueue*) currentSCCommandQueue)->Signal(g_menuFence, ++g_menuDraws);
++                OptiShadeView::PanelsSubmitted((ID3D12CommandQueue*) currentSCCommandQueue);
+                 if ((g_menuDraws % 2000) == 0 && g_menuWaits != 0)
+                     LOG_INFO("Menu draws: {}, waited for the GPU: {}, skipped: {}", g_menuDraws, g_menuWaits,
+                              g_menuSkipped);

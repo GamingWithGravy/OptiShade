@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-label="Open road curving between dark green hills">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#324960"/><stop offset=".58" stop-color="#8eb2b3"/><stop offset="1" stop-color="#d0c39c"/></linearGradient>
+    <linearGradient id="road" x2="0" y2="1"><stop stop-color="#48515a"/><stop offset="1" stop-color="#111922"/></linearGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#sky)"/>
+  <path d="M0 327l102-67 86 29 117-115 127 125 107-62 92 63 107-124 87 77 135-39v194H0z" fill="#536a63"/>
+  <path d="M0 380l138-77 104 56 92-76 100 70 113-64 124 74 102-59 82 53 105-36v219H0z" fill="#314b4a"/>
+  <path d="M385 540l114-216 66-70 89-25-54 93-25 218z" fill="url(#road)"/>
+  <path d="M463 540l49-216 45-70 14-4-31 91 11 199z" fill="#f1d99c" opacity=".8"/>
+  <path d="M0 453c160-40 287-17 435-33 174-18 332-1 525-41v161H0z" fill="#1b302e" opacity=".54"/>
+</svg>

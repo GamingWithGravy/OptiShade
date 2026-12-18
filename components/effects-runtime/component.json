@@ -1,0 +1,137 @@
+{
+  "id": "effects-runtime",
+  "displayName": "Fusion Engine — effects runtime",
+  "role": "Renders image effects and hosts the OptiShade in-game menu add-on.",
+  "upstream": {
+    "project": "ReShade",
+    "repository": "https://github.com/crosire/reshade.git",
+    "tag": "v6.8.0",
+    "commit": "18deaa52de0c425a78b329e9cb3c497281cd00ec",
+    "licence": "BSD-3-Clause"
+  },
+  "build": {
+    "status": "built",
+    "outputs": [
+      "OptiShadeEffects64.dll",
+      "OptiShadeEffects32.dll"
+    ],
+    "number": 1,
+    "builtAt": "2026-12-15T18:42:19.388Z",
+    "artifacts": [
+      {
+        "file": "OptiShadeEffects64.dll",
+        "bits": 64,
+        "sha256": "c49654be1dac55bbd732f7d016598a50a72d09fa30fafacdc3d0dc8f2f25dd9c",
+        "bytes": 5596672
+      },
+      {
+        "file": "OptiShadeEffects32.dll",
+        "bits": 32,
+        "sha256": "d190f65d4d69b13589dd9f87da535c72efcdbf526f11d4cfc480bc466693a08e",
+        "bytes": 4376064
+      }
+    ]
+  },
+  "optishadeChanges": [
+    {
+      "id": "no-powershell-build",
+      "kind": "build",
+      "summary": "Upstream PowerShell version step and upstream signing step are disabled; version.h is written by scripts/build-runtimes.cjs with an OptiShade product string."
+    },
+    {
+      "id": "patch:0001-optishade-folder-layout.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0001-optishade-folder-layout.patch"
+    },
+    {
+      "id": "patch:0002-optishade-splash.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0002-optishade-splash.patch"
+    },
+    {
+      "id": "patch:0003-optishade-settings-and-splash.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0003-optishade-settings-and-splash.patch"
+    },
+    {
+      "id": "patch:0004-optishade-hosted-by-fusion-engine.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0004-optishade-hosted-by-fusion-engine.patch"
+    },
+    {
+      "id": "patch:0005-optishade-hidden-vulkan-window.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0005-optishade-hidden-vulkan-window.patch"
+    },
+    {
+      "id": "patch:0006-optishade-hook-loaded.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0006-optishade-hook-loaded.patch"
+    },
+    {
+      "id": "patch:0007-optishade-opengl-process-exit.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0007-optishade-opengl-process-exit.patch"
+    },
+    {
+      "id": "patch:0008-optishade-hidden-dx11-window.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0008-optishade-hidden-dx11-window.patch"
+    },
+    {
+      "id": "patch:0009-optishade-no-online-check.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0009-optishade-no-online-check.patch: never goes online from inside a game"
+    },
+    {
+      "id": "patch:0010-optishade-failed-effects.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0010-optishade-failed-effects.patch: says which effects failed to compile, and a look that is saved keeps them"
+    },
+    {
+      "id": "patch:0011-optishade-looks-as-asked.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0011-optishade-looks-as-asked.patch: a look is switched without saving the one before, and saved under a new name as it is"
+    },
+    {
+      "id": "patch:0012-optishade-memory.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0012-optishade-memory.patch: textures no pass uses aren't made, and effects that have been off for a minute give their graphics memory back"
+    },
+    {
+      "id": "patch:0013-optishade-wrapped-device.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0013-optishade-wrapped-device.patch: the neural feed can ask for the device as the game has it"
+    },
+    {
+      "id": "patch:0014-optishade-headset.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0014-optishade-headset.patch: OptiShade's headset part can have the look put on its copies of the eyes' pictures"
+    },
+    {
+      "id": "patch:0015-optishade-no-post-save-command.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0015-optishade-no-post-save-command.patch"
+    },
+    {
+      "id": "patch:0016-optishade-one-present-at-a-time.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0016-optishade-one-present-at-a-time.patch"
+    },
+    {
+      "id": "patch:0017-optishade-no-ctrl-tab-switcher.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0017-optishade-no-ctrl-tab-switcher.patch"
+    },
+    {
+      "id": "patch:0018-optishade-second-window-no-effects.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0018-optishade-second-window-no-effects.patch"
+    },
+    {
+      "id": "patch:0019-optishade-game-folder-addons-and-addons-only.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0019-optishade-game-folder-addons-and-addons-only.patch"
+    }
+  ]
+}

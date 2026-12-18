@@ -1,0 +1,156 @@
+diff --git a/examples/15-effect_runtime_sync/runtime_sync_addon.cpp b/examples/15-effect_runtime_sync/runtime_sync_addon.cpp
+--- a/examples/15-effect_runtime_sync/runtime_sync_addon.cpp
++++ b/examples/15-effect_runtime_sync/runtime_sync_addon.cpp
+@@ -24,8 +24,8 @@ static void on_init(effect_runtime *runtime)
+ 	s_runtimes.push_back(runtime);
+ 
+ 	if (!reshade::get_config_value(nullptr, "ADDON", "SyncEffectRuntimes", s_sync))
+-		// Enable synchronization by default if application is using VR
+-		s_sync = GetModuleHandleW(L"openvr_api.dll") != nullptr || GetModuleHandleW(L"openxr_loader.dll") != nullptr;
++		// OptiShade: its own add-on has the headset follow the screen, and both at once would go round in circles
++		s_sync = false;
+ }
+ static void on_destroy(effect_runtime *runtime)
+ {
+diff --git a/source/openxr/openxr_impl_swapchain.cpp b/source/openxr/openxr_impl_swapchain.cpp
+--- a/source/openxr/openxr_impl_swapchain.cpp
++++ b/source/openxr/openxr_impl_swapchain.cpp
+@@ -7,6 +7,13 @@
+ #include "dll_log.hpp"
+ #include "addon_manager.hpp"
+ #include "runtime_manager.hpp"
++#include "runtime.hpp"
++#include "d3d11/d3d11_device.hpp"
++#include "d3d11/d3d11_device_context.hpp"
++#include "d3d12/d3d12_device.hpp"
++#include "d3d12/d3d12_command_queue.hpp"
++#include "com_ptr.hpp"
++#include "com_utils.hpp"
+ #include <algorithm> // std::max
+ 
+ reshade::openxr::swapchain_impl::swapchain_impl(api::device *device, api::command_queue *graphics_queue, XrSession session) :
+@@ -120,6 +127,9 @@ void reshade::openxr::swapchain_impl::on_present(uint32_t view_count, const api:
+ 
+ 	api::command_list *const cmd_list = _graphics_queue->get_immediate_command_list();
+ 
++	// OptiShade: the eyes can be in one picture, which then changes its state once for both
++	const auto first_use = [view_textures](uint32_t index) { return std::find(view_textures, view_textures + index, view_textures[index]) == view_textures + index; };
++
+ 	// Check if input is alreay a usable side-by-side texture, in which case no copy is needed
+ 	if (swapchain_images != nullptr &&
+ 		source_desc.texture.width == target_width &&
+@@ -186,7 +196,8 @@ void reshade::openxr::swapchain_impl::on_present(uint32_t view_count, const api:
+ 		// Copy source textures into side-by-side texture
+ 		for (uint32_t i = 0; i < view_count; ++i)
+ 		{
+-			cmd_list->barrier(view_textures[i], before_state, api::resource_usage::copy_source);
++			if (first_use(i))
++				cmd_list->barrier(view_textures[i], before_state, api::resource_usage::copy_source);
+ 
+ 			const api::subresource_box dest_box = get_view_subresource_box(i, view_count);
+ 			cmd_list->copy_texture_region(view_textures[i], view_layers[i], &view_boxes[i], _side_by_side_texture, 0, &dest_box, api::filter_mode::min_mag_mip_point);
+@@ -204,16 +215,102 @@ void reshade::openxr::swapchain_impl::on_present(uint32_t view_count, const api:
+ 
+ 		for (uint32_t i = 0; i < view_count; ++i)
+ 		{
+-			cmd_list->barrier(view_textures[i], api::resource_usage::copy_source, api::resource_usage::copy_dest);
++			if (first_use(i))
++				cmd_list->barrier(view_textures[i], api::resource_usage::copy_source, api::resource_usage::copy_dest);
+ 
+ 			const api::subresource_box dest_box = get_view_subresource_box(i, view_count);
+ 			cmd_list->copy_texture_region(_side_by_side_texture, 0, &dest_box, view_textures[i], view_layers[i], &view_boxes[i], api::filter_mode::min_mag_mip_point);
+ 
+-			cmd_list->barrier(view_textures[i], api::resource_usage::copy_dest, before_state);
+ 		}
++		for (uint32_t i = 0; i < view_count; ++i)
++			if (first_use(i))
++				cmd_list->barrier(view_textures[i], api::resource_usage::copy_dest, before_state);
+ 
+ 		cmd_list->barrier(_side_by_side_texture, api::resource_usage::copy_source, api::resource_usage::general);
+ 	}
+ 
+ 	_graphics_queue->flush_immediate_command_list();
+ }
++
++// OptiShade: effects on the eyes' pictures, for OptiShade's headset part. It owns the pictures (its copies of the game's)
++// and shows them itself; nothing of the game's VR calls goes through here.
++static void *s_headset = nullptr;
++static D3D12CommandQueue *s_headset_queue = nullptr; // the game keeps it
++static com_ptr<ID3D11Multithread> s_headset_threads;
++static void *open_headset(IUnknown *device, IUnknown *queue)
++{
++	if (device == nullptr)
++		return nullptr;
++	if (com_ptr<ID3D12Device> d3d12; SUCCEEDED(device->QueryInterface(&d3d12)))
++	{
++		const auto device_proxy = get_private_pointer_d3dx<D3D12Device>(d3d12.get());
++		com_ptr<D3D12CommandQueue> queue_proxy;
++		if (device_proxy == nullptr || queue == nullptr || FAILED(queue->QueryInterface(&queue_proxy)))
++			return nullptr;
++		s_headset_queue = queue_proxy.get();
++		return new reshade::openxr::swapchain_impl(device_proxy, queue_proxy.get(), XR_NULL_HANDLE);
++	}
++	if (com_ptr<ID3D11Device> d3d11; SUCCEEDED(device->QueryInterface(&d3d11)))
++	{
++		const auto device_proxy = get_private_pointer_d3dx<D3D11Device>(d3d11.get());
++		if (device_proxy == nullptr || device_proxy->_immediate_context == nullptr)
++			return nullptr;
++		device_proxy->_immediate_context->_orig->QueryInterface(&s_headset_threads);
++		return new reshade::openxr::swapchain_impl(device_proxy, device_proxy->_immediate_context, XR_NULL_HANDLE);
++	}
++	return nullptr;
++}
++
++extern "C" __declspec(dllexport) void *OptiShadeHeadsetOpen(IUnknown *device, IUnknown *queue)
++{
++	return s_headset = open_headset(device, queue);
++}
++
++// For add-ons: whether effects (or the pictures they are put on) are the headset's.
++extern "C" __declspec(dllexport) bool OptiShadeIsHeadset(void *object)
++{
++	const auto swapchain = static_cast<reshade::openxr::swapchain_impl *>(s_headset);
++	return swapchain != nullptr && object != nullptr &&
++		(object == static_cast<reshade::api::swapchain *>(swapchain) ||
++		 object == static_cast<reshade::api::effect_runtime *>(static_cast<reshade::api::swapchain *>(swapchain)->get_private_data<reshade::runtime>()));
++}
++
++// The pictures get the look that is on. In DirectX 12 they are in the state a pixel shader reads them in, before and after.
++// boxes: left, top, right, bottom of each. False: effects are off or not ready, nothing was changed.
++extern "C" __declspec(dllexport) bool OptiShadeHeadsetShow(void *handle, uint32_t count, void *const *textures, const uint32_t *boxes, const uint32_t *layers)
++{
++	const auto swapchain = static_cast<reshade::openxr::swapchain_impl *>(handle);
++	if (swapchain == nullptr || count == 0 || count > 4)
++		return false;
++	const auto runtime = static_cast<reshade::api::swapchain *>(swapchain)->get_private_data<reshade::runtime>();
++	if (runtime == nullptr || !runtime->get_effects_state())
++		return false;
++	reshade::api::resource views[4];
++	reshade::api::subresource_box view_boxes[4];
++	for (uint32_t i = 0; i < count; ++i)
++	{
++		views[i] = { reinterpret_cast<uintptr_t>(textures[i]) };
++		view_boxes[i] = reshade::api::subresource_box { boxes[i * 4], boxes[i * 4 + 1], 0, boxes[i * 4 + 2], boxes[i * 4 + 3], 1 };
++	}
++	// The queue, or the context, can be used from another thread while the effects are written: pictures are shown from one
++	std::unique_lock<std::recursive_mutex> lock;
++	if (s_headset_queue != nullptr)
++		lock = std::unique_lock<std::recursive_mutex>(s_headset_queue->_mutex);
++	else if (s_headset_threads != nullptr)
++		s_headset_threads->Enter();
++	swapchain->on_present(count, views, view_boxes, layers, nullptr, 0);
++	if (s_headset_queue == nullptr && s_headset_threads != nullptr)
++		s_headset_threads->Leave();
++	return true;
++}
++
++extern "C" __declspec(dllexport) void OptiShadeHeadsetClose(void *handle)
++{
++	delete static_cast<reshade::openxr::swapchain_impl *>(handle);
++	if (s_headset == handle)
++	{
++		s_headset = nullptr;
++		s_headset_queue = nullptr;
++		s_headset_threads.reset();
++	}
++}

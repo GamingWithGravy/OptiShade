@@ -1,0 +1,47 @@
+diff --git a/source/runtime_gui.cpp b/source/runtime_gui.cpp
+index 3217ae06..ec86a849 100644
+--- a/source/runtime_gui.cpp
++++ b/source/runtime_gui.cpp
+@@ -1066,21 +1066,8 @@ void reshade::runtime::draw_gui()
+ 		}
+ 		else
+ 		{
+-			ImGui::TextUnformatted("ReShade " VERSION_STRING_PRODUCT);
+-
+-			if ((s_latest_version[0] > VERSION_MAJOR) ||
+-				(s_latest_version[0] == VERSION_MAJOR && s_latest_version[1] > VERSION_MINOR) ||
+-				(s_latest_version[0] == VERSION_MAJOR && s_latest_version[1] == VERSION_MINOR && s_latest_version[2] > VERSION_REVISION))
+-			{
+-				ImGui::TextColored(COLOR_YELLOW, _(
+-					"An update is available! Please visit %s and install the new version (v%u.%u.%u)."),
+-					"https://reshade.me",
+-					s_latest_version[0], s_latest_version[1], s_latest_version[2]);
+-			}
+-			else
+-			{
+-				ImGui::Text(_("Visit %s for news, updates, effects and discussion."), "https://reshade.me");
+-			}
++			// OptiShade: branded splash; the upstream website and update lines are not shown.
++			ImGui::TextUnformatted("OptiShade  |  Fusion Engine");
+ 
+ 			ImGui::Spacing();
+ 
+@@ -1109,7 +1096,8 @@ void reshade::runtime::draw_gui()
+ 				}
+ 				else if (_tutorial_index == 0)
+ 				{
+-					const std::string label = _("ReShade is now installed successfully! Press '%s' to start the tutorial.");
++					// OptiShade text is not in the translation tables, so it is plain text.
++					const std::string label = "OptiShade is ready. Press '%s' to open OptiShade.";
+ 					const size_t key_offset = label.find("%s");
+ 
+ 					ImGui::TextUnformatted(label.c_str(), label.c_str() + key_offset);
+@@ -1122,7 +1110,7 @@ void reshade::runtime::draw_gui()
+ 				}
+ 				else
+ 				{
+-					const std::string label = _("Press '%s' to open the configuration overlay.");
++					const std::string label = "Press '%s' to open OptiShade.";
+ 					const size_t key_offset = label.find("%s");
+ 
+ 					ImGui::TextUnformatted(label.c_str(), label.c_str() + key_offset);

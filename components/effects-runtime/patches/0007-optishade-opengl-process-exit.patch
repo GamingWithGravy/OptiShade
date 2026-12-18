@@ -1,0 +1,16 @@
+diff --git a/source/opengl/opengl_hooks_wgl.cpp b/source/opengl/opengl_hooks_wgl.cpp
+--- a/source/opengl/opengl_hooks_wgl.cpp
++++ b/source/opengl/opengl_hooks_wgl.cpp
+@@ -858,6 +858,12 @@ extern "C" BOOL  WINAPI wglCopyContext(HGLRC hglrcSrc, HGLRC hglrcDst, UINT mask
+ }
+ extern "C" BOOL  WINAPI wglDeleteContext(HGLRC hglrc)
+ {
++	// OptiShade: the process is closing and OpenGL's own library cleans up. Its driver may be gone already, so nothing more
++	// is done with the context (X-Plane reported a crash here).
++	static const auto shutdown_in_progress = reinterpret_cast<BOOLEAN(NTAPI *)()>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlDllShutdownInProgress"));
++	if (shutdown_in_progress != nullptr && shutdown_in_progress())
++		return TRUE;
++
+ 	reshade::log::message(reshade::log::level::info, "Redirecting wglDeleteContext(hglrc = %p) ...", hglrc);
+ 
+ 	{ const std::unique_lock<std::shared_mutex> lock(s_global_mutex);

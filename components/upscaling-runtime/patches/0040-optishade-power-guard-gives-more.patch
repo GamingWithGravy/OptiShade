@@ -1,0 +1,189 @@
+diff --git a/OptiScaler/dlssnr/DlssNrFeature_Vk.cpp b/OptiScaler/dlssnr/DlssNrFeature_Vk.cpp
+--- a/OptiScaler/dlssnr/DlssNrFeature_Vk.cpp
++++ b/OptiScaler/dlssnr/DlssNrFeature_Vk.cpp
+@@ -189,8 +189,10 @@ bool ModelVk::Impl::Evaluate(VkCommandBuffer cmdBuffer, const VkImageInfo& colou
+     const uint32_t workHeight = spatial.active ? spatial.modelH : spatial.ordinaryH;
+     const bool reduced = !spatial.active && (workWidth != width || workHeight != height);
+     const unsigned int passes =
+-        std::clamp(cfg.DlssNrPasses.value_or_default(), 1u,
+-                   cfg.DlssNrUnlockPasses.value_or_default() ? DlssNr::MaxPassCount : DlssNr::DefaultMaxPassCount);
++        std::min(PowerGuard::MostPasses(), // OptiShade
++                 std::clamp(cfg.DlssNrPasses.value_or_default(), 1u,
++                            cfg.DlssNrUnlockPasses.value_or_default() ? DlssNr::MaxPassCount
++                                                                      : DlssNr::DefaultMaxPassCount));
+ 
+     state.instance = instance;
+     state.physicalDevice = physicalDevice;
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -159,6 +159,11 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         return put(out, capacity, std::to_string(OptiShadeNeuralStatus::pictures.load()));
+     if (k == "nr.coolModel")
+         return put(out, capacity, fmt(PowerGuard::ModelFactor()));
++    if (k == "nr.coolOnePass")
++        return put(out, capacity,
++                   PowerGuard::MostPasses() == 1 && config->DlssNrPasses.value_or_default() > 1 ? "1" : "0");
++    if (k == "nr.coolSpent")
++        return put(out, capacity, PowerGuard::Spent() ? "1" : "0");
+     if (k == "nr.coolCard")
+         return put(out, capacity, std::to_string(PowerGuard::CardLimit()));
+     if (k == "nr.coolFps")
+diff --git a/OptiScaler/misc/FrameLimit.cpp b/OptiScaler/misc/FrameLimit.cpp
+--- a/OptiScaler/misc/FrameLimit.cpp
++++ b/OptiScaler/misc/FrameLimit.cpp
+@@ -67,7 +67,7 @@ inline int FrameLimit::combined_sleep(int64_t ns)
+ 
+ // OptiShade: the power guard. Neural rendering keeps a card at its power limit for as long as there are frames to make.
+ // While it runs, the card's power is read once a second (NVIDIA's own nvml.dll, read only, no thread) and held near what
+-// the user chose: first by the model's own resolution, down to two thirds of what they set, then by the frame rate.
++// the user chose: first by the model's own resolution and passes, down to one pass at half of what they set, then by the frame rate.
+ namespace
+ {
+ struct Nvml
+@@ -121,12 +121,40 @@ std::atomic<float> fpsCap { 0.0f };
+ std::atomic<int> lastPower { -1 };
+ std::atomic<int> lastTarget { 0 };
+ std::atomic<int> cardLimit { 0 };
+-constexpr float FACTORS[] = { 1.0f, 0.75f, 0.67f };
++std::atomic<unsigned int> mostPasses { 99 };
++std::atomic<bool> spent { false };
++
++// What the model gives, in order: its size, then its extra passes, then its size again.
++struct Step
++{
++    float factor;
++    unsigned int passes;
++};
++constexpr Step STEPS[] = { { 1.0f, 99 }, { 0.75f, 99 }, { 0.67f, 99 }, { 0.67f, 1 }, { 0.5f, 1 } };
++constexpr int LAST = (int) std::size(STEPS) - 1;
++
++// The next step in either direction: the one that only takes passes away does nothing with one pass.
++int Next(int step, int by)
++{
++    int next = step + by;
++    if (next > 0 && next < LAST && STEPS[next].factor == STEPS[next - by].factor &&
++        Config::Instance()->DlssNrPasses.value_or_default() <= 1)
++        next += by;
++    return std::clamp(next, 0, LAST);
++}
++
++void Take(int step)
++{
++    modelFactor = STEPS[step].factor;
++    mostPasses = STEPS[step].passes;
++}
+ // What the card uses with nothing to draw, roughly: the part a lower frame rate doesn't take away.
+ constexpr float REST = 80.0f;
+ } // namespace
+ 
+ float PowerGuard::ModelFactor() { return modelFactor.load(std::memory_order_relaxed); }
++unsigned int PowerGuard::MostPasses() { return mostPasses.load(std::memory_order_relaxed); }
++bool PowerGuard::Spent() { return spent.load(std::memory_order_relaxed); }
+ float PowerGuard::FpsCap() { return fpsCap.load(std::memory_order_relaxed); }
+ int PowerGuard::Power() { return lastPower.load(std::memory_order_relaxed); }
+ int PowerGuard::Target() { return lastTarget.load(std::memory_order_relaxed); }
+@@ -166,7 +194,8 @@ void PowerGuard::Frame()
+     {
+         step = 0;
+         smooth = over = under = wellUnder = 0.0f;
+-        modelFactor = 1.0f;
++        Take(0);
++        spent = false;
+         fpsCap = 0.0f;
+         lastPower = -1;
+         lastTarget = 0;
+@@ -189,7 +218,8 @@ void PowerGuard::Frame()
+             LOG_WARN("Power guard: the card's own limit is {} W, so nothing is held back here", enforced / 1000);
+         step = 0;
+         over = under = wellUnder = 0.0f;
+-        modelFactor = 1.0f;
++        Take(0);
++        spent = false;
+         fpsCap = 0.0f;
+         return;
+     }
+@@ -205,6 +235,8 @@ void PowerGuard::Frame()
+     if (!mayHoldFrames && fpsCap.load() > 0.0f)
+         fpsCap = 0.0f;
+     const float cap = fpsCap.load();
++    if (smooth <= target * 1.03f || step < LAST)
++        spent = false;
+ 
+     // Pausing, loading and alt-tabbing aren't what it is for.
+     if (fps < 5.0f)
+@@ -212,19 +244,25 @@ void PowerGuard::Frame()
+ 
+     if (over >= 3.0f && since >= 4.0f)
+     {
+-        if (first != 1 && step + 1 < (int) std::size(FACTORS))
++        if (first != 1 && step < LAST)
+         {
+             // The model is made again at its new size: a short hitch, so one step at a time.
+             if (since < 8.0f)
+                 return;
+-            // Far over: straight to the last one.
+-            step = smooth > target * 1.15f ? (int) std::size(FACTORS) - 1 : step + 1;
+-            modelFactor = FACTORS[step];
+-            LOG_WARN("Power guard: {} W with {} W wanted, the model works at {}%", (int) smooth, (int) target,
+-                     (int) (FACTORS[step] * 100.0f));
++            // Far over: not the first one alone.
++            step = smooth > target * 1.15f && step < 2 ? 2 : Next(step, 1);
++            Take(step);
++            LOG_WARN("Power guard: {} W with {} W wanted, the model works at {}%{}", (int) smooth, (int) target,
++                     (int) (STEPS[step].factor * 100.0f), STEPS[step].passes == 1 ? " with one pass" : "");
+         }
+         else if (!mayHoldFrames)
+-            return; // the model is as low as it goes, and frames are the user's
++        {
++            // The model is as low as it goes, and frames are the user's.
++            if (!spent.exchange(true))
++                LOG_WARN("Power guard: {} W with {} W wanted and the model can't go lower. The card's own limit holds it.",
++                         (int) smooth, (int) target);
++            return;
++        }
+         else
+         {
+             const float base = cap > 0.0f ? std::min(cap, fps) : fps;
+@@ -255,10 +293,11 @@ void PowerGuard::Frame()
+     }
+     else if (cap <= 0.0f && step > 0 && wellUnder >= 30.0f && since >= 30.0f)
+     {
+-        modelFactor = FACTORS[--step];
++        step = Next(step, -1);
++        Take(step);
+         changed = now;
+         wellUnder = 0.0f;
+-        LOG_INFO("Power guard: the model works at {}% again", (int) (FACTORS[step] * 100.0f));
++        LOG_INFO("Power guard: the model works at {}% again", (int) (STEPS[step].factor * 100.0f));
+     }
+ }
+ 
+diff --git a/OptiScaler/misc/FrameLimit.h b/OptiScaler/misc/FrameLimit.h
+--- a/OptiScaler/misc/FrameLimit.h
++++ b/OptiScaler/misc/FrameLimit.h
+@@ -7,6 +7,8 @@ class PowerGuard
+   public:
+     static void Frame();
+     static float ModelFactor();
++    static unsigned int MostPasses(); // how many of the model's passes are left
++    static bool Spent();              // over the target with nothing more to give
+     static float FpsCap();
+     static int Power();
+     static int Target();
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+@@ -117,8 +117,10 @@ auto DlssNr_Dx12::State::Run(ID3D12GraphicsCommandList* cmdList, ID3D12Resource*
+     }
+ 
+     const unsigned int requestedPasses =
+-        std::clamp(cfg.DlssNrPasses.value_or_default(), 1u,
+-                   cfg.DlssNrUnlockPasses.value_or_default() ? DlssNr::MaxPassCount : DlssNr::DefaultMaxPassCount);
++        std::min(PowerGuard::MostPasses(), // OptiShade
++                 std::clamp(cfg.DlssNrPasses.value_or_default(), 1u,
++                            cfg.DlssNrUnlockPasses.value_or_default() ? DlssNr::MaxPassCount
++                                                                      : DlssNr::DefaultMaxPassCount));
+     for (auto& model : nr.models)
+         model.Collect();
+     if ((!NVNGXProxy::IsDx12Inited() && !NVNGXProxy::InitDx12(device)) || !DlssNr::Proxy::Context::Available())

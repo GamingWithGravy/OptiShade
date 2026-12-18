@@ -1,0 +1,27 @@
+diff --git a/OptiScaler/with_dx12/vk_with_dx12_sc.cpp b/OptiScaler/with_dx12/vk_with_dx12_sc.cpp
+--- a/OptiScaler/with_dx12/vk_with_dx12_sc.cpp
++++ b/OptiScaler/with_dx12/vk_with_dx12_sc.cpp
+@@ -947,7 +947,9 @@ bool VkwDx12SC::CreateFGSwapchain()
+     desc.BufferDesc.Format = _dxgiFormat;
+     desc.SampleDesc.Count = 1;
+     desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+-    desc.BufferCount = std::clamp((UINT) _swapchainImages.size(), 2u, 16u);
++    // OptiShade: its own, whatever the game's is. The game's pictures are copied into it, and frame generation's display
++    // can't take more buffers later (it crashed when a game went from 2 images to 3, as vsync changes do).
++    desc.BufferCount = 3;
+     desc.OutputWindow = _hwnd;
+     desc.Windowed = TRUE;
+     desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+@@ -998,10 +1000,9 @@ bool VkwDx12SC::ResizeFGSwapchain()
+     DXGI_SWAP_CHAIN_DESC1 desc {};
+     _fgSwapChain->GetDesc1(&desc);
+ 
+-    const auto count = std::clamp((UINT) _swapchainImages.size(), 2u, 16u);
++    const auto count = desc.BufferCount; // OptiShade: never the game's, see CreateFGSwapchain
+ 
+-    if (desc.Width == _extent.width && desc.Height == _extent.height && desc.Format == _dxgiFormat &&
+-        desc.BufferCount == count)
++    if (desc.Width == _extent.width && desc.Height == _extent.height && desc.Format == _dxgiFormat)
+     {
+         return true;
+     }

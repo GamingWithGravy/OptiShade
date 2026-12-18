@@ -1,0 +1,14 @@
+{
+  "name": "@optishade/local-test-systems",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "dependencies": {
+    "@optishade/fusion-engine": "1.0.0",
+    "@optishade/install-core": "1.0.0",
+    "@optishade/local-demo-systems": "1.0.0",
+    "@optishade/package-acquisition": "1.0.0"
+  },
+  "description": "File-backed local component lifecycle in an isolated E: workspace sandbox."
+}

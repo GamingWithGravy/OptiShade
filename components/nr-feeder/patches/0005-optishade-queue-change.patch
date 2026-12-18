@@ -1,0 +1,25 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -6889,6 +6889,21 @@
+     {
+         Log("[feed] the game recreated its D3D12 device; rebuilding the session");
+         ShutdownSession();
++    }
++    // OptiShade: the device can stay while the queue goes. A game that makes its swap chain again (MSFS going into VR)
++    // gets a new queue from ReShade, and the old one's wrapper is freed: flushing it later crashed the game on the
++    // render thread once its memory was used again. The Vulkan path already compares the queue; D3D12 does now too.
++    // Only the pointers are compared: the old wrapper is never called.
++    if (g.session_ready && !g.dev12_owned)
++    {
++        reshade::api::command_queue *const rs_now = rt->get_command_queue();
++        auto *const queue_now = rs_now != nullptr ? reinterpret_cast<ID3D12CommandQueue *>(rs_now->get_native()) : nullptr;
++        if (rs_now != g.rs_queue || queue_now != g.queue)
++        {
++            Log("[feed] the game's D3D12 queue changed (a new swap chain); rebuilding the session");
++            g.rs_queue = nullptr;
++            ShutdownSession();
++        }
+     }
+     bool ok = g.session_ready || InitSession12(rt);
+ 

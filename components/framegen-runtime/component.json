@@ -1,0 +1,108 @@
+{
+  "id": "framegen-runtime",
+  "displayName": "OptiMFG — frame generation runtime",
+  "role": "Unlocks DLSS Multi Frame Generation multipliers; loaded as a plugin by the upscaling runtime.",
+  "upstream": {
+    "project": "MFG-Unlocker",
+    "repository": "https://github.com/dashdogy/MFG-Unlocker.git",
+    "tag": "v1.7.3",
+    "commit": "753953773d4925bece82f92f191d0747b9973105",
+    "licence": "MIT",
+    "tagObject": "10c1a34edc9eb44d2d6a73aaaaa8f0ef422c6814",
+    "releaseAsset": {
+      "name": "MFGUnlocker-v1.7.3.zip",
+      "url": "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.7.3/MFGUnlocker-v1.7.3.zip",
+      "bytes": 5365303,
+      "sha256": "004a22747fd00aa0ea906b5d9a6f2f7ef35578631b7f3849da73cba811cd1222",
+      "contentSha256": {
+        "MFGUnlocker.dll": "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c"
+      }
+    }
+  },
+  "build": {
+    "status": "pinned-binary",
+    "outputs": [
+      "OptiMFG.asi"
+    ],
+    "artifacts": [
+      {
+        "file": "OptiMFG.asi",
+        "bits": 64,
+        "sha256": "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c",
+        "bytes": 15880704
+      }
+    ]
+  },
+  "distribution": "fetch-from-author",
+  "distributionNote": "Fetched from the author's official release on the user's PC when OptiMFG is installed, checked against these pins, and installed as OptiMFG.asi. The first release is used; the second is the fallback, used only if the first can't be downloaded or is blocked as soon as it is written. v1.7.1 is no longer offered: Windows Security removed it as a trojan on the development PC (17 November 2026) and on testers' PCs; the author's v1.7.2 notes say it should stop Windows Defender flagging the DLL, and Windows Defender found no threats in v1.7.3 on the development PC (10 December 2026). Games with v1.7.1 are offered the update. v1.7.3 reads the same files as v1.7.1 (RTXMFG-Universal.json, RTXMFG-Universal.status.json, RTX40MFG-UI.ini [Overlay] ToggleKey and FirstLaunchMenuShown) and makes no network requests, so only OptiShade's menu is shown.",
+  "releases": [
+    {
+      "version": "1.7.3",
+      "tag": "v1.7.3",
+      "commit": "753953773d4925bece82f92f191d0747b9973105",
+      "zip": {
+        "name": "MFGUnlocker-v1.7.3.zip",
+        "url": "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.7.3/MFGUnlocker-v1.7.3.zip",
+        "bytes": 5365303,
+        "sha256": "004a22747fd00aa0ea906b5d9a6f2f7ef35578631b7f3849da73cba811cd1222"
+      },
+      "dll": {
+        "name": "MFGUnlocker.dll",
+        "bytes": 15880704,
+        "sha256": "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c"
+      }
+    },
+    {
+      "version": "1.7.0",
+      "tag": "v1.7.0",
+      "commit": "b97deee1ea58d9b3d8b318041c89d6f9d27eb959",
+      "zip": {
+        "name": "MFGUnlocker-v1.7.0.zip",
+        "url": "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.7.0/MFGUnlocker-v1.7.0.zip",
+        "bytes": 4842619,
+        "sha256": "5bd19d03288e1ece1d0bb2030ac072b36758045028da192044dcaad73fd901dd"
+      },
+      "dll": {
+        "name": "MFGUnlocker.dll",
+        "bytes": 14445568,
+        "sha256": "e6b6e6b70a6ed3af839c9647a32fc22660ae6b2d655062c5c072246c91fc10c7"
+      }
+    }
+  ],
+  "optishadeChanges": [
+    {
+      "id": "installed-as-plugin",
+      "kind": "configuration",
+      "summary": "Installed as OptiMFG.asi, loaded by the upscaling runtime; binary is not modified."
+    },
+    {
+      "id": "own-menu-hidden",
+      "kind": "configuration",
+      "summary": "Upstream menu hidden by settings; OptiShade in-game menu provides the controls."
+    },
+    {
+      "id": "own-dlss5-off",
+      "kind": "configuration",
+      "summary": "Its own DLSS 5 stage is kept off in settings; Fusion Engine provides DLSS 5."
+    }
+  ],
+  "source": "official-release-binary",
+  "sourceReason": "Upstream states a source checkout alone cannot rebuild the DLL (unpublished kernel caches and program set are mandatory build inputs). The official release binary is used unmodified, verified by SHA-256; source and licence are pinned alongside for reference and notices.",
+  "integration": {
+    "loadedBy": "upscaling-runtime",
+    "as": "plugin (OptiMFG.asi in the upscaling runtime plugins folder, LoadAsiPlugins = true)",
+    "ownMenu": "kept closed: RTX40MFG-UI.ini [Overlay] FirstLaunchMenuShown=1, ToggleKey=135 (F24)",
+    "controlledBy": "OptiShade in-game menu via RTXMFG-Universal.json (\"optiScalerUi\": \"rtxmfg\" so the file stays in control)",
+    "statusFrom": "RTXMFG-Universal.status.json",
+    "controlFile": "RTXMFG-Universal.json",
+    "statusFile": "RTXMFG-Universal.status.json",
+    "menuFile": "RTX40MFG-UI.ini",
+    "runFiles": [
+      "RTXMFG-*.log",
+      "RTXMFG-*.crash.dmp",
+      "RTXMFG-*.csv",
+      "RTXMFG-Universal.status.json",
+      "RTX40MFG-UI-layout.ini"
+    ]
+  }
+}

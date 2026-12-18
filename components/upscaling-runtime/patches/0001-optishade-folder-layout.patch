@@ -1,0 +1,39 @@
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+index 10e25c5e..6d86ead7 100644
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -791,7 +791,7 @@ class Config
+     inline static std::vector<std::string> _log;
+ 
+     std::filesystem::path absoluteFileName;
+-    std::wstring fileName = L"OptiScaler.ini";
++    std::wstring fileName = L"OptiShade\\Fusion.ini";
+ 
+     bool Reload(std::filesystem::path iniPath);
+ 
+diff --git a/OptiScaler/dllmain.cpp b/OptiScaler/dllmain.cpp
+index 729e01db..badd53ad 100644
+--- a/OptiScaler/dllmain.cpp
++++ b/OptiScaler/dllmain.cpp
+@@ -1139,7 +1139,7 @@ static void CheckWorkingMode()
+     if (reshadeModule == nullptr && Config::Instance()->LoadReShade.value_or_default() &&
+         !Config::Instance()->CreateD3D12DeviceForLuma.value_or_default())
+     {
+-        auto rsFile = Util::ExePath().parent_path() / L"ReShade64.dll";
++        auto rsFile = Util::ExePath().parent_path() / L"OptiShade" / L"OptiShadeEffects64.dll";
+         SetEnvironmentVariableW(L"RESHADE_DISABLE_LOADING_CHECK", L"1");
+ 
+         if (skModule != nullptr)
+diff --git a/OptiScaler/hooks/Dxgi_Hooks.cpp b/OptiScaler/hooks/Dxgi_Hooks.cpp
+index c96fa4f1..af5dbaef 100644
+--- a/OptiScaler/hooks/Dxgi_Hooks.cpp
++++ b/OptiScaler/hooks/Dxgi_Hooks.cpp
+@@ -43,7 +43,7 @@ static void CheckLumaAndReShade(IDXGIFactory* factory)
+         return;
+     }
+ 
+-    auto rsFile = Util::ExePath().parent_path() / L"ReShade64.dll";
++    auto rsFile = Util::ExePath().parent_path() / L"OptiShade" / L"OptiShadeEffects64.dll";
+     if (reshadeModule == nullptr)
+     {
+         auto rsFileExist = std::filesystem::exists(rsFile);

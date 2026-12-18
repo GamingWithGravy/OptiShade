@@ -1,0 +1,10 @@
+{
+  "id": "fusion-cinema",
+  "kind": "look",
+  "displayName": "Fusion Cinema v1",
+  "author": "gravy",
+  "file": "Gravy - Fusion Cinema Custom v1.ini",
+  "description": "SDR colour and light finishing: gentle shadow fill, softer highlights, a little warmth and light sharpening. Keep Windows and in-game HDR off.",
+  "effectPacks": ["fusion-cinema", "sweetfx"],
+  "links": []
+}

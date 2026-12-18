@@ -1,0 +1,137 @@
+diff --git a/OptiScaler/hooks/DxgiFactory_Hooks.cpp b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+--- a/OptiScaler/hooks/DxgiFactory_Hooks.cpp
++++ b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+@@ -30,6 +30,30 @@
+ // second display): its swap chain is left as Windows made it. Frame generation, neural rendering, the menu and the frame
+ // limit belong to the game's own picture; following the other window made them draw into the wrong window's pictures.
+ static HWND s_gameWindow = nullptr;
++// OptiShade: the second windows found so far, so that the frame generation hooks on DXGI's own swap chain functions (which
++// every swap chain of the process goes through) leave their presents, resizes and full screen changes alone.
++static std::atomic<HWND> s_secondWindows[16] {};
++static std::atomic<int> s_secondWindowCount { 0 };
++bool OptiShadeIsSecondWindow(HWND hWnd)
++{
++    if (hWnd == nullptr || hWnd == s_gameWindow)
++        return false;
++    const int count = std::min(s_secondWindowCount.load(std::memory_order_acquire), 16);
++    for (int i = 0; i < count; i++)
++        if (s_secondWindows[i].load(std::memory_order_relaxed) == hWnd)
++            return true;
++    return false;
++}
++bool OptiShadeHasSecondWindows() { return s_secondWindowCount.load(std::memory_order_acquire) > 0; }
++static void OptiShadeRememberSecondWindow(HWND hWnd)
++{
++    if (OptiShadeIsSecondWindow(hWnd))
++        return;
++    const int slot = s_secondWindowCount.load(std::memory_order_relaxed);
++    // More than 16 windows: the oldest places are used again (a window that's gone can't present).
++    s_secondWindows[slot % 16].store(hWnd, std::memory_order_relaxed);
++    s_secondWindowCount.store(slot + 1, std::memory_order_release);
++}
+ bool OptiShadeSecondWindow(HWND hWnd, UINT width, UINT height)
+ {
+     // Fusion Engine's own hidden window is never the game's.
+@@ -47,6 +71,7 @@
+     {
+         LOG_WARN("A second window of the game ({:X}, {}x{}) gets a picture of its own: it is left as it is",
+                  (size_t) hWnd, width, height);
++        OptiShadeRememberSecondWindow(hWnd);
+         return true;
+     }
+     s_gameWindow = hWnd;
+diff --git a/OptiScaler/hooks/FG_Hooks.cpp b/OptiScaler/hooks/FG_Hooks.cpp
+--- a/OptiScaler/hooks/FG_Hooks.cpp
++++ b/OptiScaler/hooks/FG_Hooks.cpp
+@@ -24,6 +24,21 @@
+ #include <d3d12.h>
+ #include <detours/detours.h>
+ 
++// OptiShade: DxgiFactory_Hooks.cpp. These hooks are on DXGI's own swap chain functions, which every swap chain of the
++// process goes through: a second window of the game (a panel popped out of a flight sim's window) is not the game's
++// picture. Its presents aren't game frames (no frame generation, neural rendering, frame counting or frame generation
++// lock for them), and its resizes and full screen changes don't touch frame generation: they go straight to DXGI.
++// Microsoft Flight Simulator 2024 froze when a panel was popped out with frame generation on.
++bool OptiShadeIsSecondWindow(HWND hWnd);
++bool OptiShadeHasSecondWindows();
++static bool OptiShadeOtherWindow(IDXGISwapChain* sc)
++{
++    if (sc == nullptr || !OptiShadeHasSecondWindows())
++        return false;
++    DXGI_SWAP_CHAIN_DESC desc {};
++    return SUCCEEDED(sc->GetDesc(&desc)) && OptiShadeIsSecondWindow(desc.OutputWindow);
++}
++
+ #define XEFG_RESOURCE_REF_LIMIT 1
+ 
+ static ID3D12Fence* resizeFence = nullptr;
+@@ -495,6 +510,9 @@
+ 
+ HRESULT FGHooks::hkSetFullscreenState(IDXGISwapChain* This, BOOL Fullscreen, IDXGIOutput* pTarget)
+ {
++    if (OptiShadeOtherWindow(This))
++        return o_FGSCSetFullscreenState(This, Fullscreen, pTarget);
++
+     IFGFeature* fg = State::Instance().currentFG;
+ 
+     if (fg != nullptr && fg->IsActive())
+@@ -581,6 +599,9 @@
+ 
+ HANDLE FGHooks::hkGetFrameLatencyWaitableObject(IDXGISwapChain2* This)
+ {
++    if (OptiShadeOtherWindow(This))
++        return o_FGSCGetFrameLatencyWaitableObject(This);
++
+     if (State::Instance().activeFgOutput != FGOutput::XeFG)
+         return o_FGSCGetFrameLatencyWaitableObject(This);
+ 
+@@ -632,6 +653,9 @@
+ HRESULT FGHooks::hkResizeBuffers(IDXGISwapChain* This, UINT BufferCount, UINT Width, UINT Height, DXGI_FORMAT NewFormat,
+                                  UINT SwapChainFlags)
+ {
++    if (OptiShadeOtherWindow(This))
++        return o_FGSCResizeBuffers(This, BufferCount, Width, Height, NewFormat, SwapChainFlags);
++
+     // Skip XeFG's internal call
+     if (_skipResize)
+     {
+@@ -851,6 +875,9 @@
+ 
+ HRESULT FGHooks::hkResizeTarget(IDXGISwapChain* This, const DXGI_MODE_DESC* pNewTargetParameters)
+ {
++    if (OptiShadeOtherWindow(This))
++        return o_FGSCResizeTarget(This, pNewTargetParameters);
++
+     if (Config::Instance()->FGXeFGForceBorderless.value_or_default())
+     {
+         LOG_DEBUG("Skipping resize target.");
+@@ -872,6 +899,9 @@
+ HRESULT FGHooks::hkResizeBuffers1(IDXGISwapChain3* This, UINT BufferCount, UINT Width, UINT Height, DXGI_FORMAT Format,
+                                   UINT SwapChainFlags, const UINT* pCreationNodeMask, IUnknown* const* ppPresentQueue)
+ {
++    if (OptiShadeOtherWindow(This))
++        return o_FGSCResizeBuffers1(This, BufferCount, Width, Height, Format, SwapChainFlags, pCreationNodeMask, ppPresentQueue);
++
+     // Skip XeFG's internal call
+     if (_skipResize1)
+     {
+@@ -1096,6 +1126,9 @@
+ 
+ HRESULT FGHooks::hkFGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags)
+ {
++    if (OptiShadeOtherWindow(This))
++        return o_FGSCPresent(This, SyncInterval, Flags);
++
+     // Skip XeFG's internal call
+     if (_skipPresent)
+     {
+@@ -1131,6 +1164,9 @@
+ HRESULT FGHooks::hkFGPresent1(IDXGISwapChain1* This, UINT SyncInterval, UINT Flags,
+                               const DXGI_PRESENT_PARAMETERS* pPresentParameters)
+ {
++    if (OptiShadeOtherWindow(This))
++        return o_FGSCPresent1(This, SyncInterval, Flags, pPresentParameters);
++
+     // Skip XeFG's internal call
+     if (_skipPresent1)
+     {

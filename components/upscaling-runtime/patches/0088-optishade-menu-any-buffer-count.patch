@@ -1,0 +1,46 @@
+diff --git a/OptiScaler/menu/menu_overlay_dx.cpp b/OptiScaler/menu/menu_overlay_dx.cpp
+--- a/OptiScaler/menu/menu_overlay_dx.cpp
++++ b/OptiScaler/menu/menu_overlay_dx.cpp
+@@ -15,7 +15,12 @@
+ #include <mutex>
+ 
+ // menu
+-static int const NUM_BACK_BUFFERS = 8;
++// OptiShade (from upstream d06f31e9): sized for the most buffers a swap chain can have, since the menu can draw on chains
++// made by other layers; a chain with more is refused rather than written past the end of these arrays.
++static int const NUM_BACK_BUFFERS = 16; // DXGI_MAX_SWAP_CHAIN_BUFFERS
++// OptiShade (from upstream 36ff8216): a present made from inside the menu's own drawing on the same thread (a layer
++// presenting again) draws no menu, as the menu's drawing doesn't nest.
++static thread_local bool t_inMenuPresent = false;
+ // OptiShade: menu draws the GPU may still be working on. Frame generation queues many more than
+ // there are back buffers.
+ static int const MENU_DRAWS_IN_FLIGHT = 64;
+@@ -152,6 +157,12 @@
+     if (hr != S_OK)
+     {
+         LOG_ERROR("pSwapChain->GetDesc: {0:X}", (unsigned long) hr);
++        return;
++    }
++
++    if (sd.BufferCount > NUM_BACK_BUFFERS)
++    {
++        LOG_ERROR("Swapchain has {} buffers, menu supports {}", sd.BufferCount, NUM_BACK_BUFFERS);
+         return;
+     }
+ 
+@@ -659,8 +670,13 @@
+ 
+     // OptiShade: no menu on this frame while another thread lets its objects go
+     std::unique_lock<std::recursive_timed_mutex> lock(g_menuLock, std::try_to_lock);
+-    if (!lock.owns_lock())
+-        return;
++    if (!lock.owns_lock() || t_inMenuPresent)
++        return;
++    t_inMenuPresent = true;
++    struct PresentScope
++    {
++        ~PresentScope() { t_inMenuPresent = false; }
++    } presentScope;
+ 
+     ID3D12CommandQueue* cq = nullptr;
+     ID3D11Device* device = nullptr;

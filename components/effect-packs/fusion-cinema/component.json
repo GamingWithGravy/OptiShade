@@ -1,0 +1,13 @@
+{
+  "id": "fusion-cinema",
+  "kind": "effect-pack",
+  "displayName": "Fusion Cinema",
+  "role": "OptiShade's default look: gravy's SDR colour and light finishing shader. Kept from the current release at the owner's request; its look also uses LumaSharpen from the SweetFX pack.",
+  "source": "local",
+  "upstream": {
+    "project": "Fusion Cinema (OptiShade)",
+    "commit": "local",
+    "licence": "GPL-3.0 (see licences/)"
+  },
+  "install": { "shaders": "Shaders", "textures": "Textures" }
+}

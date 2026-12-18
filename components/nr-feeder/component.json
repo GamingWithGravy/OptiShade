@@ -1,0 +1,70 @@
+{
+  "id": "nr-feeder",
+  "displayName": "Neural rendering for games without DLSS",
+  "role": "An effects runtime add-on and effect that give Fusion Engine's neural rendering the inputs a game without DLSS never provides: each frame it makes a native-resolution DLSS call from the finished picture, the depth buffer and motion estimated between frames, which Fusion Engine then runs its neural rendering on. Installed automatically in Fusion Engine games that ship no DLSS, FSR or XeSS.",
+  "attribution": "DLSS5-Feeder by Jean-Laurent Rouzies",
+  "attributionUrl": "https://github.com/jlrouzies-fr/DLSS5-Feeder",
+  "upstream": {
+    "project": "DLSS5-Feeder",
+    "author": "Jean-Laurent Rouzies",
+    "repository": "https://github.com/jlrouzies-fr/DLSS5-Feeder.git",
+    "tag": "v2.0.0",
+    "commit": "9bd0af3dfe2d9e13537f737f45aea0daa97a6dcd",
+    "licence": "MIT (see licences/); portions from dlss5-dx11-bridge (MIT); MinHook (BSD-2-Clause); Dear ImGui (MIT)"
+  },
+  "buildInputs": {
+    "ngxSdk": "NVIDIA's NGX SDK headers and nvsdk_ngx_d.lib from the NVIDIA DLSS repository at the commit pinned in components/nvidia-runtime/component.json",
+    "vulkanHeaders": {
+      "repository": "https://github.com/KhronosGroup/Vulkan-Headers.git",
+      "tag": "v1.4.368",
+      "commit": "88487f687f3100ebe1d3559a8a34d971ee85b977",
+      "licence": "Apache-2.0 (headers only, used to build)"
+    }
+  },
+  "build": {
+    "status": "source",
+    "outputs": [
+      "OptiShadeNeuralFeed.addon64",
+      "DLSS5_Feed.fx"
+    ],
+    "artifacts": []
+  },
+  "install": {
+    "addon": "OptiShade/OptiShadeNeuralFeed.addon64",
+    "effect": "Shaders/OptiShade/DLSS5_Feed.fx",
+    "preprocessor": "DLSS5_MV_PROVIDER=5",
+    "technique": "DLSS 5 Feed"
+  },
+  "optishadeChanges": [
+    {
+      "id": "build-name",
+      "kind": "build",
+      "summary": "Built by scripts/build-nr-feeder.cjs (same compiler flags as the project's own build), named OptiShadeNeuralFeed.addon64."
+    },
+    {
+      "id": "patch:0001-optishade-engine-settings-file.patch",
+      "kind": "source",
+      "summary": "Source patch components/nr-feeder/patches/0001-optishade-engine-settings-file.patch: reads the engine settings from OptiShadeFusion.ini."
+    },
+    {
+      "id": "patch:0002-optishade-beside-dlss.patch",
+      "kind": "source",
+      "summary": "Source patch components/nr-feeder/patches/0002-optishade-beside-dlss.patch: allowed in a game that has DLSS; Fusion Engine lets one of the two work at a time."
+    },
+    {
+      "id": "patch:0003-optishade-no-pause.patch",
+      "kind": "source",
+      "summary": "Source patch components/nr-feeder/patches/0003-optishade-no-pause.patch: no pause on the thread that shows frames; Fusion Engine is ready when it is loaded."
+    },
+    {
+      "id": "patch:0004-optishade-headset-first.patch",
+      "kind": "source",
+      "summary": "Source patch components/nr-feeder/patches/0004-optishade-headset-first.patch: effects on the headset's pictures come before the screen's."
+    },
+    {
+      "id": "patch:0008-optishade-neural-rendering-stays-the-players-choice.patch",
+      "kind": "source",
+      "summary": "Source patch components/nr-feeder/patches/0008-optishade-neural-rendering-stays-the-players-choice.patch: never writes [DlssNr] Enabled=true into the engine settings; neural rendering is on only when the player turns it on."
+    }
+  ]
+}

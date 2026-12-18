@@ -1,0 +1,8 @@
+{
+  "name": "@optishade/fusion-engine",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Stage 2 local evidence and planning library."
+}

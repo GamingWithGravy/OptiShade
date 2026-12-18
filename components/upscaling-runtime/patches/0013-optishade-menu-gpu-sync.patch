@@ -1,0 +1,121 @@
+diff --git a/OptiScaler/menu/menu_overlay_dx.cpp b/OptiScaler/menu/menu_overlay_dx.cpp
+index 2cfcc011..7d3075a5 100644
+--- a/OptiScaler/menu/menu_overlay_dx.cpp
++++ b/OptiScaler/menu/menu_overlay_dx.cpp
+@@ -12,6 +12,9 @@
+ 
+ // menu
+ static int const NUM_BACK_BUFFERS = 8;
++// OptiShade: menu draws the GPU may still be working on. Frame generation queues many more than
++// there are back buffers.
++static int const MENU_DRAWS_IN_FLIGHT = 64;
+ static int const SRV_HEAP_SIZE = 64;
+ static bool _dx11Device = false;
+ static bool _dx12Device = false;
+@@ -28,7 +31,45 @@ static ID3D12DescriptorHeap* g_pd3dSrvDescHeap = nullptr;
+ static DescriptorHeapAllocator g_pd3dSrvDescHeapAlloc;
+ static ID3D12CommandQueue* g_pd3dCommandQueue = nullptr;
+ static ID3D12GraphicsCommandList* g_pd3dCommandList = nullptr;
+-static ID3D12CommandAllocator* g_commandAllocators[NUM_BACK_BUFFERS] = {};
++static ID3D12CommandAllocator* g_commandAllocators[MENU_DRAWS_IN_FLIGHT] = {};
++
++// OptiShade: each menu draw's commands and vertices may only be reused once the GPU has finished
++// with them. With frame generation many presents are queued ahead of the GPU.
++static ID3D12Fence* g_menuFence = nullptr;
++static HANDLE g_menuFenceEvent = nullptr;
++static UINT64 g_menuDraws = 0;     // draws submitted; the fence's value for the last one
++static UINT64 g_menuWaits = 0;     // draws whose memory the GPU was still using
++static UINT64 g_menuSkipped = 0;   // ...and was still using after the wait, so nothing was drawn
++
++static bool MenuMemoryFree(ID3D12Device* device)
++{
++    if (g_menuFence == nullptr)
++    {
++        if (device->CreateFence(g_menuDraws, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&g_menuFence)) != S_OK)
++            return false;
++        if (g_menuFenceEvent == nullptr)
++            g_menuFenceEvent = CreateEventW(nullptr, FALSE, FALSE, nullptr);
++    }
++
++    // The draw that last used what this one will use (the UI backend cycles its buffers the same way).
++    if (g_menuDraws + 1 <= MENU_DRAWS_IN_FLIGHT)
++        return true;
++    const UINT64 needed = g_menuDraws + 1 - MENU_DRAWS_IN_FLIGHT;
++    if (g_menuFence->GetCompletedValue() >= needed)
++        return true;
++
++    if (++g_menuWaits == 1)
++        LOG_INFO("Menu drawing waited for the GPU to finish an earlier draw");
++
++    if (g_menuFence->SetEventOnCompletion(needed, g_menuFenceEvent) == S_OK)
++        WaitForSingleObject(g_menuFenceEvent, 20);
++    if (g_menuFence->GetCompletedValue() >= needed)
++        return true;
++
++    if (++g_menuSkipped == 1)
++        LOG_WARN("Menu drawing skipped: the GPU is still busy with an earlier draw");
++    return false;
++}
+ static ID3D12Resource* g_mainRenderTargetResource[NUM_BACK_BUFFERS] = {};
+ static D3D12_CPU_DESCRIPTOR_HANDLE g_mainRenderTargetDescriptor[NUM_BACK_BUFFERS] = {};
+ 
+@@ -138,7 +179,7 @@ static void CleanupRenderTargetDx12(bool clearQueue)
+         SAFE_RELEASE(g_pd3dRtvDescHeap);
+         SAFE_RELEASE(g_pd3dSrvDescHeap);
+ 
+-        for (UINT i = 0; i < NUM_BACK_BUFFERS; ++i)
++        for (UINT i = 0; i < MENU_DRAWS_IN_FLIGHT; ++i)
+         {
+             SAFE_RELEASE(g_commandAllocators[i]);
+         }
+@@ -357,7 +398,7 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
+             g_pd3dSrvDescHeapAlloc.Create(device, g_pd3dSrvDescHeap);
+         }
+ 
+-        for (UINT i = 0; i < NUM_BACK_BUFFERS; ++i)
++        for (UINT i = 0; i < MENU_DRAWS_IN_FLIGHT; ++i)
+         {
+             result =
+                 device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&g_commandAllocators[i]));
+@@ -399,7 +440,7 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
+         ImGui_ImplDX12_InitInfo initInfo {};
+         initInfo.Device = device;
+         initInfo.CommandQueue = (ID3D12CommandQueue*) currentSCCommandQueue;
+-        initInfo.NumFramesInFlight = NUM_BACK_BUFFERS;
++        initInfo.NumFramesInFlight = MENU_DRAWS_IN_FLIGHT;
+         initInfo.RTVFormat = scDesc.BufferDesc.Format;
+         initInfo.DSVFormat = DXGI_FORMAT_UNKNOWN;
+         initInfo.SrvDescriptorHeap = g_pd3dSrvDescHeap;
+@@ -431,6 +472,12 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
+         {
+             _showRenderImGuiDebugOnce = true;
+ 
++            if (!MenuMemoryFree(device))
++            {
++                pSwapChain->Release();
++                return;
++            }
++
+             ImGui_ImplDX12_NewFrame();
+ 
+             if (MenuOverlayBase::RenderMenu())
+@@ -438,7 +485,7 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
+                 ImGui::Render();
+ 
+                 UINT backBufferIdx = pSwapChain->GetCurrentBackBufferIndex();
+-                ID3D12CommandAllocator* commandAllocator = g_commandAllocators[backBufferIdx];
++                ID3D12CommandAllocator* commandAllocator = g_commandAllocators[g_menuDraws % MENU_DRAWS_IN_FLIGHT];
+ 
+                 auto result = commandAllocator->Reset();
+                 if (result != S_OK)
+@@ -486,6 +533,10 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
+ 
+                 ID3D12CommandList* ppCommandLists[] = { g_pd3dCommandList };
+                 ((ID3D12CommandQueue*) currentSCCommandQueue)->ExecuteCommandLists(1, ppCommandLists);
++                ((ID3D12CommandQueue*) currentSCCommandQueue)->Signal(g_menuFence, ++g_menuDraws);
++                if ((g_menuDraws % 2000) == 0 && g_menuWaits != 0)
++                    LOG_INFO("Menu draws: {}, waited for the GPU: {}, skipped: {}", g_menuDraws, g_menuWaits,
++                             g_menuSkipped);
+             }
+         }
+         else

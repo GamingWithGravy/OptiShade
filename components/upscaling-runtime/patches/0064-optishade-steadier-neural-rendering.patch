@@ -1,0 +1,52 @@
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -341,7 +341,9 @@ class Config
+     CustomOptional<float> DlssNrNight { 1.0f };
+     // OptiShade, the power guard: percent of the card's own power limit (0 off), what gives way first (0 the model's
+     // resolution, 1 the frame rate only), and the frame rate it never goes below.
+-    CustomOptional<int> DlssNrCoolTarget { 75 };
++    // OptiShade: off unless chosen. At 75% it held a high-end card (RTX 5090, 600 W) to 450 W from the start: the
++    // model shrank, the frame rate was held and the model was made again at every step.
++    CustomOptional<int> DlssNrCoolTarget { 0 };
+     // 2: only the model's resolution. 0: that first, then the frame rate. 1: only the frame rate.
+     CustomOptional<int> DlssNrCoolFirst { 2 };
+     CustomOptional<float> DlssNrCoolMinFps { 30.0f };
+diff --git a/OptiScaler/dlssnr/DlssNr_Proxy.cpp b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+--- a/OptiScaler/dlssnr/DlssNr_Proxy.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+@@ -27,6 +27,9 @@ struct ProxyState
+     ID3D12Device* device = nullptr;
+     bool failed = false;
+     bool reset = true;
++    // OptiShade: settings asked for that wait until they have settled, and since when.
++    DlssNr::ModelSettings waiting {};
++    ULONGLONG waitingSince = 0;
+ };
+ 
+ void DestroyState(ProxyState& state)
+@@ -143,6 +146,24 @@ unsigned int Context::Impl::Prepare(ID3D12GraphicsCommandList* cmdList, ID3D12De
+ 
+     if ((!NVNGXProxy::IsDx12Inited() && !NVNGXProxy::InitDx12(device)) || !Context::Available())
+         return 0;
++    // OptiShade: the model reads its settings only when it is made, and making it holds the game's frame up. Settings
++    // changed close together (a few clicks, several sliders) wait until they have been the same for a moment, and
++    // the model is made once; the one before keeps working meanwhile. A new size or device can't wait.
++    if (state.feature && state.settings != settings && state.device == device && state.width == width &&
++        state.height == height)
++    {
++        const ULONGLONG now = GetTickCount64();
++        if (state.waiting != settings || state.waitingSince == 0)
++        {
++            state.waiting = settings;
++            state.waitingSince = now;
++        }
++        if (now - state.waitingSince < 1500)
++        {
++            *ready = CreationReady(submissionEpoch);
++            return (unsigned int) NVSDK_NGX_Result_Success;
++        }
++    }
+     if (state.feature &&
+         (state.settings != settings || state.device != device || state.width != width || state.height != height))
+     {

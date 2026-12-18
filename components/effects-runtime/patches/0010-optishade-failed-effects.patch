@@ -1,0 +1,133 @@
+diff --git a/source/runtime.cpp b/source/runtime.cpp
+--- a/source/runtime.cpp
++++ b/source/runtime.cpp
+@@ -1149,6 +1149,12 @@ void reshade::runtime::load_current_preset()
+ 	preset.get({}, "Techniques", technique_list);
+ 	std::vector<std::string> sorted_technique_list;
+ 	preset.get({}, "TechniqueSorting", sorted_technique_list);
++	// OptiShade: kept for a look that is saved under another name
++	if (preset.has({}, "Techniques"))
++	{
++		_look_techniques = technique_list;
++		_look_sorting = sorted_technique_list;
++	}
+ 
+ 	std::unordered_map<std::string, std::vector<std::pair<std::string, std::string>>> preset_preprocessor_definitions;
+ 	preset.get({}, "PreprocessorDefinitions", preset_preprocessor_definitions[{}]);
+@@ -1359,6 +1365,32 @@ void reshade::runtime::save_current_preset(ini_file &preset) const
+ 			preset.remove_key({}, "Key" + unique_name);
+ 	}
+ 
++	// OptiShade: a look doesn't lose an effect because it failed to compile this time, or isn't installed here
++	const auto keep_failed = [&](const char *key, std::vector<std::string> &list, const std::vector<std::string> &before_load) {
++		std::vector<std::string> before;
++		// A new look (saved under another name) has none yet: those of the look it comes from
++		if (!preset.get({}, key, before))
++			before = before_load;
++		std::string previous;
++		for (const std::string &name : before)
++		{
++			const size_t at = name.find('@');
++			const std::filesystem::path file = std::filesystem::u8path(name.substr(at == std::string::npos ? name.size() : at + 1));
++			const auto is_file = [&file](const effect &effect) { return effect.source_file.filename() == file; };
++			// Its file isn't among the effects (a look made with effects not installed here), or it failed to compile
++			const bool failed = at != std::string::npos && (std::none_of(_effects.cbegin(), _effects.cend(), is_file) || std::any_of(_effects.cbegin(), _effects.cend(), [&](const effect &effect) { return is_file(effect) && !effect.compiled && !effect.skipped; }));
++			if (failed && std::find(list.cbegin(), list.cend(), name) == list.cend())
++			{
++				const auto after = std::find(list.cbegin(), list.cend(), previous);
++				list.insert(after == list.cend() ? list.cbegin() : after + 1, name);
++			}
++			if (std::find(list.cbegin(), list.cend(), name) != list.cend())
++				previous = name;
++		}
++	};
++	keep_failed("Techniques", technique_list, _look_techniques);
++	keep_failed("TechniqueSorting", sorted_technique_list, _look_sorting);
++
+ 	if (preset.has({}, "TechniqueSorting") || !std::equal(technique_list.cbegin(), technique_list.cend(), sorted_technique_list.cbegin()))
+ 		preset.set({}, "TechniqueSorting", std::move(sorted_technique_list));
+ 
+diff --git a/source/runtime.hpp b/source/runtime.hpp
+--- a/source/runtime.hpp
++++ b/source/runtime.hpp
+@@ -64,6 +64,9 @@ namespace reshade
+ 		void render_effects(api::command_list *cmd_list, api::resource_view rtv, api::resource_view rtv_srgb) final;
+ 		void render_technique(api::effect_technique handle, api::command_list *cmd_list, api::resource_view rtv, api::resource_view rtv_srgb) final;
+ 
++		// OptiShade: the effects that failed to compile, one a line: file, tab, why. The first line is "loading" or "ready".
++		std::string failed_effects() const;
++
+ 		/// <summary>
+ 		/// Captures a screenshot of the current back buffer resource and writes it to an image file on disk.
+ 		/// </summary>
+@@ -302,6 +305,7 @@ namespace reshade
+ 		std::vector<texture> _textures;
+ 		std::vector<technique> _techniques;
+ 		std::vector<size_t> _technique_sorting;
++		std::vector<std::string> _look_techniques, _look_sorting; // OptiShade: as the last look with any was loaded
+ 
+ 		std::vector<std::thread> _worker_threads;
+ 		std::chrono::high_resolution_clock::time_point _last_reload_time;
+diff --git a/source/runtime_api.cpp b/source/runtime_api.cpp
+--- a/source/runtime_api.cpp
++++ b/source/runtime_api.cpp
+@@ -1444,6 +1444,59 @@ void reshade::runtime::set_color_space(api::color_space color_space)
+ 		reload_effects();
+ }
+ 
++// OptiShade: the line of an effect's messages that says why it failed, with the file's name only.
++static std::string first_error(const std::string &errors)
++{
++	std::string found;
++	for (size_t from = 0; from < errors.size();)
++	{
++		const size_t end = std::min(errors.find('\n', from), errors.size());
++		std::string line = errors.substr(from, end - from);
++		from = end + 1;
++		if (line.find_first_not_of(" \t\r") == std::string::npos)
++			continue;
++		const bool error = line.find("error") != std::string::npos;
++		if (found.empty() || error)
++			found = std::move(line);
++		if (error)
++			break;
++	}
++	if (const size_t message = found.find(": "), bracket = found.rfind('(', message); message != std::string::npos && bracket != std::string::npos)
++		if (const size_t slash = found.find_last_of("\\/", bracket); slash != std::string::npos)
++			found.erase(0, slash + 1);
++	for (char &c : found)
++		if (c == '\t' || c == '\r')
++			c = ' ';
++	return found.substr(0, 300);
++}
++
++std::string reshade::runtime::failed_effects() const
++{
++	// Not while they are being compiled: none has failed until it was tried
++	if (is_loading())
++		return "loading\n";
++	std::string text = "ready\n";
++	for (const effect &effect : _effects)
++		if (!effect.compiled && !effect.skipped)
++			text += effect.source_file.filename().u8string() + '\t' + first_error(effect.errors) + '\n';
++	return text;
++}
++
++// Called by OptiShade's add-on in one of its callbacks. The text's full length is returned, whatever fits is copied.
++extern "C" __declspec(dllexport) int OptiShadeFailedEffects(reshade::api::effect_runtime *runtime, char *out, int capacity)
++{
++	if (runtime == nullptr)
++		return 0;
++	const std::string text = static_cast<const reshade::runtime *>(runtime)->failed_effects();
++	if (out != nullptr && capacity > 0)
++	{
++		const size_t length = std::min(text.size(), static_cast<size_t>(capacity) - 1);
++		std::memcpy(out, text.data(), length);
++		out[length] = '\0';
++	}
++	return static_cast<int>(text.size());
++}
++
+ void reshade::runtime::reload_effect_next_frame(const char *effect_name)
+ {
+ 	if (effect_name == nullptr)

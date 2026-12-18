@@ -1,0 +1,725 @@
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -361,6 +361,7 @@ bool Config::Reload(std::filesystem::path iniPath)
+             DlssNrWorkingScale.set_from_config(readFloat("DlssNr", "WorkingScale"));
+             DlssNrFeedSmoothing.set_from_config(readBool("DlssNr", "FeedSmoothing"));
+             DlssNrHalfRate.set_from_config(readBool("DlssNr", "HalfRate"));
++            DlssNrFeedStandsBy.set_from_config(readBool("DlssNr", "FeedStandsBy"));
+             DlssNrNight.set_from_config(readFloat("DlssNr", "Night"));
+             DlssNrCoolTarget.set_from_config(readInt("DlssNr", "CoolTarget"));
+             DlssNrCoolFirst.set_from_config(readInt("DlssNr", "CoolFirst"));
+@@ -1337,6 +1338,8 @@ bool Config::SaveIni(std::filesystem::path destination)
+         ini.SetValue("DlssNr", "FeedSmoothing",
+                      GetBoolValue(Instance()->DlssNrFeedSmoothing.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "HalfRate", GetBoolValue(Instance()->DlssNrHalfRate.value_for_config()).c_str());
++        ini.SetValue("DlssNr", "FeedStandsBy",
++                     GetBoolValue(Instance()->DlssNrFeedStandsBy.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "Night", GetFloatValue(Instance()->DlssNrNight.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "CoolTarget", GetIntValue(Instance()->DlssNrCoolTarget.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "CoolFirst", GetIntValue(Instance()->DlssNrCoolFirst.value_for_config()).c_str());
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -335,6 +335,8 @@ class Config
+     CustomOptional<bool> DlssNrFeedSmoothing { false };
+     // OptiShade: the model runs on every second frame; its edit is moved along with the motion on the others (a test).
+     CustomOptional<bool> DlssNrHalfRate { false };
++    // OptiShade: the game has an upscaler of its own; the neural feed is there for when it isn't used. Set by the launcher.
++    CustomOptional<bool> DlssNrFeedStandsBy { false };
+     // OptiShade: dark scenes, 0 as the model leaves them, 1 all of it (optishade_night.hlsl).
+     CustomOptional<float> DlssNrNight { 1.0f };
+     // OptiShade, the power guard: percent of the card's own power limit (0 off), what gives way first (0 the model's
+diff --git a/OptiScaler/OptiScaler.vcxproj b/OptiScaler/OptiScaler.vcxproj
+--- a/OptiScaler/OptiScaler.vcxproj
++++ b/OptiScaler/OptiScaler.vcxproj
+@@ -485,6 +485,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClInclude Include="with_dx12\vk_with_dx12_sc.h" />
+     <ClInclude Include="misc\optishade_vulkan_inputs.h" />
+     <ClInclude Include="misc\optishade_memory.h" />
++    <ClInclude Include="misc\optishade_paths.h" />
++    <ClInclude Include="misc\optishade_paths_control.h" />
+     <ClInclude Include="misc\optishade_memory_control.h" />
+     <ClInclude Include="misc\optishade_memory_guard.h" />
+     <ClInclude Include="misc\optishade_power_control.h" />
+@@ -761,6 +763,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClCompile Include="misc\optishade_xplane.cpp" />
+     <ClCompile Include="misc\optishade_xplane_camera.cpp" />
+     <ClCompile Include="misc\optishade_memory_guard.cpp" />
++    <ClCompile Include="misc\optishade_paths.cpp" />
+     <ClCompile Include="misc\optishade_xplane_motion.cpp" />
+     <ClCompile Include="wrapped\wrapped_factory.cpp" />
+     <ClCompile Include="inputs\FG\FSR3_Dx12_FG.cpp" />
+diff --git a/OptiScaler/hooks/FG_Hooks.cpp b/OptiScaler/hooks/FG_Hooks.cpp
+--- a/OptiScaler/hooks/FG_Hooks.cpp
++++ b/OptiScaler/hooks/FG_Hooks.cpp
+@@ -1389,6 +1389,8 @@ HRESULT FGHooks::FGPresent(IDXGISwapChain* This, UINT SyncInterval, UINT Flags,
+     if (state.swapchainInteropApi == SwapchainInteropApi::None)
+         Hudfix_Dx12::PresentEnd();
+ 
++    if (willPresent) // OptiShade
++        FrameLimit::frame();
+     if (willPresent && !state.reflexLimitsFps && state.activeFgOutput != FGOutput::NoFG &&
+         !IdentifyGpu::getPrimaryGpu().usesDxvk && !XellHooks::canLimit())
+     {
+diff --git a/OptiScaler/hooks/Vulkan_Hooks.cpp b/OptiScaler/hooks/Vulkan_Hooks.cpp
+--- a/OptiScaler/hooks/Vulkan_Hooks.cpp
++++ b/OptiScaler/hooks/Vulkan_Hooks.cpp
+@@ -575,6 +575,7 @@ static VkResult hkvkQueuePresentKHR(VkQueue queue, const VkPresentInfoKHR* pPres
+     auto result = o_QueuePresentKHR(queue, &localPresentInfo);
+ 
+     // Unsure about Vulkan Reflex fps limit and if that could be causing an issue here
++    FrameLimit::frame(); // OptiShade
+     if (!State::Instance().reflexLimitsFps)
+         FrameLimit::sleep(false);
+ 
+diff --git a/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp b/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
+--- a/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
++++ b/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
+@@ -1,5 +1,7 @@
+ #include "pch.h"
+ #include <misc/optishade_xplane.h>
++#include <misc/optishade_paths.h>
++#include <misc/optishade_unwrap.h>
+ #include "Util.h"
+ #include "Config.h"
+ 
+@@ -156,6 +158,13 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Init_Ext(unsigned long long InApp
+                                                         const NVSDK_NGX_FeatureCommonInfo* InFeatureInfo)
+ {
+     LOG_FUNC();
++    // OptiShade: the model gets the real device and list from the neural feed, never the wrappers of Image Effects: a game whose
++    // own DLSS opened the interface with the real one first would crash on a mix
++    if (OptiShadePaths::FromFeed() && !OptiShadePaths::WithWrappers())
++        InDevice = OptiShadeUnwrap(InDevice);
++    if (!_skipInit && !OptiShadePaths::FromFeed())
++        OptiShadePaths::GameOpened(true);
++    OptiShadePaths::Opened(InDevice != OptiShadeUnwrap(InDevice));
+ 
+     NVSDK_NGX_FeatureCommonInfo localFeatureInfo = {};
+ 
+@@ -230,6 +239,11 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Init(unsigned long long InApplica
+                                                     NVSDK_NGX_Version InSDKVersion)
+ {
+     LOG_FUNC();
++    if (OptiShadePaths::FromFeed() && !OptiShadePaths::WithWrappers()) // OptiShade
++        InDevice = OptiShadeUnwrap(InDevice);
++    if (!OptiShadePaths::FromFeed())
++        OptiShadePaths::GameOpened(true);
++    OptiShadePaths::Opened(InDevice != OptiShadeUnwrap(InDevice));
+ 
+     NVSDK_NGX_FeatureCommonInfo localFeatureInfo = {};
+ 
+@@ -287,6 +301,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Init_ProjectID(const char* InProj
+                                                               const NVSDK_NGX_FeatureCommonInfo* InFeatureInfo)
+ {
+     LOG_FUNC();
++    if (!OptiShadePaths::FromFeed()) // OptiShade
++        OptiShadePaths::GameOpened(true);
+ 
+     NVSDK_NGX_FeatureCommonInfo localFeatureInfo = {};
+ 
+@@ -368,10 +384,49 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Init_with_ProjectID(
+ 
+ #pragma region DLSS Shutdown Calls
+ 
+-static NVSDK_NGX_Result ShutdownDx12(ID3D12Device* requestedDevice)
++// OptiShade: the game and the neural feed each open and close NVIDIA's interface. While the other still uses it, only what
++// the one closing it made goes. False: it is closed for good.
++static bool ShutdownPart(bool byFeed)
++{
++    if (!byFeed)
++        OptiShadePaths::GameOpened(false);
++    bool others = byFeed && (OptiShadePaths::GameHasItOpen() || OptiShadePaths::GameFeatures() > 0);
++    for (auto& [id, entry] : Dx12Contexts)
++        others |= entry.feature && entry.feature->OfFeed() != byFeed;
++    if (!others)
++        return false;
++
++    LOG_WARN("NGX D3D12 closed by {}, kept open for the other", byFeed ? "the neural feed" : "the game");
++    std::vector<unsigned int> gone;
++    for (auto& [id, entry] : Dx12Contexts)
++        if (!entry.feature || entry.feature->OfFeed() == byFeed)
++            gone.push_back(id);
++    for (const auto id : gone)
++    {
++        if (auto* feature = Dx12Contexts[id].feature.get())
++        {
++            if (feature == State::Instance().currentFeature)
++                State::Instance().currentFeature = nullptr;
++            feature->RetireNeuralRendering();
++        }
++        Dx12Contexts.erase(id);
++        HandleToFeature.Forget(id);
++    }
++    if (State::Instance().currentFG != nullptr && State::Instance().activeFgInput == FGInput::Upscaler && !gone.empty())
++    {
++        State::Instance().fgChanged = true;
++        State::Instance().currentFG->DestroyFGContext();
++        State::Instance().clearCapturedHudlesses = true;
++    }
++    return true;
++}
++
++static NVSDK_NGX_Result ShutdownDx12(ID3D12Device* requestedDevice, bool byFeed)
+ {
+     if (State::Instance().isShuttingDown || shutdown)
+         return NVSDK_NGX_Result_Success;
++    if (ShutdownPart(byFeed))
++        return NVSDK_NGX_Result_Success;
+     if (!State::Instance().nvngxDx12Inited && !NVNGXProxy::IsDx12Inited() && Dx12Contexts.empty())
+         return NVSDK_NGX_Result_Success;
+     shutdown = true;
+@@ -438,9 +493,15 @@ static NVSDK_NGX_Result ShutdownDx12(ID3D12Device* requestedDevice)
+     return result;
+ }
+ 
+-NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown(void) { return ShutdownDx12(nullptr); }
++NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown(void)
++{
++    return ShutdownDx12(nullptr, OptiShadePaths::FromFeed());
++}
+ 
+-NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown1(ID3D12Device* InDevice) { return ShutdownDx12(InDevice); }
++NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_Shutdown1(ID3D12Device* InDevice)
++{
++    return ShutdownDx12(InDevice, OptiShadePaths::FromFeed());
++}
+ 
+ #pragma endregion
+ 
+@@ -748,6 +809,9 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_CreateFeature(ID3D12GraphicsComma
+                                                              NVSDK_NGX_Handle** OutHandle)
+ {
+     LOG_FUNC();
++    const OptiShadePaths::Making making(OptiShadePaths::FromFeed()); // OptiShade
++    if (OptiShadePaths::MakingNow() && InCmdList && !OptiShadePaths::WithWrappers())
++        InCmdList = OptiShadeUnwrap(InCmdList);
+ 
+     if (!InCmdList)
+     {
+@@ -1119,6 +1183,8 @@ NVSDK_NGX_API NVSDK_NGX_Result NVSDK_NGX_D3D12_EvaluateFeature(ID3D12GraphicsCom
+     }
+ 
+     const uint32_t handleId = InFeatureHandle->Id;
++    if (OptiShadePaths::IsFeed(handleId) && !OptiShadePaths::WithWrappers()) // OptiShade
++        InCmdList = OptiShadeUnwrap(InCmdList);
+     LOG_DEBUG("EvaluateFeature - Handle: {}, CmdList: {:p}", handleId, (void*) InCmdList);
+ 
+     const State& state = State::Instance();
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -16,6 +16,7 @@
+ #include <dlssnr/DlssNr_Status.h>
+ #include <misc/optishade_neural_status.h>
+ #include <misc/optishade_memory_guard.h>
++#include <misc/optishade_paths.h>
+ #include "input/input_system_internal.h"
+ 
+ #include <cstdio>
+@@ -196,9 +197,13 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         return put(out, capacity, config->DlssNrHalfRate.value_or_default() ? "1" : "0");
+     if (k == "nr.halfRateNow")
+         return put(out, capacity, GetTickCount64() - OptiShadeNeuralStatus::carried < 1000 ? "1" : "0");
++    if (k == "nr.feedWanted")
++        return put(out, capacity, OptiShadePaths::FeedWanted() ? "1" : "0");
++    if (k == "nr.path")
++        return put(out, capacity, std::to_string((int) OptiShadePaths::Now()));
+     if (k == "nr.feedSmoothing")
+         return put(out, capacity,
+-                   GetModuleHandleW(L"OptiShadeNeuralFeed.addon64") == nullptr       ? "none"
++                   OptiShadePaths::Now() != OptiShadePaths::Path::Feed              ? "none"
+                    : config->DlssNrFeedSmoothing.value_or_default() ? "1"
+                                                                     : "0");
+     if (k == "nr.beforeUpscale")
+diff --git a/OptiScaler/misc/FrameLimit.cpp b/OptiScaler/misc/FrameLimit.cpp
+--- a/OptiScaler/misc/FrameLimit.cpp
++++ b/OptiScaler/misc/FrameLimit.cpp
+@@ -4,6 +4,7 @@
+ #include "Config.h"
+ 
+ #include "optishade_memory_guard.h"
++#include "optishade_paths.h"
+ #include "optishade_neural_status.h"
+ #include "optishade_power_control.h"
+ #include "optishade_view.h"
+@@ -306,10 +307,16 @@ void PowerGuard::Frame()
+     }
+ }
+ 
+-void FrameLimit::sleep(bool fgActive)
++void FrameLimit::frame()
+ {
+     PowerGuard::Frame();
+     OptiShadeMemory::GuardFrame();
++    OptiShadePaths::Frame();
++}
++
++void FrameLimit::sleep(bool fgActive)
++{
++    frame();
+     if (const float guarded = PowerGuard::FpsCap(); guarded > 0.0f)
+     {
+         const auto interval = static_cast<uint64_t>(1'000'000'000.0 / guarded);
+diff --git a/OptiScaler/misc/FrameLimit.h b/OptiScaler/misc/FrameLimit.h
+--- a/OptiScaler/misc/FrameLimit.h
++++ b/OptiScaler/misc/FrameLimit.h
+@@ -27,4 +27,5 @@ class FrameLimit
+ 
+   public:
+     static void sleep(bool fgActive);
++    static void frame(); // OptiShade: what is looked at every frame, whoever limits the frame rate
+ };
+diff --git a/OptiScaler/upscalers/IFeature.h b/OptiScaler/upscalers/IFeature.h
+--- a/OptiScaler/upscalers/IFeature.h
++++ b/OptiScaler/upscalers/IFeature.h
+@@ -4,6 +4,7 @@
+ #include <nvsdk_ngx.h>
+ #include <nvsdk_ngx_defs.h>
+ 
++#include <misc/optishade_paths.h>
+ #include <unordered_set>
+ #include <Util.h>
+ 
+@@ -94,6 +95,7 @@ class IFeature
+     long _frameCount = 0;
+     bool _featureFrozen = false;
+     bool _moduleLoaded = false;
++    bool _ofFeed = false; // OptiShade: made by the neural feed, not by the game
+ 
+     std::optional<double> lastUpscalerTime {};
+     std::optional<double> lastRcasTime {};
+@@ -161,7 +163,12 @@ class IFeature
+ 
+     virtual bool CallsUpscalerEndByItself() { return false; }
+ 
+-    IFeature(unsigned int InHandleId, NVSDK_NGX_Parameter* InParameters) { SetHandle(InHandleId); }
++    IFeature(unsigned int InHandleId, NVSDK_NGX_Parameter* InParameters)
++    {
++        SetHandle(InHandleId);
++        _ofFeed = OptiShadePaths::FeatureMade(InHandleId);
++    }
+ 
+-    virtual ~IFeature() {}
++    virtual ~IFeature() { OptiShadePaths::FeatureGone(_ofFeed); }
++    bool OfFeed() const { return _ofFeed; }
+ };
+diff --git a/OptiScaler/upscalers/IFeature_Dx11.cpp b/OptiScaler/upscalers/IFeature_Dx11.cpp
+--- a/OptiScaler/upscalers/IFeature_Dx11.cpp
++++ b/OptiScaler/upscalers/IFeature_Dx11.cpp
+@@ -41,6 +41,7 @@ bool IFeature_Dx11::Init(ID3D11Device* InDevice, ID3D11DeviceContext* InContext,
+ 
+ bool IFeature_Dx11::Evaluate(ID3D11DeviceContext* InDeviceContext, NVSDK_NGX_Parameter* InParameters)
+ {
++    OptiShadePaths::Upscaled(_ofFeed); // OptiShade
+     auto result = true;
+ 
+     ComPtr<ID3D11ShaderResourceView> restoreSRVs[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT] = {};
+diff --git a/OptiScaler/upscalers/IFeature_Dx12.cpp b/OptiScaler/upscalers/IFeature_Dx12.cpp
+--- a/OptiScaler/upscalers/IFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/IFeature_Dx12.cpp
+@@ -7,6 +7,35 @@
+ #include "State.h"
+ #include <dlssnr/DlssNr_Pipeline_Dx12.h>
+ 
++namespace
++{
++std::mutex featuresLock;
++auto& Features()
++{
++    static auto* features = new std::vector<IFeature_Dx12*>; // never torn down
++    return *features;
++}
++} // namespace
++
++// OptiShade: a game's feature and the neural feed's can both exist. The model's memory is only with the one that works.
++void IFeature_Dx12::RetireIdle(IFeature_Dx12* working)
++{
++    static unsigned long long next = 0;
++    const auto now = GetTickCount64();
++    working->EvaluatedAt = now;
++    if (now < next)
++        return;
++    next = now + 5000;
++    std::lock_guard guard(featuresLock);
++    for (auto* feature : Features())
++        if (feature != working && feature->NeuralRendering && feature->EvaluatedAt != 0 &&
++            now - feature->EvaluatedAt > 20000)
++        {
++            LOG_WARN("Neural rendering goes another way now, the graphics memory of the one before is given back");
++            feature->RetireNeuralRendering();
++        }
++}
++
+ void IFeature_Dx12::ResourceBarrier(ID3D12GraphicsCommandList* InCommandList, ID3D12Resource* InResource,
+                                     D3D12_RESOURCE_STATES InBeforeState, D3D12_RESOURCE_STATES InAfterState) const
+ {
+@@ -59,6 +88,14 @@ bool IFeature_Dx12::Evaluate(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX
+         return false;
+     }
+ 
++    // OptiShade: never both. The feed's picture is left as it is while the game uses its own upscaler.
++    OptiShadePaths::Upscaled(_ofFeed);
++    if (_ofFeed && !OptiShadePaths::FeedWanted() && PassThrough(InCommandList, InParameters))
++        return true;
++    if (_ofFeed && GetTickCount64() - EvaluatedAt > 500) // nothing it remembers is of the frame before
++        InParameters->Set(NVSDK_NGX_Parameter_Reset, 1);
++    RetireIdle(this);
++
+     if (!NeuralRendering && Config::Instance()->DlssNrEnabled.value_or_default())
+         NeuralRendering = std::make_unique<DlssNr_Dx12>("Neural Rendering", Device);
+ 
+@@ -383,10 +420,19 @@ void IFeature_Dx12::ReadDetailedGpuTimes(void* commandQueueVoid, std::vector<Det
+         detailedGpuTimes.emplace_back(DetailedGpuTime { Magnifier->Name(), magnifierTime.value(), false });
+ }
+ 
+-IFeature_Dx12::IFeature_Dx12(unsigned int InHandleId, NVSDK_NGX_Parameter* InParameters) {}
++IFeature_Dx12::IFeature_Dx12(unsigned int InHandleId, NVSDK_NGX_Parameter* InParameters)
++{
++    std::lock_guard guard(featuresLock);
++    Features().push_back(this);
++}
+ 
+ IFeature_Dx12::~IFeature_Dx12()
+ {
++    if (!State::Instance().isShuttingDown)
++    {
++        std::lock_guard guard(featuresLock);
++        std::erase(Features(), this);
++    }
+     if (State::Instance().isShuttingDown)
+     {
+         // Returning alone still runs unique_ptr destructors under the loader lock.
+diff --git a/OptiScaler/upscalers/IFeature_Dx12.h b/OptiScaler/upscalers/IFeature_Dx12.h
+--- a/OptiScaler/upscalers/IFeature_Dx12.h
++++ b/OptiScaler/upscalers/IFeature_Dx12.h
+@@ -31,6 +31,10 @@ class IFeature_Dx12 : public virtual IFeature
+ 
+     virtual bool InitInternal(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters) = 0;
+     virtual bool EvaluateInternal(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters) = 0;
++    // OptiShade: the picture as it is, where the feature isn't to do anything
++    virtual bool PassThrough(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters) { return false; }
++    static void RetireIdle(IFeature_Dx12* working);
++    unsigned long long EvaluatedAt = 0;
+ 
+   public:
+     bool Init(ID3D12Device* InDevice, ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters);
+diff --git a/OptiScaler/upscalers/IFeature_Vk.cpp b/OptiScaler/upscalers/IFeature_Vk.cpp
+--- a/OptiScaler/upscalers/IFeature_Vk.cpp
++++ b/OptiScaler/upscalers/IFeature_Vk.cpp
+@@ -43,6 +43,7 @@ bool IFeature_Vk::Init(VkInstance InInstance, VkPhysicalDevice InPD, VkDevice In
+ 
+ bool IFeature_Vk::Evaluate(VkCommandBuffer InCmdBuffer, NVSDK_NGX_Parameter* InParameters)
+ {
++    OptiShadePaths::Upscaled(_ofFeed); // OptiShade
+     if (!IsInited())
+     {
+         LOG_ERROR("Not inited!");
+diff --git a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+--- a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+@@ -13,11 +13,16 @@ bool DLSSFeatureDx12::InitInternal(ID3D12GraphicsCommandList* InCommandList, NVS
+ }
+ 
+ // OptiShade: a game without DLSS whose picture goes to the model as it is: DLSS itself would only take memory.
+-static bool FeedNeedsNoDlss()
++bool DLSSFeatureDx12::FeedNeedsNoDlss() const
+ {
+-    return !Config::Instance()->DlssNrFeedSmoothing.value_or_default() &&
+-           Config::Instance()->DlssNrEnabled.value_or_default() &&
+-           GetModuleHandleW(L"OptiShadeNeuralFeed.addon64") != nullptr;
++    return _ofFeed && !Config::Instance()->DlssNrFeedSmoothing.value_or_default() &&
++           Config::Instance()->DlssNrEnabled.value_or_default();
++}
++
++bool DLSSFeatureDx12::PassThrough(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters)
++{
++    _frameCount++;
++    return PassFeedPictureThrough(InCommandList, InParameters, true);
+ }
+ 
+ bool DLSSFeatureDx12::CreateLater(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters)
+@@ -119,7 +124,8 @@ bool DLSSFeatureDx12::InitDLSS(ID3D12GraphicsCommandList* InCommandList, NVSDK_N
+ // OptiShade: in a game without DLSS the neural feed calls DLSS on the finished picture only so the model has a frame
+ // to work on. The picture is already anti-aliased and has no jitter, so that step costs more than the model and mostly
+ // softens. It is passed through instead unless the user wants it.
+-static bool PassFeedPictureThrough(ID3D12GraphicsCommandList* commandList, NVSDK_NGX_Parameter* parameters, bool noDlss)
++bool DLSSFeatureDx12::PassFeedPictureThrough(ID3D12GraphicsCommandList* commandList, NVSDK_NGX_Parameter* parameters,
++                                             bool noDlss)
+ {
+     if (!FeedNeedsNoDlss() && !noDlss)
+         return false;
+diff --git a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.h b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.h
+--- a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.h
++++ b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.h
+@@ -12,6 +12,9 @@ class DLSSFeatureDx12 : public DLSSFeature, public IFeature_Dx12
+     // OptiShade: DLSS for the neural feed, only once it is needed
+     bool CreateLater(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters);
+     bool _createTried = false;
++    bool FeedNeedsNoDlss() const;
++    bool PassFeedPictureThrough(ID3D12GraphicsCommandList* commandList, NVSDK_NGX_Parameter* parameters, bool noDlss);
++    bool PassThrough(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters) override;
+ 
+   public:
+     bool InitInternal(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters) override;
+diff --git a/OptiScaler/wrapped/wrapped_swapchain.cpp b/OptiScaler/wrapped/wrapped_swapchain.cpp
+--- a/OptiScaler/wrapped/wrapped_swapchain.cpp
++++ b/OptiScaler/wrapped/wrapped_swapchain.cpp
+@@ -823,6 +823,7 @@ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::Present(UINT SyncInterval, UIN
+     if ((Flags & DXGI_PRESENT_TEST) == 0)
+     {
+         result = LocalPresent(_real, SyncInterval, Flags, nullptr, _device, _handle, _uwp);
++        FrameLimit::frame(); // OptiShade
+ 
+         // When Reflex can't be used to limit, sleep in present
+         if (!State::Instance().reflexLimitsFps && State::Instance().activeFgOutput == FGOutput::NoFG &&
+@@ -1190,6 +1191,7 @@ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::Present1(UINT SyncInterval, UI
+     if ((Flags & DXGI_PRESENT_TEST) == 0)
+     {
+         result = LocalPresent(_real1, SyncInterval, Flags, pPresentParameters, _device, _handle, _uwp);
++        FrameLimit::frame(); // OptiShade
+ 
+         // When Reflex can't be used to limit, sleep in present
+         if (!State::Instance().reflexLimitsFps && State::Instance().activeFgOutput == FGOutput::NoFG &&
+diff --git a/OptiScaler/misc/optishade_paths.cpp b/OptiScaler/misc/optishade_paths.cpp
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_paths.cpp
+@@ -0,0 +1,137 @@
++#include "pch.h"
++#include "optishade_paths.h"
++#include "optishade_paths_control.h"
++
++#include <Config.h>
++#include <State.h>
++
++#include <atomic>
++#include <mutex>
++#include <set>
++
++namespace
++{
++std::mutex lock;
++OptiShadePaths::Control control;
++std::set<unsigned int> feedFeatures;
++thread_local bool making = false;
++std::atomic<int> gameFeatures { 0 };
++std::atomic<bool> feedWanted { false };
++std::atomic<bool> gameOpened { false };
++std::atomic<int> openedWith { -1 }; // not yet, 0 the real device, 1 a wrapper
++std::atomic<unsigned long long> gameAt { 0 }, feedAt { 0 };
++} // namespace
++
++bool OptiShadePaths::FromFeed()
++{
++    const auto feed = GetModuleHandleW(L"OptiShadeNeuralFeed.addon64");
++    if (feed == nullptr)
++        return false;
++    void* callers[24] {};
++    const auto count = RtlCaptureStackBackTrace(1, static_cast<DWORD>(std::size(callers)), callers, nullptr);
++    for (USHORT i = 0; i < count; ++i)
++    {
++        HMODULE module = nullptr;
++        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                               static_cast<LPCWSTR>(callers[i]), &module) &&
++            module == feed)
++            return true;
++    }
++    return false;
++}
++
++OptiShadePaths::Making::Making(bool feed) : was(making) { making = feed; }
++OptiShadePaths::Making::~Making() { making = was; }
++
++bool OptiShadePaths::MakingNow() { return making; }
++
++bool OptiShadePaths::IsFeed(unsigned int id)
++{
++    std::lock_guard guard(lock);
++    return feedFeatures.contains(id);
++}
++
++bool OptiShadePaths::FeatureMade(unsigned int id)
++{
++    std::lock_guard guard(lock);
++    if (making)
++        feedFeatures.insert(id);
++    const bool feed = feedFeatures.contains(id);
++    if (!feed)
++        ++gameFeatures;
++    return feed;
++}
++
++void OptiShadePaths::FeatureGone(bool feed)
++{
++    if (!feed)
++        --gameFeatures;
++}
++
++void OptiShadePaths::Upscaled(bool feed)
++{
++    (feed ? feedAt : gameAt) = GetTickCount64();
++    if (feed)
++        return;
++    {
++        std::lock_guard guard(lock);
++        control.Used();
++    }
++    if (feedWanted.exchange(false))
++        LOG_WARN("Neural rendering path: the game's own upscaler");
++}
++
++void OptiShadePaths::Frame()
++{
++    static LARGE_INTEGER last {}, rate {};
++    if (rate.QuadPart == 0)
++        QueryPerformanceFrequency(&rate);
++    LARGE_INTEGER now;
++    QueryPerformanceCounter(&now);
++    const float seconds = last.QuadPart == 0 ? 0.0f : float(now.QuadPart - last.QuadPart) / float(rate.QuadPart);
++    last = now;
++    bool wanted;
++    {
++        std::lock_guard guard(lock);
++        control.Frame(seconds, gameFeatures.load(), Config::Instance()->DlssNrFeedStandsBy.value_or_default());
++        wanted = control.Wanted();
++    }
++    if (wanted && !feedWanted.exchange(true))
++        LOG_WARN("Neural rendering path: the finished picture. The game isn't using an upscaler ({} made)",
++                 gameFeatures.load());
++}
++
++bool OptiShadePaths::FeedWanted() { return feedWanted.load(std::memory_order_relaxed); }
++
++int OptiShadePaths::GameFeatures() { return gameFeatures.load(); }
++
++OptiShadePaths::Path OptiShadePaths::Now()
++{
++    const auto now = GetTickCount64();
++    if (now - gameAt.load() < 2000)
++        return Path::Game;
++    return now - feedAt.load() < 2000 && FeedWanted() ? Path::Feed : Path::None;
++}
++
++void OptiShadePaths::GameOpened(bool opened) { gameOpened = opened; }
++bool OptiShadePaths::GameHasItOpen() { return gameOpened.load(); }
++
++void OptiShadePaths::Opened(bool wrapper)
++{
++    int none = -1;
++    if (openedWith.compare_exchange_strong(none, wrapper ? 1 : 0))
++        LOG_INFO("NVIDIA's interface opened first with {}", wrapper ? "Image Effects' wrapper" : "the real device");
++}
++
++bool OptiShadePaths::WithWrappers()
++{
++    const int with = openedWith.load();
++    if (with >= 0)
++        return with == 1;
++    // Not yet: a DirectX 12 game with an upscaler of its own will open it with the device it has.
++    return Config::Instance()->DlssNrFeedStandsBy.value_or_default() &&
++           State::Instance().swapchainInteropApi == SwapchainInteropApi::None;
++}
++
++// For the neural feed.
++extern "C" __declspec(dllexport) int OptiShadeFeedWrapped() { return OptiShadePaths::WithWrappers() ? 1 : 0; }
+diff --git a/OptiScaler/misc/optishade_paths.h b/OptiScaler/misc/optishade_paths.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_paths.h
+@@ -0,0 +1,47 @@
++#pragma once
++
++// OptiShade: which way neural rendering gets its inputs. A game that uses DLSS, FSR or XeSS gives them itself. The same
++// game set to TAA gives none: then the neural feed makes them from the finished picture. Never both at once.
++
++#include <cstdint>
++
++namespace OptiShadePaths
++{
++enum class Path : int
++{
++    None = 0,
++    Game = 1, // the game's own upscaler
++    Feed = 2, // the neural feed
++};
++
++// The neural feed calls NVIDIA's interface as a game does, sometimes through another mod's hook. Such a call is the one
++// being made here when its file is among the callers.
++bool FromFeed();
++
++// While one of these is alive, features made on this thread are the feed's.
++struct Making
++{
++    explicit Making(bool feed);
++    ~Making();
++    const bool was;
++};
++
++bool MakingNow();
++bool IsFeed(unsigned int id);
++bool FeatureMade(unsigned int id); // true: it is the feed's
++void FeatureGone(bool feed);
++void Upscaled(bool feed); // before an upscaler runs
++void Frame();             // once per frame the game shows
++bool FeedWanted();
++int GameFeatures(); // the game has made and not let go of
++Path Now();
++
++// NVIDIA's interface was opened, or closed, by the game itself.
++void GameOpened(bool opened);
++bool GameHasItOpen();
++
++// NVIDIA's model works with the device the interface was opened with first. In a DirectX 12 game with Image Effects that
++// is their wrapper around it, elsewhere the real one. Everything after has to be the same kind.
++void Opened(bool wrapper);
++bool WithWrappers();
++} // namespace OptiShadePaths
+diff --git a/OptiScaler/misc/optishade_paths_control.h b/OptiScaler/misc/optishade_paths_control.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_paths_control.h
+@@ -0,0 +1,42 @@
++#pragma once
++
++// OptiShade: when the neural feed takes over, and gives back. Nothing here touches the game or the clock, so it is also run
++// on its own (native/power-test).
++//
++// The moment the game uses its upscaler, the feed stops. It starts once the game has shown frames for a while without one:
++// soon when the game let its upscaler go (TAA chosen in its settings), later when it only isn't using it (a map, a menu).
++
++#include <algorithm>
++
++namespace OptiShadePaths
++{
++class Control
++{
++  public:
++    static constexpr float AT_START = 8.0f;  // seconds of frames before a game that has an upscaler ever used it
++    static constexpr float LET_GO = 3.0f;    // since it let it go
++    static constexpr float NOT_USED = 30.0f; // since it last used one it still has
++
++    // One frame the game shows. seconds: since the one before.
++    // standsBy: the game has an upscaler of its own.
++    void Frame(float seconds, int features, bool standsBy)
++    {
++        // Minimised, loading or stopped in a debugger isn't time without an upscaler.
++        idle += std::clamp(seconds, 0.0f, 0.25f);
++        const float needed = features > 0 ? NOT_USED : used ? LET_GO : standsBy ? AT_START : 0.0f;
++        if (idle >= needed)
++            wanted = true;
++    }
++    void Used()
++    {
++        idle = 0.0f;
++        used = true;
++        wanted = false;
++    }
++    bool Wanted() const { return wanted; }
++
++  private:
++    float idle = 0.0f;
++    bool used = false, wanted = false;
++};
++} // namespace OptiShadePaths

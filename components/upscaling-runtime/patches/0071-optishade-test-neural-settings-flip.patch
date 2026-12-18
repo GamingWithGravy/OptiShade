@@ -1,0 +1,29 @@
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Models.cpp
+@@ -6,6 +6,25 @@
+                                           DlssNr::ColorExtent native, DlssNr::ColorExtent work, float workScale,
+                                           unsigned int requestedPasses, bool spatial)
+ {
++    // OptiShade, tests only: OPTISHADE_TEST_NR_FLIP=<ms> moves the strength back and forth on that timer, as a
++    // player clicking through settings would. Nothing happens without it.
++    {
++        static const unsigned long long flipMs = []
++        {
++            char text[16] = {};
++            return GetEnvironmentVariableA("OPTISHADE_TEST_NR_FLIP", text, sizeof(text)) ? strtoull(text, nullptr, 10)
++                                                                                          : 0ull;
++        }();
++        static unsigned long long lastFlip = 0;
++        static bool high = false;
++        const unsigned long long now = GetTickCount64();
++        if (flipMs != 0 && now - lastFlip >= flipMs)
++        {
++            lastFlip = now;
++            high = !high;
++            Config::Instance()->DlssNrIntensity.set_volatile_value(high ? 1.35f : 1.0f);
++        }
++    }
+     const auto& cfg = *Config::Instance();
+     const auto width = native.width, height = native.height;
+     const auto workWidth = work.width, workHeight = work.height;

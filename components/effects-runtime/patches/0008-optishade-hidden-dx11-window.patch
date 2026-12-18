@@ -1,0 +1,58 @@
+diff --git a/source/dxgi/dxgi.cpp b/source/dxgi/dxgi.cpp
+--- a/source/dxgi/dxgi.cpp
++++ b/source/dxgi/dxgi.cpp
+@@ -409,6 +409,15 @@ HRESULT STDMETHODCALLTYPE IDXGIFactory_CreateSwapChain(IDXGIFactory *pFactory, I
+ 
+ 	return IDXGIFactory_CreateSwapChain_Impl(pFactory, pDevice, pDesc, ppSwapChain, trampoline);
+ }
++// OptiShade: the hidden windows that stand in for a Vulkan or DirectX 11 game's display (Fusion Engine shows the picture
++// elsewhere, through DirectX 12, and effects run there).
++static bool is_hidden_host(HWND window)
++{
++	WCHAR name[32] = L"";
++	return window != nullptr && GetClassNameW(window, name, ARRAYSIZE(name)) != 0 &&
++		(wcscmp(name, L"OptiShadeVulkanHost") == 0 || wcscmp(name, L"OptiShadeHiddenHost") == 0);
++}
++
+ HRESULT STDMETHODCALLTYPE IDXGIFactory_CreateSwapChain_Impl(IDXGIFactory *pFactory, IUnknown *pDevice, DXGI_SWAP_CHAIN_DESC *pDesc, IDXGISwapChain **ppSwapChain, decltype(&IDXGIFactory_CreateSwapChain) trampoline)
+ {
+ 	reshade::log::message(
+@@ -422,6 +431,14 @@ HRESULT STDMETHODCALLTYPE IDXGIFactory_CreateSwapChain_Impl(IDXGIFactory *pFacto
+ 	com_ptr<IUnknown> device_proxy;
+ 	const reshade::api::device_api direct3d_version = query_device(pDevice, device_proxy);
+ 
++	if (is_hidden_host(pDesc->OutputWindow))
++	{
++		g_in_dxgi_runtime = true;
++		const HRESULT hidden_hr = trampoline(pFactory, pDevice, pDesc, ppSwapChain);
++		g_in_dxgi_runtime = false;
++		return hidden_hr;
++	}
++
+ 	DXGI_SWAP_CHAIN_DESC desc = *pDesc;
+ 	UINT sync_interval = UINT_MAX;
+ 	const bool modified = dump_and_modify_swapchain_desc(direct3d_version, desc, sync_interval);
+@@ -440,14 +457,6 @@ HRESULT STDMETHODCALLTYPE IDXGIFactory_CreateSwapChain_Impl(IDXGIFactory *pFacto
+ 	return hr;
+ }
+ 
+-// OptiShade: the hidden window that stands in for a Vulkan game's display (Fusion Engine shows the picture elsewhere).
+-// The driver can build that display on DXGI; effects don't belong on it.
+-static bool is_hidden_vulkan_host(HWND window)
+-{
+-	WCHAR name[32] = L"";
+-	return window != nullptr && GetClassNameW(window, name, ARRAYSIZE(name)) != 0 && wcscmp(name, L"OptiShadeVulkanHost") == 0;
+-}
+-
+ HRESULT STDMETHODCALLTYPE IDXGIFactory2_CreateSwapChainForHwnd(IDXGIFactory2 *pFactory, IUnknown *pDevice, HWND hWnd, const DXGI_SWAP_CHAIN_DESC1 *pDesc, const DXGI_SWAP_CHAIN_FULLSCREEN_DESC *pFullscreenDesc, IDXGIOutput *pRestrictToOutput, IDXGISwapChain1 **ppSwapChain)
+ {
+ 	const auto trampoline = reshade::hooks::call(IDXGIFactory2_CreateSwapChainForHwnd, reshade::hooks::vtable_from_instance(pFactory) + 15);
+@@ -471,7 +480,7 @@ HRESULT STDMETHODCALLTYPE IDXGIFactory2_CreateSwapChainForHwnd_Impl(IDXGIFactory
+ 	com_ptr<IUnknown> device_proxy;
+ 	const reshade::api::device_api direct3d_version = query_device(pDevice, device_proxy);
+ 
+-	if (is_hidden_vulkan_host(hWnd))
++	if (is_hidden_host(hWnd))
+ 	{
+ 		g_in_dxgi_runtime = true;
+ 		const HRESULT hidden_hr = trampoline(pFactory, pDevice, hWnd, pDesc, pFullscreenDesc, pRestrictToOutput, ppSwapChain);

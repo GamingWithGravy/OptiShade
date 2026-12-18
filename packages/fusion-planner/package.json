@@ -1,0 +1,11 @@
+{
+  "name": "@optishade/fusion-planner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Decides how OptiShade installs into a game: loader file, available components and conflicts.",
+  "dependencies": {
+    "@optishade/i18n": "1.0.0"
+  }
+}

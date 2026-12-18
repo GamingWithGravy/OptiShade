@@ -1,0 +1,79 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -854,14 +854,25 @@ static reshade::api::color_space PresentColorSpace()
+     return g_swapchain != nullptr ? g_swapchain->get_color_space() : reshade::api::color_space::unknown;
+ }
+ 
++// OptiShade: effects on the headset's pictures (OptiShade's headset part) are no game window, and come before the screen's.
++static bool IsHeadset(void *object)
++{
++    using Ask = bool (*)(void *);
++    static const auto ask = reinterpret_cast<Ask>(GetProcAddress(reshade::internal::get_reshade_module_handle(), "OptiShadeIsHeadset"));
++    return ask != nullptr && ask(object);
++}
++static ULONGLONG g_headset_at = 0;   // its effects were rendered last
++
+ static void OnInitSwapchain(reshade::api::swapchain *sc, bool)
+ {
++    if (IsHeadset(sc)) return;   // OptiShade
+     g_swapchain = sc;
+     Log("[feed] swapchain colour space: %s", ColorSpaceName(PresentColorSpace()));
+ }
+ 
+ static void OnDestroySwapchain(reshade::api::swapchain *sc, bool)
+ {
++    if (IsHeadset(sc)) return;   // OptiShade
+     if (g_swapchain == sc) g_swapchain = nullptr;
+ }
+ 
+@@ -8545,6 +8556,15 @@ static void FeedFrame(reshade::api::effect_runtime *rt, reshade::api::command_li
+     if (!FeedEnter()) return;   // logs the dropped call, with its thread id
+     const reshade::api::device_api api = rt->get_device()->get_api();
+     FeedThreadTrace(api != reshade::api::device_api::d3d12 && api != reshade::api::device_api::vulkan);
++    // OptiShade: the headset's device can be another one than the screen's. A session belongs to one.
++    static uint64_t session_device = 0;
++    const uint64_t device = rt->get_device()->get_native();
++    if (g.session_ready && session_device != 0 && session_device != device)
++    {
++        Log("[feed] the pictures are on another device now; rebuilding the session");
++        ShutdownSession();
++    }
++    session_device = device;
+     FeedFrameDispatch(rt, cl, rtv);
+     FeedLeave();
+ }
+@@ -8894,6 +8914,7 @@ static void PanelSetup()
+ // Drawn for the runtime the feed is bound to (any runtime while it is bound to none).
+ static void OnPanelOverlay(reshade::api::effect_runtime *rt)
+ {
++    if (IsHeadset(rt)) return;   // OptiShade
+     if (g_cfg.enabled && (g.runtime == nullptr || rt == g.runtime)) FeedPanelDraw(rt);
+ }
+ 
+@@ -8911,6 +8932,8 @@ static void OnRenderTechnique(reshade::api::effect_runtime *rt, reshade::api::ef
+                               reshade::api::command_list *cl, reshade::api::resource_view rtv,
+                               reshade::api::resource_view /*rtv_srgb*/)
+ {
++    if (IsHeadset(rt)) g_headset_at = GetTickCount64();   // OptiShade
++    else if (g_headset_at != 0 && GetTickCount64() - g_headset_at < 3000) return;
+     if (!g_cfg.enabled) return;
+     if (rt != g.runtime)
+     {
+@@ -8946,7 +8969,7 @@ static void OnRenderTechnique(reshade::api::effect_runtime *rt, reshade::api::ef
+         // preset, which arrive here constantly and are nothing to report.
+         if (slot == nullptr || slot->technique.handle == 0 || technique.handle != slot->technique.handle) return;
+         const ULONGLONG now = GetTickCount64();
+-        if (g.technique.handle != 0 && now - g_bound_last_render < 1000)
++        if (g.technique.handle != 0 && now - g_bound_last_render < 1000 && !IsHeadset(rt))   // OptiShade
+         {
+             static int both = 0;
+             if (++both <= 3)
+@@ -8987,6 +9010,7 @@ static void OnRenderTechnique(reshade::api::effect_runtime *rt, reshade::api::ef
+     g_bound_last_render = GetTickCount64();
+     feed_depthsrc::Check(rt, kEffectFile, &Log, "feed");
+     FeedFrame(rt, cl, rtv);
++    if (g_headset_at != 0 && IsHeadset(rt)) g_headset_at = GetTickCount64();   // OptiShade: opening a session takes a while
+ }
+ 
+ static void OnDestroyDevice(reshade::api::device *dev)

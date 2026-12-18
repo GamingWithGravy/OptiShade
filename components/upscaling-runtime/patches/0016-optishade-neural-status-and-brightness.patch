@@ -1,0 +1,203 @@
+diff --git a/OptiScaler/dlssnr/DlssNr_CompatibilityRuntimePaths.cpp b/OptiScaler/dlssnr/DlssNr_CompatibilityRuntimePaths.cpp
+index 5f75796c..67545097 100644
+--- a/OptiScaler/dlssnr/DlssNr_CompatibilityRuntimePaths.cpp
++++ b/OptiScaler/dlssnr/DlssNr_CompatibilityRuntimePaths.cpp
+@@ -22,6 +22,10 @@ std::shared_ptr<CompatibilityRuntime> CompatibilityRuntime::TryOpen(ID3D12Device
+     {
+         if (!visited.insert(Util::ToLower(std::filesystem::absolute(path).lexically_normal().wstring())).second)
+             continue;
++        // OptiShade: folders without the model are normal (its DLSS folder); only real files are tried.
++        std::error_code missing;
++        if (!std::filesystem::exists(path / L"nvngx_dlssnr.dll", missing))
++            continue;
+         if (auto runtime = Open(path / L"nvngx_dlssnr.dll", device, NVNGXProxy::D3D12_GetCapabilityParameters(),
+                                 NVNGXProxy::D3D12_DestroyParameters(), State::Instance().NVNGX_ApplicationDataPath))
+             return runtime;
+diff --git a/OptiScaler/dlssnr/DlssNr_Proxy.cpp b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+index ca565f91..4c962696 100644
+--- a/OptiScaler/dlssnr/DlssNr_Proxy.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+@@ -6,6 +6,8 @@
+ 
+ #include <Logger.h>
+ #include <proxies/NVNGX_Proxy.h>
++#include <misc/optishade_neural_status.h>
++#include <Util.h>
+ #include <vector>
+ 
+ namespace
+@@ -181,6 +183,7 @@ unsigned int Context::Impl::Prepare(ID3D12GraphicsCommandList* cmdList, ID3D12De
+             RetireState();
+             state.failed = true;
+             LOG_ERROR("DLSS-NR: CreateFeature(18) failed 0x{:X}", (unsigned int) created);
++            OptiShadeNeuralStatus::route = OptiShadeNeuralStatus::None;
+             return (unsigned int) (created == NVSDK_NGX_Result_Success ? NVSDK_NGX_Result_Fail : created);
+         }
+ 
+@@ -192,6 +195,17 @@ unsigned int Context::Impl::Prepare(ID3D12GraphicsCommandList* cmdList, ID3D12De
+         state.creationComplete = lifetime.CompletionProbe(cmdList);
+         LOG_INFO("DLSS-NR: feature created at {}x{} through {}", width, height,
+                  state.compatibility ? "direct compatibility runtime" : "NVIDIA NGX driver");
++        {
++            // OptiShade: said once per size and route, so a report shows whether the model really started.
++            const int route = state.compatibility ? OptiShadeNeuralStatus::Direct : OptiShadeNeuralStatus::Driver;
++            const bool routeChanged = OptiShadeNeuralStatus::route.exchange(route) != route;
++            const bool widthChanged = OptiShadeNeuralStatus::width.exchange(width) != width;
++            const bool heightChanged = OptiShadeNeuralStatus::height.exchange(height) != height;
++            if (routeChanged || widthChanged || heightChanged)
++                LOG_WARN("Neural rendering started: {}x{}, {}, style {}, strength {:.2f}, detail {:.2f}, lighting {:.2f}",
++                         width, height, state.compatibility ? "model run directly" : "through NVIDIA's driver",
++                         settings.style, settings.intensity, settings.localStructure, settings.localTone);
++        }
+ 
+         // Creation must reach the GPU before any evaluation is recorded.
+         return (unsigned int) NVSDK_NGX_Result_Success;
+diff --git a/OptiScaler/misc/optishade_neural_status.h b/OptiScaler/misc/optishade_neural_status.h
+new file mode 100644
+index 00000000..2048d60c
+--- /dev/null
++++ b/OptiScaler/misc/optishade_neural_status.h
+@@ -0,0 +1,20 @@
++#pragma once
++
++// OptiShade: what the neural rendering model is really doing, for the menu and the log.
++
++#include <atomic>
++
++namespace OptiShadeNeuralStatus
++{
++enum Route : int
++{
++    None = 0,
++    Driver = 1, // NVIDIA's driver runs the model
++    Direct = 2, // the model file is run directly (adapted models)
++};
++
++inline std::atomic<int> route { None };
++inline std::atomic<unsigned int> width { 0 };
++inline std::atomic<unsigned int> height { 0 };
++inline std::atomic<int> hdrInput { -1 }; // -1 not known yet, 0 SDR, 1 linear HDR
++} // namespace OptiShadeNeuralStatus
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Encode.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Encode.cpp
+index e9a4c115..66fc2dd5 100644
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Encode.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Encode.cpp
+@@ -1,4 +1,5 @@
+ #include "pch.h"
++#include <misc/optishade_neural_status.h>
+ #include "DlssNr_Dx12_State.h"
+ 
+ void DlssNr_Dx12::State::EncodeInput(EncodeContext& context)
+@@ -17,6 +18,12 @@ void DlssNr_Dx12::State::EncodeInput(EncodeContext& context)
+     const bool targetSupportsUav = context.targetSupportsUav;
+     const bool reduced = workWidth != width || workHeight != height;
+     const bool isHdrBuffer = frame.ColourIsLinearHdr;
++    if (OptiShadeNeuralStatus::hdrInput.exchange(isHdrBuffer ? 1 : 0) != (isHdrBuffer ? 1 : 0))
++        LOG_WARN("Neural rendering input: {}, brightness {}", isHdrBuffer ? "HDR" : "SDR",
++                 !isHdrBuffer                                              ? "as shown"
++                 : cfg.DlssNrWhitePointSource.value_or_default() == 3 ? "automatic"
++                 : cfg.DlssNrWhitePointSource.value_or_default() == 1 ? "from the game"
++                                                                      : "fixed");
+     const auto TransitionTarget = [&](D3D12_RESOURCE_STATES to)
+     {
+         Barrier(cmdList, target, targetState, to);
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index 8bca56c..96057e5 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -10,6 +10,8 @@
+ #include <imgui/imgui.h>
+ #include <framegen/IFGFeature.h>
+ #include <proxies/XeFG_Proxy.h>
++#include <dlssnr/DlssNr_Status.h>
++#include <misc/optishade_neural_status.h>
+ #include "input/input_system_internal.h"
+ 
+ #include <cstdio>
+@@ -127,6 +129,62 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         return put(out, capacity, std::to_string(config->DlssNrPasses.value_or_default()));
+     if (k == "nr.beforeUpscale")
+         return put(out, capacity, config->DlssNrRunBeforeSr.value_or_default() ? "1" : "0");
++    // HDR games: how the picture's brightness is fitted to the model (0 fixed, 1 the game's, 3 automatic).
++    if (k == "nr.brightnessMode")
++        return put(out, capacity, std::to_string(config->DlssNrWhitePointSource.value_or_default()));
++    if (k == "nr.brightness")
++    {
++        const auto mode = config->DlssNrWhitePointSource.value_or_default();
++        return put(out, capacity,
++                   fmt(mode == 3   ? config->DlssNrAutoExposureTrim.value_or_default()
++                       : mode == 1 ? config->DlssNrWhitePointTrim.value_or_default()
++                                   : config->DlssNrWhitePointScale.value_or_default()));
++    }
++    if (k == "nr.compare")
++        return put(out, capacity, std::to_string(config->DlssNrCompare.value_or_default()));
++    if (k == "nr.split")
++        return put(out, capacity, fmt(config->DlssNrCompareSplit.value_or_default()));
++    if (k == "nr.running" || k == "nr.failure" || k == "nr.gpuMs")
++    {
++        const bool vulkan = (state.swapchainApi != API::NotSelected ? state.swapchainApi : state.api) == API::Vulkan;
++        const auto status = DlssNr::ReadStatus(vulkan ? DlssNr::Backend::Vulkan : DlssNr::Backend::Dx12);
++        if (k == "nr.running")
++            return put(out, capacity, status.running ? "1" : "0");
++        if (k == "nr.gpuMs")
++            return put(out, capacity, status.gpuTime ? fmt(static_cast<float>(*status.gpuTime)) : "");
++        return put(out, capacity, status.failureReason);
++    }
++    if (k == "nr.route")
++    {
++        const int route = OptiShadeNeuralStatus::route.load();
++        return put(out, capacity, route == OptiShadeNeuralStatus::Direct   ? "direct"
++                                  : route == OptiShadeNeuralStatus::Driver ? "driver"
++                                                                           : "");
++    }
++    if (k == "nr.size")
++    {
++        const auto w = OptiShadeNeuralStatus::width.load();
++        const auto h = OptiShadeNeuralStatus::height.load();
++        return put(out, capacity, w && h ? std::to_string(w) + "x" + std::to_string(h) : "");
++    }
++    if (k == "nr.hdr")
++    {
++        const int hdr = OptiShadeNeuralStatus::hdrInput.load();
++        return put(out, capacity, hdr < 0 ? "" : hdr ? "1" : "0");
++    }
++    if (k == "nr.model")
++    {
++        // The file that is loaded, not the one that was installed.
++        static std::string version;
++        if (HMODULE model = GetModuleHandleW(L"nvngx_dlssnr.dll"); model && version.empty())
++        {
++            wchar_t path[MAX_PATH] = {};
++            version_t v {};
++            if (GetModuleFileNameW(model, path, MAX_PATH) && Util::GetFileVersion(path, &v))
++                version = std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.patch);
++        }
++        return put(out, capacity, version);
++    }
+     if (k == "nr.fileFound")
+         return put(out, capacity, nrFilePresent() ? "1" : "0");
+ 
+@@ -202,6 +260,23 @@ int __cdecl controlSet(const char* key, const char* value)
+     }
+     else if (k == "nr.beforeUpscale")
+         config->DlssNrRunBeforeSr = i != 0;
++    else if (k == "nr.brightnessMode")
++        config->DlssNrWhitePointSource = i == 3 ? 3u : i == 1 ? 1u : 0u;
++    else if (k == "nr.brightness")
++    {
++        const auto mode = config->DlssNrWhitePointSource.value_or_default();
++        if (mode == 3)
++            config->DlssNrAutoExposureTrim = clampf(f, 0.001f, 1000.0f);
++        else if (mode == 1)
++            config->DlssNrWhitePointTrim = clampf(f, 0.001f, 1000.0f);
++        else
++            config->DlssNrWhitePointScale = clampf(f, 0.25f, 2000.0f);
++    }
++    // The before / after view is for looking at now, never saved.
++    else if (k == "nr.compare")
++        config->DlssNrCompare.set_volatile_value(static_cast<uint32_t>(i < 0 ? 0 : i > 2 ? 2 : i));
++    else if (k == "nr.split")
++        config->DlssNrCompareSplit.set_volatile_value(clampf(f, 0.0f, 1.0f));
+     else if (k == "fg.enabled" && xefgRoute())
+     {
+         config->FGEnabled = i != 0;

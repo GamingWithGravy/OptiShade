@@ -1,0 +1,357 @@
+diff --git a/OptiScaler/OptiScaler.vcxproj b/OptiScaler/OptiScaler.vcxproj
+index 7e5ee20f..b6e28ced 100644
+--- a/OptiScaler/OptiScaler.vcxproj
++++ b/OptiScaler/OptiScaler.vcxproj
+@@ -839,6 +839,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClCompile Include="hooks\D3D11_Hooks.cpp" />
+     <ClCompile Include="hooks\Vulkan_Hooks.cpp" />
+     <ClCompile Include="menu\menu_common.cpp" />
++    <ClCompile Include="menu\optishade_menu_host.cpp" />
+     <ClCompile Include="menu\menu_dx_base.cpp" />
+     <ClCompile Include="menu\menu_dx11.cpp" />
+     <ClCompile Include="menu\menu_dx12.cpp" />
+diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
+index 5f958ae1..e6996531 100644
+--- a/OptiScaler/menu/menu_common.cpp
++++ b/OptiScaler/menu/menu_common.cpp
+@@ -1,6 +1,7 @@
+ #include "pch.h"
+ #include <dlssnr/DlssNr_MenuOverlay.h>
+ #include "menu_common.h"
++#include "optishade_menu_host.h" // OptiShade
+ #if defined(OPTISCALER_RTX40_MFG)
+ #include <framegen/dlssg/MfgUnlock.h>
+ #endif
+@@ -1665,6 +1666,8 @@ void MenuCommon::BeginMenuFrameIfNeeded(RenderMenuContext& ctx)
+     // New frame check
+     if ((!config->DisableSplash.value_or_default() && now > splashStart && now < splashLimit) ||
+         config->ShowFps.value_or_default() || _isVisible || ImGui::notifications.size() > 0 ||
++        OptiShadeMenuHost::WantsFrame() || // OptiShade: notices while the menu is closed
++
+         (config->DlssNrCompare.value_or_default() != 0 && config->DlssNrCompareTags.value_or_default()))
+     {
+         if (!_isUWP)
+@@ -7863,6 +7870,14 @@ void MenuCommon::RenderMainMenuWindow(RenderMenuContext& ctx)
+     if (!_isVisible)
+         return;
+ 
++    // OptiShade: OptiShade's menu is drawn instead of Fusion Engine's; its Close asks to toggle off.
++    if (OptiShadeMenuHost::Active())
++    {
++        // The menu's own state (sent each frame) closes it; no toggle here, or it counts twice.
++        OptiShadeMenuHost::DrawMenu();
++        return;
++    }
++
+     // Check for GPU support once and reuse the result in all menu sections.
+     // DXVK might call Vulkan device creation, which would destroy our objects.
+     State::Instance().vulkanSkipHooks = true;
+@@ -7967,6 +7982,10 @@ bool MenuCommon::RenderMenu()
+     // 1) Collect timing and input state before any ImGui drawing.
+     UpdateRenderTiming(ctx);
+     UpdateMenuInputMode(ctx);
++    // OptiShade: OptiShade's menu key toggles the menu as Fusion Engine's own key would.
++    OptiShadeMenuHost::Load();
++    if (OptiShadeMenuHost::PollToggle(_isVisible))
++        inputMenu = true;
+     HandleMenuShortcuts(ctx);
+ 
+     // 2) Prepare one-shot notifications and start a new ImGui frame only when needed.
+@@ -7980,6 +7999,9 @@ bool MenuCommon::RenderMenu()
+     RenderNotifications(ctx);
+     UpdateFrameTimeAverages(ctx);
+     RenderPerformanceOverlay(ctx);
++    // OptiShade: its notices, with the menu open or closed.
++    if (ctx.newFrame)
++        OptiShadeMenuHost::DrawOverlay();
+ 
+     // 4) Draw the full settings menu last so popups and child windows keep their existing behavior.
+     RenderMainMenuWindow(ctx);
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+new file mode 100644
+index 00000000..2a462bd4
+--- /dev/null
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -0,0 +1,255 @@
++// OptiShade: loads OptiShade's in-game menu (OptiShade\OptiShadeMenu.dll) and lets it
++// draw in Fusion Engine's place. The menu reaches Fusion Engine's settings only
++// through the allow-listed keys below, as text.
++#include "pch.h"
++#include "optishade_menu_host.h"
++
++#include <Config.h>
++#include <State.h>
++#include <Util.h>
++#include <imgui/imgui.h>
++#include "input/input_system_internal.h"
++
++#include <cstdio>
++#include <cstring>
++#include <filesystem>
++#include <string>
++
++namespace
++{
++constexpr unsigned int MENU_ABI = 1;
++
++struct Control
++{
++    unsigned int version;
++    int (*get)(const char* key, char* out, int capacity);
++    int (*set)(const char* key, const char* value);
++    void (*save)();
++};
++
++using AttachFn = int(__cdecl*)(unsigned int abi, void* imguiContext, void* allocFn, void* freeFn, void* allocUser,
++                              const Control* control, const wchar_t* optishadeDir);
++using FrameFn = int(__cdecl*)();
++using VoidFn = void(__cdecl*)();
++using DrawFn = int(__cdecl*)();
++
++bool tried = false;
++bool active = false;
++FrameFn frameFn = nullptr;
++VoidFn overlayFn = nullptr;
++DrawFn drawFn = nullptr;
++AttachFn attachFn = nullptr;
++ImGuiContext* attachedContext = nullptr;
++std::filesystem::path menuDir;
++int lastFrameFlags = 0;
++
++int put(char* out, int capacity, const std::string& text)
++{
++    if (!out || capacity <= 0)
++        return static_cast<int>(text.size());
++    const int length = static_cast<int>(text.size() < static_cast<size_t>(capacity - 1) ? text.size() : capacity - 1);
++    std::memcpy(out, text.data(), length);
++    out[length] = '\0';
++    return length;
++}
++
++std::string fmt(float value)
++{
++    char buffer[32];
++    std::snprintf(buffer, sizeof(buffer), "%.4f", value);
++    return buffer;
++}
++
++bool nrFilePresent()
++{
++    std::error_code ec;
++    return std::filesystem::exists(Util::ExePath().parent_path() / L"nvngx_dlssnr.dll", ec) ||
++           std::filesystem::exists(Util::DllPath().parent_path() / L"nvngx_dlssnr.dll", ec);
++}
++
++// Read: neural rendering settings and status. Unknown keys return -1.
++int __cdecl controlGet(const char* key, char* out, int capacity)
++{
++    if (!key)
++        return -1;
++    auto* config = Config::Instance();
++    auto& state = State::Instance();
++    const std::string k = key;
++    if (k == "nr.enabled")
++        return put(out, capacity, config->DlssNrEnabled.value_or_default() ? "1" : "0");
++    if (k == "nr.style")
++        return put(out, capacity, std::to_string(config->DlssNrStyle.value_or_default()));
++    if (k == "nr.preset")
++        return put(out, capacity, std::to_string(config->DlssNrPreset.value_or_default()));
++    if (k == "nr.intensity")
++        return put(out, capacity, fmt(config->DlssNrIntensity.value_or_default()));
++    if (k == "nr.structure")
++        return put(out, capacity, fmt(config->DlssNrLocalStructure.value_or_default()));
++    if (k == "nr.tone")
++        return put(out, capacity, fmt(config->DlssNrLocalTone.value_or_default()));
++    if (k == "nr.skinProtection")
++        return put(out, capacity, config->DlssNrSkinProtection.value_or_default() ? "1" : "0");
++    if (k == "nr.passes")
++        return put(out, capacity, std::to_string(config->DlssNrPasses.value_or_default()));
++    if (k == "nr.beforeUpscale")
++        return put(out, capacity, config->DlssNrRunBeforeSr.value_or_default() ? "1" : "0");
++    if (k == "nr.fileFound")
++        return put(out, capacity, nrFilePresent() ? "1" : "0");
++
++    if (k == "upscaler.api")
++    {
++        const API api = state.swapchainApi != API::NotSelected ? state.swapchainApi : state.api;
++        return put(out, capacity, api == API::DX11 ? "DirectX 11" : api == API::DX12 ? "DirectX 12" : api == API::Vulkan ? "Vulkan" : "");
++    }
++
++    IFeature* feature = state.currentFeature;
++    if (k == "upscaler.name")
++        return put(out, capacity, feature ? feature->Name() : "");
++    if (k == "upscaler.render")
++        return put(out, capacity, feature ? std::to_string(feature->RenderWidth()) + "x" + std::to_string(feature->RenderHeight()) : "");
++    if (k == "upscaler.output")
++        return put(out, capacity, feature ? std::to_string(feature->DisplayWidth()) + "x" + std::to_string(feature->DisplayHeight()) : "");
++    if (k == "upscaler.version")
++    {
++        if (!feature)
++            return put(out, capacity, "");
++        const auto v = feature->Version();
++        return put(out, capacity, std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.patch));
++    }
++    return -1;
++}
++
++// Write: only these neural rendering settings, each within its range.
++int __cdecl controlSet(const char* key, const char* value)
++{
++    if (!key || !value)
++        return -1;
++    auto* config = Config::Instance();
++    const std::string k = key;
++    const float f = static_cast<float>(std::atof(value));
++    const int i = std::atoi(value);
++    auto clampf = [](float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; };
++    if (k == "nr.enabled")
++        config->DlssNrEnabled = i != 0;
++    else if (k == "nr.style")
++        config->DlssNrStyle = static_cast<uint32_t>(i < 0 ? 0 : i > 2 ? 2 : i);
++    else if (k == "nr.preset")
++        config->DlssNrPreset = static_cast<uint32_t>(i < 0 ? 0 : i);
++    else if (k == "nr.intensity")
++        config->DlssNrIntensity = clampf(f, 0.0f, 2.0f);
++    else if (k == "nr.structure")
++        config->DlssNrLocalStructure = clampf(f, 0.0f, 2.0f);
++    else if (k == "nr.tone")
++        config->DlssNrLocalTone = clampf(f, 0.0f, 2.0f);
++    else if (k == "nr.skinProtection")
++        config->DlssNrSkinProtection = i != 0;
++    else if (k == "nr.passes")
++    {
++        // More than two passes is an unlocked setting in Fusion Engine.
++        const uint32_t passes = static_cast<uint32_t>(i < 1 ? 1 : i > 5 ? 5 : i);
++        if (passes > 2)
++            config->DlssNrUnlockPasses = true;
++        config->DlssNrPasses = passes;
++    }
++    else if (k == "nr.beforeUpscale")
++        config->DlssNrRunBeforeSr = i != 0;
++    else
++        return -1;
++    return 0;
++}
++
++void __cdecl controlSave() { Config::Instance()->SaveIni(); }
++
++const Control control { MENU_ABI, controlGet, controlSet, controlSave };
++
++void* __cdecl imguiAlloc(size_t size, void* user)
++{
++    (void) user;
++    return ImGui::MemAlloc(size);
++}
++void __cdecl imguiFree(void* ptr, void* user)
++{
++    (void) user;
++    ImGui::MemFree(ptr);
++}
++} // namespace
++
++void OptiShadeMenuHost::Load()
++{
++    // Fusion Engine rebuilds its UI context when the game recreates its swapchain (a
++    // flight loading, a resolution change): the menu follows it to the new one.
++    if (active && ImGui::GetCurrentContext() != nullptr && ImGui::GetCurrentContext() != attachedContext)
++    {
++        if (attachFn(MENU_ABI, ImGui::GetCurrentContext(), reinterpret_cast<void*>(&imguiAlloc), reinterpret_cast<void*>(&imguiFree),
++                     nullptr, &control, menuDir.c_str()) == 0)
++        {
++            attachedContext = ImGui::GetCurrentContext();
++            LOG_WARN("OptiShade menu moved to Fusion Engine's new UI context");
++        }
++        else
++        {
++            active = false;
++            LOG_ERROR("OptiShade menu couldn't move to Fusion Engine's new UI context");
++        }
++        return;
++    }
++    if (tried || ImGui::GetCurrentContext() == nullptr)
++        return;
++    tried = true;
++    const std::filesystem::path dir = Util::DllPath().parent_path() / L"OptiShade";
++    const std::filesystem::path dll = dir / L"OptiShadeMenu.dll";
++    std::error_code ec;
++    if (!std::filesystem::exists(dll, ec))
++        return;
++    HMODULE module = LoadLibraryExW(dll.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
++    if (!module)
++    {
++        LOG_ERROR("OptiShade menu couldn't be loaded ({})", GetLastError());
++        return;
++    }
++    auto attach = reinterpret_cast<AttachFn>(GetProcAddress(module, "OptiShadeMenu_Attach"));
++    frameFn = reinterpret_cast<FrameFn>(GetProcAddress(module, "OptiShadeMenu_Frame"));
++    overlayFn = reinterpret_cast<VoidFn>(GetProcAddress(module, "OptiShadeMenu_DrawOverlay"));
++    drawFn = reinterpret_cast<DrawFn>(GetProcAddress(module, "OptiShadeMenu_Draw"));
++    if (!attach || !frameFn || !overlayFn || !drawFn ||
++        attach(MENU_ABI, ImGui::GetCurrentContext(), reinterpret_cast<void*>(&imguiAlloc), reinterpret_cast<void*>(&imguiFree),
++               nullptr, &control, dir.c_str()) != 0)
++    {
++        LOG_ERROR("OptiShade menu didn't start; Fusion Engine's menu is used");
++        frameFn = nullptr;
++        return;
++    }
++    attachFn = attach;
++    attachedContext = ImGui::GetCurrentContext();
++    menuDir = dir;
++    active = true;
++    LOG_WARN("OptiShade menu loaded");
++}
++
++bool OptiShadeMenuHost::Active() { return active; }
++
++bool OptiShadeMenuHost::PollToggle(bool visible)
++{
++    if (!active)
++        return false;
++    {
++        // OptiShade's menu reads its own keys: Fusion Engine hides keys from the game while
++        // the menu is open, and that must not hide the menu's own key from it.
++        OptiInput::ScopedHookBypass bypass;
++        lastFrameFlags = frameFn();
++    }
++    // Bit 4: the menu wants to be open. Older menus only send bit 1 (toggle).
++    if ((lastFrameFlags & 4) != 0 || (lastFrameFlags & 8) != 0)
++        return ((lastFrameFlags & 4) != 0) != visible;
++    return (lastFrameFlags & 1) != 0;
++}
++
++bool OptiShadeMenuHost::WantsFrame() { return active && (lastFrameFlags & 2) != 0; }
++
++void OptiShadeMenuHost::DrawOverlay()
++{
++    if (active)
++        overlayFn();
++}
++
++bool OptiShadeMenuHost::DrawMenu() { return !active || drawFn() != 0; }
+diff --git a/OptiScaler/menu/optishade_menu_host.h b/OptiScaler/menu/optishade_menu_host.h
+new file mode 100644
+index 00000000..bc4f0434
+--- /dev/null
++++ b/OptiScaler/menu/optishade_menu_host.h
+@@ -0,0 +1,21 @@
++// OptiShade: Fusion Engine draws OptiShade's in-game menu (OptiShade\OptiShadeMenu.dll)
++// in place of its own menu, and offers it a small control interface for its settings.
++#pragma once
++
++namespace OptiShadeMenuHost
++{
++// Loads OptiShade's menu once the ImGui context exists. Safe to call every frame.
++void Load();
++// True when OptiShade's menu is loaded and drawing instead of Fusion Engine's menu.
++bool Active();
++// Called once per frame before shortcuts are handled, with whether Fusion Engine's menu
++// is visible: true when that differs from what OptiShade's menu wants (Fusion Engine
++// then toggles the menu as for its own key, so the two never drift apart).
++bool PollToggle(bool visible);
++// True when OptiShade has notices to draw while the menu is closed.
++bool WantsFrame();
++// Draws OptiShade's notices; every frame that has an ImGui frame.
++void DrawOverlay();
++// Draws OptiShade's menu window. Returns false when the menu asked to close.
++bool DrawMenu();
++} // namespace OptiShadeMenuHost

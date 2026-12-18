@@ -1,0 +1,13 @@
+{
+  "name": "@optishade/game-library",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Finds installed games across Steam, Xbox app, Epic and GOG, plus games the user adds by hand.",
+  "dependencies": {
+    "@optishade/pe-inspect": "1.0.0",
+    "@optishade/win-registry": "1.0.0",
+    "@optishade/i18n": "1.0.0"
+  }
+}

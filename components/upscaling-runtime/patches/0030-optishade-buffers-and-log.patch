@@ -1,0 +1,110 @@
+diff --git a/OptiScaler/dllmain.cpp b/OptiScaler/dllmain.cpp
+--- a/OptiScaler/dllmain.cpp
++++ b/OptiScaler/dllmain.cpp
+@@ -211,6 +211,14 @@ static void RunAgilityUpgrade(HMODULE dx12Module)
+ 
+ #include <misc/optishade_plugin_notice.h> // OptiShade
+ 
++// OptiShade: the build's date and time, from the version text
++static std::string OptiShadeBuildDate()
++{
++    const std::string text = BuildInfo::ProductName();
++    const auto at = text.rfind('(');
++    return at == std::string::npos ? std::string("unknown") : text.substr(at + 1, text.size() - at - 2);
++}
++
+ void LoadAsiPlugins()
+ {
+     std::filesystem::path pluginPath(Config::Instance()->PluginPath.value_or(L"plugins"));
+@@ -1864,13 +1872,9 @@ BOOL APIENTRY DllMain(HMODULE hModule, DWORD ul_reason_for_call, LPVOID lpReserv
+ 
+         PrepareLogger();
+ 
+-        spdlog::warn("{0} loaded", BuildInfo::ProductName());
+-        spdlog::warn("---------------------------------");
+-        spdlog::warn("OptiScaler is freely downloadable from");
+-        spdlog::warn("GitHub : https://github.com/optiscaler/OptiScaler/releases");
+-        spdlog::warn("Nexus  : https://www.nexusmods.com/site/mods/986");
+-        spdlog::warn("If you paid for these files, you've been scammed!");
+-        spdlog::warn("DO NOT USE IN MULTIPLAYER GAMES");
++        // OptiShade: the licence notices are in OptiShade's licences folder
++        spdlog::warn("OptiShade Fusion Engine loaded, built {}", OptiShadeBuildDate());
++        spdlog::warn("OptiShade is free. If you paid for it, you've been scammed. Not for multiplayer games.");
+         spdlog::info("");
+         spdlog::info("LogLevel: {}", Config::Instance()->LogLevel.value_or_default());
+ 
+diff --git a/OptiScaler/framegen/xefg/XeFG_Dx12.cpp b/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
+--- a/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
++++ b/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
+@@ -245,6 +245,20 @@ xefg_swapchain_d3d12_resource_data_t XeFG_Dx12::GetResourceData(FG_ResourceType
+     return resourceParam;
+ }
+ 
++// OptiShade: XeSS sizes what it keeps per buffer when its display is made, and faults when a game asks for more later
++// (double to triple buffering, with frame generation on or off). It is made with room, then set to what the game asked for.
++static const UINT MOST_BUFFERS = 8;
++
++static bool SetGameBuffers(IDXGISwapChain* swapChain, UINT count, UINT width, UINT height, DXGI_FORMAT format, UINT flags)
++{
++    if (count >= MOST_BUFFERS)
++        return true;
++
++    const auto result = swapChain->ResizeBuffers(count, width, height, format, flags);
++    LOG_DEBUG("Display made with room for {} buffers, set to the game's {}: {:X}", MOST_BUFFERS, count, (UINT) result);
++    return SUCCEEDED(result);
++}
++
+ bool XeFG_Dx12::CreateSwapchain(IDXGIFactory* factory, ID3D12CommandQueue* cmdQueue, DXGI_SWAP_CHAIN_DESC* desc,
+                                 IDXGISwapChain** swapChain, bool readyToRelease)
+ {
+@@ -337,7 +351,7 @@ bool XeFG_Dx12::CreateSwapchain(IDXGIFactory* factory, ID3D12CommandQueue* cmdQu
+     DXGI_SWAP_CHAIN_DESC1 scDesc {};
+ 
+     scDesc.AlphaMode = DXGI_ALPHA_MODE_IGNORE; // No info
+-    scDesc.BufferCount = desc->BufferCount;
++    scDesc.BufferCount = std::max(desc->BufferCount, MOST_BUFFERS);
+     scDesc.BufferUsage = desc->BufferUsage;
+     scDesc.Flags = desc->Flags;
+     scDesc.Format = desc->BufferDesc.Format;
+@@ -441,6 +455,11 @@ bool XeFG_Dx12::CreateSwapchain(IDXGIFactory* factory, ID3D12CommandQueue* cmdQu
+         return false;
+     }
+ 
++    _hwnd = hwnd;
++
++    if (!SetGameBuffers(*swapChain, desc->BufferCount, scDesc.Width, scDesc.Height, scDesc.Format, scDesc.Flags))
++        LOG_WARN("The display keeps {} buffers", MOST_BUFFERS);
++
+     // When forcing XeLL, always tell XeFG that FG is active, even tho we don't send anything
+     if (State::Instance().activeFgInput == FGInput::ForceXeLL)
+     {
+@@ -591,13 +610,15 @@ bool XeFG_Dx12::CreateSwapchain1(IDXGIFactory* factory, ID3D12CommandQueue* cmdQ
+         _constants.flags |= FG_Flags::DisplayResolutionMVs;
+ 
+     xefg_swapchain_result_t result;
++    auto roomyDesc = *desc;
++    roomyDesc.BufferCount = std::max(desc->BufferCount, MOST_BUFFERS);
+ 
+     {
+ #ifndef DONT_USE_XMX
+         ScopedSkipSpoofingGlobal skipSpoofingGlobal {};
+ #endif // !DONT_USE_XMX
+-        result = XeFGProxy::D3D12InitFromSwapChainDesc()(_swapChainContext, hwnd, desc, pFullscreenDesc, realQueue,
+-                                                         factory12, &params);
++        result = XeFGProxy::D3D12InitFromSwapChainDesc()(_swapChainContext, hwnd, &roomyDesc, pFullscreenDesc,
++                                                         realQueue, factory12, &params);
+     }
+ 
+     if (result != XEFG_SWAPCHAIN_RESULT_SUCCESS)
+@@ -620,6 +641,11 @@ bool XeFG_Dx12::CreateSwapchain1(IDXGIFactory* factory, ID3D12CommandQueue* cmdQ
+         XeFGProxy::SetEnabled()(_swapChainContext, true);
+     }
+ 
++    _hwnd = hwnd;
++
++    if (!SetGameBuffers(*swapChain, desc->BufferCount, desc->Width, desc->Height, desc->Format, desc->Flags))
++        LOG_WARN("The display keeps {} buffers", MOST_BUFFERS);
++
+     _gameCommandQueue = realQueue;
+     _swapChain = *swapChain;
+     _hwnd = hwnd;

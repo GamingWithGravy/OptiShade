@@ -1,0 +1,86 @@
+diff --git a/OptiScaler/framegen/IFGFeature_Dx12.h b/OptiScaler/framegen/IFGFeature_Dx12.h
+index aee92e25..2c0ebf84 100644
+--- a/OptiScaler/framegen/IFGFeature_Dx12.h
++++ b/OptiScaler/framegen/IFGFeature_Dx12.h
+@@ -126,6 +126,9 @@ class IFGFeature_Dx12 : public virtual IFGFeature
+     LockedDx12Resource GetResource(FG_ResourceType type, int index = -1);
+     bool GetResourceCopy(FG_ResourceType type, D3D12_RESOURCE_STATES bufferState, ID3D12Resource* output);
+     ID3D12CommandQueue* GetCommandQueue();
++    // OptiShade: the queue as the game has it (with the effects runtime's wrapper when there is one).
++    ID3D12CommandQueue* AppCommandQueue() { return _appCommandQueue != nullptr ? _appCommandQueue : GetCommandQueue(); }
++    ID3D12CommandQueue* _appCommandQueue = nullptr;
+ 
+     bool HasResource(FG_ResourceType type, int index = -1) override final;
+ 
+diff --git a/OptiScaler/framegen/xefg/XeFG_Dx12.cpp b/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
+index 69402c9f..e9c31496 100644
+--- a/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
++++ b/OptiScaler/framegen/xefg/XeFG_Dx12.cpp
+@@ -37,6 +37,27 @@ void XeFG_Dx12::xefgLogCallback(const char* message, xefg_swapchain_logging_leve
+     }
+ }
+ 
++// OptiShade: the effects runtime hands games its own wrapper around a device or queue. XeFG makes
++// its own queues, lists and fences and submits them itself, so it gets the object underneath.
++template <typename T> static T* OptiShadeUnwrap(T* object)
++{
++    static const GUID unwrapped = { 0x7f2c9a11, 0x3b4e, 0x4d6a, { 0x81, 0x2f, 0x5e, 0x9c, 0xd3, 0x7a, 0x1b, 0x42 } };
++    IUnknown* inner = nullptr;
++    if (object != nullptr && object->QueryInterface(unwrapped, (void**) &inner) == S_OK && inner != nullptr)
++    {
++        T* real = nullptr;
++        if (inner->QueryInterface(IID_PPV_ARGS(&real)) == S_OK && real != nullptr)
++        {
++            // Both are kept alive by the wrapper the game holds.
++            real->Release();
++            inner->Release();
++            return real;
++        }
++        inner->Release();
++    }
++    return object;
++}
++
+ bool XeFG_Dx12::CreateSwapchainContext(ID3D12Device* device)
+ {
+     if (XeFGProxy::Module() == nullptr && !XeFGProxy::InitXeFG())
+@@ -292,7 +313,8 @@ bool XeFG_Dx12::CreateSwapchain(IDXGIFactory* factory, ID3D12CommandQueue* cmdQu
+         if (State::Instance().currentD3D12Device == nullptr)
+             return false;
+ 
+-        CreateSwapchainContext(State::Instance().currentD3D12Device);
++        // OptiShade: real objects only (see OptiShadeUnwrap), never a mix with the effects runtime's wrappers.
++        CreateSwapchainContext(OptiShadeUnwrap(State::Instance().currentD3D12Device));
+ 
+         if (_swapChainContext == nullptr)
+             return false;
+@@ -322,6 +344,9 @@ bool XeFG_Dx12::CreateSwapchain(IDXGIFactory* factory, ID3D12CommandQueue* cmdQu
+     if (!CheckForRealObject(__FUNCTION__, cmdQueue, (IUnknown**) &realQueue))
+         realQueue = cmdQueue;
+ 
++    _appCommandQueue = realQueue;
++    realQueue = OptiShadeUnwrap(realQueue);
++
+     IDXGIFactory2* factory12 = nullptr;
+     if (realFactory->QueryInterface(IID_PPV_ARGS(&factory12)) != S_OK)
+         return false;
+@@ -495,7 +520,8 @@ bool XeFG_Dx12::CreateSwapchain1(IDXGIFactory* factory, ID3D12CommandQueue* cmdQ
+         if (State::Instance().currentD3D12Device == nullptr)
+             return false;
+ 
+-        CreateSwapchainContext(State::Instance().currentD3D12Device);
++        // OptiShade: real objects only (see OptiShadeUnwrap), never a mix with the effects runtime's wrappers.
++        CreateSwapchainContext(OptiShadeUnwrap(State::Instance().currentD3D12Device));
+ 
+         if (_swapChainContext == nullptr)
+             return false;
+@@ -525,6 +551,9 @@ bool XeFG_Dx12::CreateSwapchain1(IDXGIFactory* factory, ID3D12CommandQueue* cmdQ
+     if (!CheckForRealObject(__FUNCTION__, cmdQueue, (IUnknown**) &realQueue))
+         realQueue = cmdQueue;
+ 
++    _appCommandQueue = realQueue;
++    realQueue = OptiShadeUnwrap(realQueue);
++
+     IDXGIFactory2* factory12 = nullptr;
+     if (realFactory->QueryInterface(IID_PPV_ARGS(&factory12)) != S_OK)
+         return false;

@@ -1,0 +1,13 @@
+node_modules/
+# Build output, caches, fetched sources and test results
+delete when work is complete/
+# NVIDIA's file, kept beside the project but not in its history
+bundled/
+.local-data/
+out/
+dist/
+test-results/
+.DS_Store
+Thumbs.db
+npm-debug.log*
+build-record.local

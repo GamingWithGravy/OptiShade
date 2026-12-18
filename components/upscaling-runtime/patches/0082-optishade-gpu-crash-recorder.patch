@@ -1,0 +1,344 @@
+diff --git a/OptiScaler/misc/optishade_dred.h b/OptiScaler/misc/optishade_dred.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_dred.h
+@@ -0,0 +1,17 @@
++#pragma once
++
++// OptiShade: the GPU crash recorder. With [OptiShade] GpuCrashRecorder=true in Fusion.ini (the menu's switch, from the
++// next start), the driver keeps breadcrumbs of what each command list did and which memory a fault was in (Microsoft's
++// Device Removed Extended Data). When the game's graphics device is lost, what hadn't finished is written to
++// OptiShade\GPU crash.log: which lists, how far they got, the operation that was running, and the memory at fault.
++// It costs a little GPU time while on, so it is off unless chosen.
++
++#include <d3d12.h>
++
++namespace OptiShadeDred
++{
++// Before the game makes its device: the breadcrumbs, when chosen. Only the first call counts.
++void BeforeDevice();
++// The game's device, once made: the record is written the moment it is lost.
++void Watch(ID3D12Device* device);
++} // namespace OptiShadeDred
+diff --git a/OptiScaler/misc/optishade_dred.cpp b/OptiScaler/misc/optishade_dred.cpp
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_dred.cpp
+@@ -0,0 +1,205 @@
++#include "pch.h"
++#include "optishade_dred.h"
++
++#include <Config.h>
++#include <Util.h>
++#include <proxies/D3D12_Proxy.h>
++
++#include <wrl/client.h>
++
++#include <atomic>
++#include <cstdio>
++#include <ctime>
++#include <fstream>
++#include <string>
++
++namespace
++{
++std::atomic<bool> recording { false };
++std::atomic<int> watched { 0 };
++std::atomic<bool> written { false };
++
++const char* OpName(D3D12_AUTO_BREADCRUMB_OP op)
++{
++    static const char* names[] = { "set marker", "begin event", "end event", "draw", "draw indexed", "execute indirect",
++                                   "dispatch", "copy buffer region", "copy texture region", "copy resource",
++                                   "copy tiles", "resolve subresource", "clear render target", "clear unordered access",
++                                   "clear depth stencil", "resource barrier", "execute bundle", "present",
++                                   "resolve query data", "begin submission", "end submission", "decode frame",
++                                   "process frames", "atomic copy (32)", "atomic copy (64)",
++                                   "resolve subresource region", "write buffer immediate", "decode frame 1",
++                                   "set protected session", "decode frame 2", "process frames 1",
++                                   "build acceleration structure", "acceleration structure info",
++                                   "copy acceleration structure", "dispatch rays", "initialize meta command",
++                                   "execute meta command", "estimate motion", "resolve motion vector heap",
++                                   "set pipeline state", "initialize extension command",
++                                   "execute extension command", "dispatch mesh", "encode frame",
++                                   "resolve encoder output", "barrier", "begin command list", "dispatch graph",
++                                   "set program", "process frames 2" };
++    const auto i = static_cast<size_t>(op);
++    return i < std::size(names) ? names[i] : "another operation";
++}
++
++std::string Narrow(const wchar_t* text)
++{
++    if (text == nullptr || *text == 0)
++        return "(no name)";
++    const int size = WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
++    std::string out(size > 0 ? size - 1 : 0, '\0');
++    if (size > 1)
++        WideCharToMultiByte(CP_UTF8, 0, text, -1, out.data(), size, nullptr, nullptr);
++    return out;
++}
++
++const char* ReasonName(HRESULT reason)
++{
++    switch (reason)
++    {
++    case DXGI_ERROR_DEVICE_HUNG:
++        return "the card stopped responding (hung)";
++    case DXGI_ERROR_DEVICE_REMOVED:
++        return "the card was removed";
++    case DXGI_ERROR_DEVICE_RESET:
++        return "the card was reset (a bad command)";
++    case DXGI_ERROR_DRIVER_INTERNAL_ERROR:
++        return "the driver failed inside";
++    case DXGI_ERROR_INVALID_CALL:
++        return "an invalid call";
++    default:
++        return "another reason";
++    }
++}
++
++void Record(ID3D12Fence* fence)
++{
++    if (written.exchange(true))
++        return;
++    Microsoft::WRL::ComPtr<ID3D12Device> device;
++    if (fence == nullptr || FAILED(fence->GetDevice(IID_PPV_ARGS(&device))))
++        return;
++    const HRESULT reason = device->GetDeviceRemovedReason();
++    char line[512];
++    std::string out = "OptiShade GPU crash record\n";
++    const std::time_t now = std::time(nullptr);
++    std::tm local {};
++    localtime_s(&local, &now);
++    std::strftime(line, sizeof(line), "Written %Y-%m-%d %H:%M:%S\n", &local);
++    out += line;
++    std::snprintf(line, sizeof(line), "The graphics device was lost: 0x%08X, %s\n\n", (unsigned) reason,
++                  ReasonName(reason));
++    out += line;
++    int unfinished = 0;
++    Microsoft::WRL::ComPtr<ID3D12DeviceRemovedExtendedData1> dred;
++    if (SUCCEEDED(device.As(&dred)))
++    {
++        D3D12_DRED_AUTO_BREADCRUMBS_OUTPUT1 crumbs {};
++        if (SUCCEEDED(dred->GetAutoBreadcrumbsOutput1(&crumbs)))
++        {
++            int nodes = 0;
++            for (const auto* n = crumbs.pHeadAutoBreadcrumbNode; n != nullptr && nodes < 4096; n = n->pNext, ++nodes)
++            {
++                const UINT done = n->pLastBreadcrumbValue != nullptr ? *n->pLastBreadcrumbValue : 0;
++                if (n->BreadcrumbCount == 0 || done >= n->BreadcrumbCount || n->pCommandHistory == nullptr)
++                    continue;
++                if (++unfinished > 12)
++                    continue;
++                std::snprintf(line, sizeof(line), "Not finished: command list '%s' on queue '%s': %u of %u operations done\n",
++                              Narrow(n->pCommandListDebugNameW).c_str(), Narrow(n->pCommandQueueDebugNameW).c_str(),
++                              done, n->BreadcrumbCount);
++                out += line;
++                const UINT from = done > 4 ? done - 4 : 0, to = std::min(n->BreadcrumbCount, done + 6);
++                for (UINT i = from; i < to; ++i)
++                {
++                    std::string context;
++                    for (UINT c = 0; c < n->BreadcrumbContextsCount && n->pBreadcrumbContexts != nullptr; ++c)
++                        if (n->pBreadcrumbContexts[c].BreadcrumbIndex == i)
++                            context = " (" + Narrow(n->pBreadcrumbContexts[c].pContextString) + ")";
++                    std::snprintf(line, sizeof(line), "    %s %s%s\n",
++                                  i < done ? "done   " : i == done ? "RUNNING" : "waiting", OpName(n->pCommandHistory[i]),
++                                  context.c_str());
++                    out += line;
++                }
++            }
++            if (unfinished > 12)
++            {
++                std::snprintf(line, sizeof(line), "... and %d more lists not finished\n", unfinished - 12);
++                out += line;
++            }
++            if (unfinished == 0)
++                out += "Every list the driver kept breadcrumbs for had finished.\n";
++        }
++        else
++            out += "The driver kept no breadcrumbs.\n";
++        D3D12_DRED_PAGE_FAULT_OUTPUT1 fault {};
++        if (SUCCEEDED(dred->GetPageFaultAllocationOutput1(&fault)) && fault.PageFaultVA != 0)
++        {
++            std::snprintf(line, sizeof(line), "\nA memory fault at 0x%016llX. What was there:\n",
++                          (unsigned long long) fault.PageFaultVA);
++            out += line;
++            int listed = 0;
++            for (const auto* a = fault.pHeadExistingAllocationNode; a != nullptr && listed < 16; a = a->pNext, ++listed)
++                out += "    still made: " + Narrow(a->ObjectNameW) + "\n";
++            listed = 0;
++            for (const auto* a = fault.pHeadRecentFreedAllocationNode; a != nullptr && listed < 16; a = a->pNext, ++listed)
++                out += "    let go just before: " + Narrow(a->ObjectNameW) + "\n";
++        }
++    }
++    else
++        out += "This Windows or driver gives no breadcrumbs.\n";
++    const auto file = Util::DllPath().parent_path() / L"OptiShade" / L"GPU crash.log";
++    std::ofstream(file, std::ios::binary | std::ios::trunc) << out;
++    LOG_ERROR("The graphics device was lost (0x{:08X}, {}); {} lists hadn't finished: see OptiShade\\GPU crash.log",
++              (unsigned) reason, ReasonName(reason), unfinished);
++}
++
++void CALLBACK Lost(PVOID context, BOOLEAN)
++{
++    __try
++    {
++        Record(static_cast<ID3D12Fence*>(context));
++    }
++    __except (EXCEPTION_EXECUTE_HANDLER)
++    {
++    }
++}
++} // namespace
++
++void OptiShadeDred::BeforeDevice()
++{
++    static std::atomic<bool> asked { false };
++    if (asked.exchange(true) || !Config::Instance()->GpuCrashRecorder.value_or_default())
++        return;
++    const auto debugInterface = D3d12Proxy::D3D12GetDebugInterface_();
++    Microsoft::WRL::ComPtr<ID3D12DeviceRemovedExtendedDataSettings1> settings;
++    if (debugInterface == nullptr || FAILED(debugInterface(IID_PPV_ARGS(&settings))))
++    {
++        LOG_WARN("The GPU crash recorder can't start here: Windows gives no breadcrumbs");
++        return;
++    }
++    settings->SetAutoBreadcrumbsEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
++    settings->SetPageFaultEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
++    settings->SetBreadcrumbContextEnablement(D3D12_DRED_ENABLEMENT_FORCED_ON);
++    recording = true;
++    LOG_WARN("The GPU crash recorder is on: if the graphics device is lost, OptiShade\\GPU crash.log says where");
++}
++
++void OptiShadeDred::Watch(ID3D12Device* device)
++{
++    // The game's device, and a few more if it makes them again; the fence keeps each alive, so not every device.
++    if (!recording || device == nullptr || watched.fetch_add(1) >= 4)
++        return;
++    Microsoft::WRL::ComPtr<ID3D12Fence> fence;
++    const HANDLE event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
++    HANDLE wait = nullptr;
++    // A lost device completes every fence with all bits set.
++    if (event == nullptr || FAILED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence))) ||
++        FAILED(fence->SetEventOnCompletion(UINT64_MAX, event)) ||
++        !RegisterWaitForSingleObject(&wait, event, &Lost, fence.Get(), INFINITE, WT_EXECUTEONLYONCE))
++    {
++        if (event != nullptr)
++            CloseHandle(event);
++        return;
++    }
++    fence->SetName(L"OptiShade GPU crash recorder");
++    fence.Detach(); // for the life of the process
++}
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -349,6 +349,7 @@
+     CustomOptional<float> DlssNrCoolMinFps { 30.0f };
+     // OptiShade: the model gives way when the game is over the graphics memory Windows lets it have.
+     CustomOptional<bool> DlssNrMemoryGuard { true };
++    CustomOptional<bool> GpuCrashRecorder { false }; // OptiShade: [OptiShade] GpuCrashRecorder (optishade_dred)
+ 
+     CustomOptional<bool> DlssNrSpatialCompression { false };
+     CustomOptional<float> DlssNrSpatialCenterX { 80.0f };
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -367,6 +367,7 @@
+             DlssNrCoolFirst.set_from_config(readInt("DlssNr", "CoolFirst"));
+             DlssNrCoolMinFps.set_from_config(readFloat("DlssNr", "CoolMinFps"));
+             DlssNrMemoryGuard.set_from_config(readBool("DlssNr", "MemoryGuard"));
++            GpuCrashRecorder.set_from_config(readBool("OptiShade", "GpuCrashRecorder"));
+             DlssNrSpatialCompression.set_from_config(readBool("DlssNr", "SpatialCompression"));
+             DlssNrSpatialCenterX.set_from_config(readFloat("DlssNr", "SpatialCenterX"));
+             DlssNrSpatialCenterY.set_from_config(readFloat("DlssNr", "SpatialCenterY"));
+@@ -1345,6 +1346,8 @@
+         ini.SetValue("DlssNr", "CoolFirst", GetIntValue(Instance()->DlssNrCoolFirst.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "CoolMinFps", GetFloatValue(Instance()->DlssNrCoolMinFps.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "MemoryGuard", GetBoolValue(Instance()->DlssNrMemoryGuard.value_for_config()).c_str());
++        ini.SetValue("OptiShade", "GpuCrashRecorder",
++                     GetBoolValue(Instance()->GpuCrashRecorder.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "SpatialCompression",
+                      GetBoolValue(Instance()->DlssNrSpatialCompression.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "SpatialCenterX",
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -187,6 +187,8 @@
+         return put(out, capacity, fmt(config->DlssNrNight.value_or_default()));
+     if (k == "nr.memGuard")
+         return put(out, capacity, config->DlssNrMemoryGuard.value_or_default() ? "1" : "0");
++    if (k == "gpu.recorder")
++        return put(out, capacity, config->GpuCrashRecorder.value_or_default() ? "1" : "0");
+     if (k == "nr.memUsed")
+         return put(out, capacity, std::to_string(OptiShadeMemory::UsedMb()));
+     if (k == "nr.memBudget")
+@@ -388,6 +390,8 @@
+         config->DlssNrNight = clampf(f, 0.0f, 1.0f);
+     else if (k == "nr.memGuard")
+         config->DlssNrMemoryGuard = i != 0;
++    else if (k == "gpu.recorder")
++        config->GpuCrashRecorder = i != 0;
+     else if (k == "nr.halfRate")
+         config->DlssNrHalfRate = i != 0;
+     else if (k == "nr.feedSmoothing")
+diff --git a/OptiScaler/hooks/D3D12_Hooks.cpp b/OptiScaler/hooks/D3D12_Hooks.cpp
+--- a/OptiScaler/hooks/D3D12_Hooks.cpp
++++ b/OptiScaler/hooks/D3D12_Hooks.cpp
+@@ -1,4 +1,5 @@
+ #include "pch.h"
++#include <misc/optishade_dred.h>
+ #include "D3D12_Hooks.h"
+ #include <misc/optishade_effects_host.h>
+ 
+@@ -1464,6 +1465,7 @@
+     }
+ #endif
+     IdentifyGpu::updateD3d12Capabilities(o_D3D12CreateDevice);
++    OptiShadeDred::BeforeDevice(); // OptiShade: breadcrumbs, when chosen, before the game's device is made
+ 
+     DXGI_ADAPTER_DESC desc {};
+     std::wstring szName;
+@@ -1524,6 +1526,7 @@
+     if (result == S_OK && ppDevice != nullptr && MinimumFeatureLevel != D3D_FEATURE_LEVEL_1_0_CORE && !nonPrimaryGpu)
+     {
+         LOG_DEBUG("Device captured: {0:X}", (size_t) *ppDevice);
++        OptiShadeDred::Watch((ID3D12Device*) *ppDevice); // OptiShade
+         State::Instance().currentD3D12Device = (ID3D12Device*) *ppDevice;
+ 
+         if (desc.VendorId == VendorId::Intel && Config::Instance()->UESpoofIntelAtomics64.value_or_default())
+@@ -1601,6 +1604,7 @@
+ static HRESULT hkCreateDevice(ID3D12DeviceFactory* pFactory, IUnknown* pAdapter, D3D_FEATURE_LEVEL MinimumFeatureLevel,
+                               REFIID riid, void** ppDevice)
+ {
++    OptiShadeDred::BeforeDevice(); // OptiShade
+     LOG_DEBUG("Adapter: {:X}, Level: {:X}, Caller: {}", (size_t) pAdapter, (UINT) MinimumFeatureLevel,
+               Util::WhoIsTheCaller(_ReturnAddress()));
+ 
+@@ -1674,6 +1678,7 @@
+     if (result == S_OK && ppDevice != nullptr && MinimumFeatureLevel != D3D_FEATURE_LEVEL_1_0_CORE)
+     {
+         LOG_DEBUG("Device captured: {0:X}", (size_t) *ppDevice);
++        OptiShadeDred::Watch((ID3D12Device*) *ppDevice); // OptiShade
+         State::Instance().currentD3D12Device = (ID3D12Device*) *ppDevice;
+ 
+         if (desc.VendorId == VendorId::Intel && Config::Instance()->UESpoofIntelAtomics64.value_or_default())
+diff --git a/OptiScaler/OptiScaler.vcxproj b/OptiScaler/OptiScaler.vcxproj
+--- a/OptiScaler/OptiScaler.vcxproj
++++ b/OptiScaler/OptiScaler.vcxproj
+@@ -494,6 +494,7 @@
+     <ClInclude Include="misc\optishade_memory_guard.h" />
+     <ClInclude Include="misc\optishade_power_control.h" />
+     <ClInclude Include="misc\optishade_view.h" />
++    <ClInclude Include="misc\optishade_dred.h" />
+     <ClInclude Include="misc\optishade_xplane.h" />
+     <ClInclude Include="misc\optishade_xplane_camera.h" />
+     <ClInclude Include="misc\optishade_xplane_motion.h" />
+@@ -763,6 +764,7 @@
+     <ClCompile Include="with_dx12\vk_with_dx12_sc.cpp" />
+     <ClCompile Include="misc\optishade_vulkan_inputs.cpp" />
+     <ClCompile Include="misc\optishade_view.cpp" />
++    <ClCompile Include="misc\optishade_dred.cpp" />
+     <ClCompile Include="misc\optishade_xplane.cpp" />
+     <ClCompile Include="misc\optishade_xplane_camera.cpp" />
+     <ClCompile Include="misc\optishade_memory_guard.cpp" />

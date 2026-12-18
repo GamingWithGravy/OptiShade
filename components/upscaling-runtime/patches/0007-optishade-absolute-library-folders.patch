@@ -1,0 +1,22 @@
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index 9026c30..040fd82 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -881,7 +881,7 @@ bool Config::Reload(std::filesystem::path iniPath)
+             DLSSFeaturePath.set_from_config(readWString("Libraries", "NvngxFeaturePath"));
+             // OptiShade: a relative folder (OptiShade\NVIDIA) is beside this DLL, not the working folder.
+             if (DLSSFeaturePath.has_value() && !std::filesystem::path(DLSSFeaturePath.value()).has_root_path())
+-                DLSSFeaturePath.set_from_config((Util::DllPath().parent_path() / DLSSFeaturePath.value()).wstring());
++                DLSSFeaturePath.set_volatile_value((Util::DllPath().parent_path() / DLSSFeaturePath.value()).wstring());
+             NvapiDllPath.set_from_config(readWString("Libraries", "NvapiPath"));
+ 
+             FfxDx12Path.set_from_config(readWString("Libraries", "FfxDx12Path"));
+@@ -902,7 +902,7 @@ bool Config::Reload(std::filesystem::path iniPath)
+             for (auto* library : { &XeSSLibrary, &XeFGLibrary, &XeLLLibrary, &XeSSDx11Library, &FfxDx12Path, &FfxDx12SRPath, &FfxDx12FGPath, &FfxDx12RRPath, &FfxDx12RCPath, &FfxVkPath })
+             {
+                 if (library->has_value() && !std::filesystem::path(library->value()).has_root_path())
+-                    library->set_from_config((Util::DllPath().parent_path() / library->value()).wstring());
++                    library->set_volatile_value((Util::DllPath().parent_path() / library->value()).wstring());
+             }
+         }
+ 

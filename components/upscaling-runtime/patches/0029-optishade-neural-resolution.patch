@@ -1,0 +1,65 @@
+diff --git a/OptiScaler/framegen/IFGFeature.cpp b/OptiScaler/framegen/IFGFeature.cpp
+--- a/OptiScaler/framegen/IFGFeature.cpp
++++ b/OptiScaler/framegen/IFGFeature.cpp
+@@ -39,8 +39,10 @@ UINT64 IFGFeature::StartNewFrame()
+ 
+     if (_lastDispatchedFrame == 0 || (_frameCount - _lastDispatchedFrame) > 2)
+     {
+-        LOG_WARN("Frame count jumped too much! _frameCount: {}, _lastDispatchedFrame: {}", _frameCount,
+-                 _lastDispatchedFrame);
++        // OptiShade: nothing is dispatched while frame generation is off, so this was written for every other frame
++        if (Config::Instance()->FGEnabled.value_or_default())
++            LOG_WARN("Frame count jumped too much! _frameCount: {}, _lastDispatchedFrame: {}", _frameCount,
++                     _lastDispatchedFrame);
+ 
+         _lastDispatchedFrame = _frameCount - 1;
+     }
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -130,6 +130,8 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         return put(out, capacity, config->DlssNrSkinProtection.value_or_default() ? "1" : "0");
+     if (k == "nr.passes")
+         return put(out, capacity, std::to_string(config->DlssNrPasses.value_or_default()));
++    if (k == "nr.scale")
++        return put(out, capacity, fmt(config->DlssNrWorkingScale.value_or_default()));
+     if (k == "nr.beforeUpscale")
+         return put(out, capacity, config->DlssNrRunBeforeSr.value_or_default() ? "1" : "0");
+     // HDR games: how the picture's brightness is fitted to the model (0 fixed, 1 the game's, 3 automatic).
+@@ -270,6 +272,9 @@ int __cdecl controlSet(const char* key, const char* value)
+             config->DlssNrUnlockPasses = true;
+         config->DlssNrPasses = passes;
+     }
++    // What part of the picture's width and height the model works at: the picture itself stays whole.
++    else if (k == "nr.scale")
++        config->DlssNrWorkingScale = clampf(f, 0.5f, 1.0f);
+     else if (k == "nr.beforeUpscale")
+         config->DlssNrRunBeforeSr = i != 0;
+     else if (k == "nr.brightnessMode")
+@@ -403,11 +408,12 @@ static void LogPictureSettings()
+     text += "; neural rendering: ";
+ 
+     if (config->DlssNrEnabled.value_or_default())
+-        text += std::format("on, style {}, strength {:.2f}, detail {:.2f}, lighting {:.2f}, {} upscaling, passes {}",
++        text += std::format("on, style {}, strength {:.2f}, detail {:.2f}, lighting {:.2f}, {} upscaling, passes {}, model at {:.0f}%",
+                             config->DlssNrStyle.value_or_default(), config->DlssNrIntensity.value_or_default(),
+                             config->DlssNrLocalStructure.value_or_default(), config->DlssNrLocalTone.value_or_default(),
+                             config->DlssNrRunBeforeSr.value_or_default() ? "before" : "after",
+-                            config->DlssNrPasses.value_or_default());
++                            config->DlssNrPasses.value_or_default(),
++                            config->DlssNrWorkingScale.value_or_default() * 100.0f);
+     else
+         text += "off";
+ 
+diff --git a/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp b/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
+--- a/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
++++ b/OptiScaler/upscalers/IFeature_Dx11wDx12.cpp
+@@ -177,7 +177,7 @@ bool IFeature_Dx11wDx12::ProcessDx11Textures(const NVSDK_NGX_Parameter* InParame
+ 
+         if (waitMs > 0.25)
+         {
+-            LOG_WARN("Dx11wDx12 allocator wait: {:.3f} ms, slot: {}, required fence: {}, completed before: {}, "
++            LOG_DEBUG("Dx11wDx12 allocator wait: {:.3f} ms, slot: {}, required fence: {}, completed before: {}, "
+                      "completed after: {}",
+                      waitMs, commandFrame, allocatorFenceValue, completedBefore, completedAfter);
+         }

@@ -1,0 +1,21 @@
+diff --git a/OptiScaler/wrapped/wrapped_swapchain.cpp b/OptiScaler/wrapped/wrapped_swapchain.cpp
+--- a/OptiScaler/wrapped/wrapped_swapchain.cpp
++++ b/OptiScaler/wrapped/wrapped_swapchain.cpp
+@@ -317,10 +317,15 @@
+         }
+         if (shownSince == 0)
+             shownSince = now;
+-        const ULONGLONG since = (std::max)(lastPresent.load(), shownSince);
++        // OptiShade: one reading of the last frame. A frame shown after `now` was read is no stall: without this the
++        // subtraction wrapped round, wrote a false stall (18446744073709551 seconds) and used up the session's one report.
++        const ULONGLONG last = lastPresent.load();
++        const ULONGLONG since = (std::max)(last, shownSince);
++        if (since >= now)
++            continue;
+         if (now - since > 15000)
+         {
+-            Write((now - lastPresent.load()) / 1000);
++            Write((now - (std::min)(last, now)) / 1000);
+             return 0; // once a session
+         }
+     }

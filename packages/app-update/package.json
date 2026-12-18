@@ -1,0 +1,12 @@
+{
+  "name": "@optishade/app-update",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "Updates the installed OptiShade app in place: finds a newer release, checks every file, and hands the swap to the clean-up helper once OptiShade closes.",
+  "dependencies": {
+    "@optishade/app-setup": "1.0.0",
+    "@optishade/i18n": "1.0.0"
+  }
+}

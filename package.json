@@ -1,0 +1,45 @@
+{
+  "name": "optishade-1-rebuild",
+  "version": "1.0.146",
+  "private": true,
+  "description": "Local-only clean rebuild of the OptiShade 1.0 launcher foundation.",
+  "workspaces": [
+    "apps/launcher",
+    "packages/fusion-engine",
+    "packages/local-demo-systems",
+    "packages/install-core",
+    "packages/local-test-systems",
+    "packages/package-acquisition",
+    "packages/game-preflight",
+    "packages/pe-inspect",
+    "packages/game-library",
+    "packages/win-registry",
+    "packages/previous-release",
+    "packages/system-info",
+    "packages/fusion-planner",
+    "packages/game-installer",
+    "packages/troubleshooter-report",
+    "packages/app-setup",
+    "packages/app-update",
+    "packages/win-tar",
+    "packages/i18n",
+    "packages/cache-cleaner"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace apps/launcher",
+    "test": "node --test apps/launcher/tests/*.test.cjs packages/*/tests/*.test.cjs",
+    "test:unit": "node --test apps/launcher/tests/model.test.cjs",
+    "test:security": "node --test apps/launcher/tests/security.test.cjs",
+    "test:systems": "node --test packages/fusion-engine/tests/*.test.cjs packages/local-demo-systems/tests/*.test.cjs packages/install-core/tests/*.test.cjs packages/package-acquisition/tests/*.test.cjs packages/game-preflight/tests/*.test.cjs packages/local-test-systems/tests/*.test.cjs",
+    "test:native-core": "npm run build:native-core && node scripts/test-native-core-lifecycle.cjs",
+    "test:all": "node scripts/test-all.cjs",
+    "soak:video-memory": "node scripts/soak-video-memory.cjs",
+    "test:native": "node scripts/test-native.cjs",
+    "build:native-core": "node scripts/build-native-core.cjs",
+    "build:local": "node scripts/build-local.cjs"
+  },
+  "engines": {
+    "node": ">=22 <25",
+    "npm": ">=10 <12"
+  }
+}

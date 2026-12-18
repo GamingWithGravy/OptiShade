@@ -1,0 +1,99 @@
+diff --git a/OptiScaler/dllmain.cpp b/OptiScaler/dllmain.cpp
+--- a/OptiScaler/dllmain.cpp
++++ b/OptiScaler/dllmain.cpp
+@@ -209,6 +209,8 @@ static void RunAgilityUpgrade(HMODULE dx12Module)
+     }
+ }
+ 
++#include <misc/optishade_plugin_notice.h> // OptiShade
++
+ void LoadAsiPlugins()
+ {
+     std::filesystem::path pluginPath(Config::Instance()->PluginPath.value_or(L"plugins"));
+@@ -245,6 +247,10 @@ void LoadAsiPlugins()
+                 LOG_INFO(L"Loaded: {}", entry.path().wstring());
+                 _asiHandles.push_back(hMod);
+ 
++                // OptiShade: before its first frame
++                if (fileName == L"optimfg.asi")
++                    OptiShadePluginNotice::Hide(hMod);
++
+                 auto init = (PFN_InitializeASI) KernelBaseProxy::GetProcAddress_()(hMod, "InitializeASI");
+                 auto patchResult = (PFN_PatchResult) KernelBaseProxy::GetProcAddress_()(hMod, "PatchResult");
+ 
+diff --git a/OptiScaler/misc/optishade_plugin_notice.h b/OptiScaler/misc/optishade_plugin_notice.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_plugin_notice.h
+@@ -0,0 +1,71 @@
++#pragma once
++
++// OptiShade: OptiMFG draws its own notice for its first 7 seconds ("... opens the menu"). OptiShade's menu is the only
++// one, so the two checks of that time are set to zero in memory (the file stays as its author published it). Only when
++// exactly those two are found; with any other build nothing is changed.
++
++#include <cstdint>
++#include <cstring>
++
++namespace OptiShadePluginNotice
++{
++inline void Hide(HMODULE module)
++{
++    const auto base = (uint8_t*) module;
++    const auto dos = (const IMAGE_DOS_HEADER*) base;
++
++    if (dos->e_magic != IMAGE_DOS_SIGNATURE)
++        return;
++
++    const auto nt = (const IMAGE_NT_HEADERS*) (base + dos->e_lfanew);
++
++    if (nt->Signature != IMAGE_NT_SIGNATURE)
++        return;
++
++    // sub rax, <start>; cmp rax, 7000
++    uint8_t* found[2] {};
++    int count = 0;
++    auto section = IMAGE_FIRST_SECTION(nt);
++
++    for (WORD i = 0; i < nt->FileHeader.NumberOfSections; i++, section++)
++    {
++        if ((section->Characteristics & IMAGE_SCN_MEM_EXECUTE) == 0 || section->Misc.VirtualSize < 16)
++            continue;
++
++        static const uint8_t compare[] = { 0x48, 0x3D, 0x58, 0x1B, 0x00, 0x00 };
++        const auto start = base + section->VirtualAddress;
++        const auto end = start + section->Misc.VirtualSize - sizeof(compare);
++
++        for (auto at = start + 3; at < end; at++)
++        {
++            if (memcmp(at, compare, sizeof(compare)) != 0 || at[-3] != 0x48 || at[-2] != 0x2B)
++                continue;
++
++            if (count < 2)
++                found[count] = at + 2;
++
++            count++;
++        }
++    }
++
++    if (count != 2)
++    {
++        LOG_WARN("OptiMFG's start-up notice isn't where it is known to be ({}), left as it is", count);
++        return;
++    }
++
++    for (auto at : found)
++    {
++        DWORD old = 0;
++
++        if (VirtualProtect(at, sizeof(uint32_t), PAGE_EXECUTE_READWRITE, &old))
++        {
++            *(uint32_t*) at = 0;
++            VirtualProtect(at, sizeof(uint32_t), old, &old);
++        }
++    }
++
++    FlushInstructionCache(GetCurrentProcess(), nullptr, 0);
++    LOG_INFO("OptiMFG's start-up notice hidden");
++}
++} // namespace OptiShadePluginNotice

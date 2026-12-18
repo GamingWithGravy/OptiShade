@@ -1,0 +1,11 @@
+{
+  "name": "@optishade/package-acquisition",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "dependencies": {
+    "@optishade/fusion-engine": "1.0.0"
+  },
+  "description": "Local-only package import, manifest integrity checks, and E: staging."
+}

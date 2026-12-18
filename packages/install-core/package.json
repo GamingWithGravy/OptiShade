@@ -1,0 +1,11 @@
+{
+  "name": "@optishade/install-core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "dependencies": {
+    "@optishade/fusion-engine": "1.0.0"
+  },
+  "description": "Constrained file-backed installation and receipt lifecycle for approved local targets."
+}

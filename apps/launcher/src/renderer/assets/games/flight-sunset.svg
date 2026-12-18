@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" role="img" aria-label="Warm sunset above a layered mountain horizon">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#27264a"/><stop offset=".5" stop-color="#a85c68"/><stop offset="1" stop-color="#f0b27d"/></linearGradient>
+    <linearGradient id="water" x2="0" y2="1"><stop stop-color="#4c4256"/><stop offset="1" stop-color="#182437"/></linearGradient>
+  </defs>
+  <rect width="960" height="540" fill="url(#sky)"/>
+  <circle cx="656" cy="210" r="88" fill="#ffd99a" opacity=".86"/>
+  <path d="M0 347l92-49 80 34 115-99 114 98 106-66 95 72 125-108 112 65 121-13v259H0z" fill="#554358" opacity=".68"/>
+  <path d="M0 383l124-52 87 42 119-78 109 85 92-44 112 53 139-91 101 73 77-7v176H0z" fill="#302e45"/>
+  <path d="M0 406c178-25 305 11 492-5 176-15 322-7 468-26v165H0z" fill="url(#water)"/>
+  <path d="M376 233l68-10-22 21 135 10-128 10 16 19-73-22-75 11 32-19-57-17 78 5z" fill="#fff1d1" opacity=".82"/>
+</svg>

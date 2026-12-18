@@ -1,0 +1,17 @@
+diff --git a/source/d3d12/d3d12.cpp b/source/d3d12/d3d12.cpp
+--- a/source/d3d12/d3d12.cpp
++++ b/source/d3d12/d3d12.cpp
+@@ -139,6 +139,13 @@ extern "C" HRESULT WINAPI D3D12SerializeRootSignature(const D3D12_ROOT_SIGNATURE
+ 	return reshade::hooks::call(D3D12SerializeRootSignature)(pRootSignature, Version, ppBlob, ppErrorBlob);
+ }
+ 
++// OptiShade: for the neural feed, the device as the game has it. Null where it has the real one.
++extern "C" __declspec(dllexport) ID3D12Device *OptiShadeWrappedDevice(ID3D12Device *device)
++{
++	D3D12Device *const device_proxy = device != nullptr ? get_private_pointer_d3dx<D3D12Device>(device) : nullptr;
++	return device_proxy != nullptr && device_proxy->_orig == device ? device_proxy : nullptr;
++}
++
+ extern "C" HRESULT WINAPI D3D12SerializeVersionedRootSignature(const D3D12_VERSIONED_ROOT_SIGNATURE_DESC *pRootSignature, ID3DBlob **ppBlob, ID3DBlob **ppErrorBlob)
+ {
+ 	return reshade::hooks::call(D3D12SerializeVersionedRootSignature)(pRootSignature, ppBlob, ppErrorBlob);

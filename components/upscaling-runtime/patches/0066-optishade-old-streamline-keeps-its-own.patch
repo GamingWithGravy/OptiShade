@@ -1,0 +1,74 @@
+diff --git a/OptiScaler/hooks/Streamline_Hooks.h b/OptiScaler/hooks/Streamline_Hooks.h
+--- a/OptiScaler/hooks/Streamline_Hooks.h
++++ b/OptiScaler/hooks/Streamline_Hooks.h
+@@ -138,6 +138,9 @@ class StreamlineHooks
+     typedef bool (*PFN_setVoid)(void* self, const char* key, void** value);
+     typedef const char* (*PFN_slGetPluginJSONConfig_sl1)();
+ 
++    // OptiShade: the game's Streamline is older than 2.4. It then keeps its own plugins (see hkslInit).
++    static bool oldStreamlineKeepsItsOwn();
++
+     static void updateForceReflex();
+     static void updateDlssgOptions();
+     static void applyMenuDlssgInterlock(sl::DLSSGOptions& options, bool potentiallyActive);
+diff --git a/OptiScaler/hooks/Streamline_Hooks.cpp b/OptiScaler/hooks/Streamline_Hooks.cpp
+--- a/OptiScaler/hooks/Streamline_Hooks.cpp
++++ b/OptiScaler/hooks/Streamline_Hooks.cpp
+@@ -22,6 +22,11 @@
+ #include <magic_enum.hpp>
+ #include "detours/detours.h"
+ 
++// OptiShade: set by hkslInit when the game's Streamline is older than 2.4.
++static std::atomic<bool> optishadeOldStreamline { false };
++
++bool StreamlineHooks::oldStreamlineKeepsItsOwn() { return optishadeOldStreamline.load(); }
++
+ static bool IsSL1AndDLSSGActive()
+ {
+     return State::Instance().streamlineVersion.major == 1 && State::Instance().activeFgInput == FGInput::DLSSG &&
+@@ -117,6 +122,21 @@ sl::Result StreamlineHooks::hkslInit(const sl::Preferences& pref, uint64_t sdkVe
+     localPref.logLevel = sl::LogLevel::eCount;
+     localPref.logMessageCallback = &streamlineLogCallback;
+ 
++    // OptiShade: a game with an old Streamline (older than 2.4, such as Microsoft Flight Simulator 2020's 2.2.1)
++    // keeps its own plugins. Otherwise the driver's downloaded newer plugins replace only some of them: a 2.14
++    // sl.common beside the game's 2.2 interposer and frame generation plugin left frame generation "missing" and
++    // crashed the game inside the downloaded plugin on an RTX 40 laptop. A whole set of one version is used instead:
++    // the game's own, or Fusion Engine's local folder when it replaces them (below). The driver setting that asks
++    // for the downloaded plugins is answered "off" for this process too (NvApiHooks).
++    if ((sdkVersion & 0xFFFF) == sl::kSDKVersionMagic && (sdkVersion >> 48) == 2 && ((sdkVersion >> 32) & 0xFFFF) < 4)
++    {
++        optishadeOldStreamline = true;
++        localPref.flags &= ~(sl::PreferenceFlags::eAllowOTA | sl::PreferenceFlags::eLoadDownloadedPlugins);
++        LOG_INFO("OptiShade: the game's Streamline {}.{} keeps its own plugins; the driver's newer downloaded ones "
++                 "aren't loaded beside them",
++                 sdkVersion >> 48, (sdkVersion >> 32) & 0xFFFF);
++    }
++
+     // renderAPI is optional so need to be careful, should only matter for Vulkan
+     renderApi = localPref.renderAPI;
+ 
+diff --git a/OptiScaler/nvapi/NvApiHooks.cpp b/OptiScaler/nvapi/NvApiHooks.cpp
+--- a/OptiScaler/nvapi/NvApiHooks.cpp
++++ b/OptiScaler/nvapi/NvApiHooks.cpp
+@@ -10,6 +10,7 @@
+ #include <detours/detours.h>
+ #include <misc/IdentifyGpu.h>
+ #include <low_latency/input/input_reflex.h>
++#include <hooks/Streamline_Hooks.h>
+ 
+ // #define LOG_ALL_DRS_GET_CALLS
+ 
+@@ -67,8 +68,10 @@ NvAPI_Status __stdcall NvApiHooks::hkNvAPI_DRS_GetSetting(NvDRSSessionHandle hSe
+     if (pSetting && result == NVAPI_OK)
+     {
+         constexpr NvU32 streamlineOverrideId = 0x10E41E06;
+-        if (settingId == streamlineOverrideId && State::Instance().gameName == "KCD2" &&
+-            State::Instance().activeFgOutput == FGOutput::DLSSG)
++        // OptiShade: also for any game whose old Streamline keeps its own plugins (Streamline_Hooks.cpp).
++        if (settingId == streamlineOverrideId &&
++            ((State::Instance().gameName == "KCD2" && State::Instance().activeFgOutput == FGOutput::DLSSG) ||
++             StreamlineHooks::oldStreamlineKeepsItsOwn()))
+         {
+             // Keep the tested local Streamline stack. This changes the query
+             // result for this process only, not the saved NVIDIA driver profile.

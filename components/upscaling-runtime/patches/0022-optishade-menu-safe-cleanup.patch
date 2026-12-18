@@ -1,0 +1,129 @@
+diff --git a/OptiScaler/menu/menu_overlay_dx.cpp b/OptiScaler/menu/menu_overlay_dx.cpp
+--- a/OptiScaler/menu/menu_overlay_dx.cpp
++++ b/OptiScaler/menu/menu_overlay_dx.cpp
+@@ -11,6 +11,8 @@
+ #include <imgui/imgui_impl_dx12.h>
+ #include <imgui/imgui_impl_win32.h>
+ 
++#include <mutex>
++
+ // menu
+ static int const NUM_BACK_BUFFERS = 8;
+ // OptiShade: menu draws the GPU may still be working on. Frame generation queues many more than
+@@ -38,6 +40,11 @@ static ID3D12CommandAllocator* g_commandAllocators[MENU_DRAWS_IN_FLIGHT] = {};
+ // with them. With frame generation many presents are queued ahead of the GPU.
+ static ID3D12Fence* g_menuFence = nullptr;
+ static HANDLE g_menuFenceEvent = nullptr;
++
++// OptiShade: the menu is drawn on the thread that presents (frame generation has its own), while the game's thread can
++// resize or remake the swap chain and let the menu's objects go. Never both at once.
++static std::recursive_timed_mutex g_menuLock;
++
+ static UINT64 g_menuDraws = 0;     // draws submitted; the fence's value for the last one
+ static UINT64 g_menuWaits = 0;     // draws whose memory the GPU was still using
+ static UINT64 g_menuSkipped = 0;   // ...and was still using after the wait, so nothing was drawn
+@@ -172,6 +179,29 @@ static void CreateRenderTargetDx12(ID3D12Device* device, IDXGISwapChain* pSwapCh
+     LOG_INFO("done!");
+ }
+ 
++// OptiShade: everything the menu draws with, once the GPU is done with it.
++static void ReleaseMenuObjects()
++{
++    if (g_menuFence != nullptr && g_menuFenceEvent != nullptr && g_menuFence->GetCompletedValue() < g_menuDraws &&
++        g_menuFence->SetEventOnCompletion(g_menuDraws, g_menuFenceEvent) == S_OK)
++        WaitForSingleObject(g_menuFenceEvent, 500);
++
++    // Made again on the device that is used next
++    SAFE_RELEASE(g_menuFence);
++    g_menuDraws = 0;
++
++    SAFE_RELEASE(g_pd3dRtvDescHeap);
++    SAFE_RELEASE(g_pd3dSrvDescHeap);
++
++    for (UINT i = 0; i < MENU_DRAWS_IN_FLIGHT; ++i)
++    {
++        SAFE_RELEASE(g_commandAllocators[i]);
++    }
++
++    SAFE_RELEASE(g_pd3dCommandList);
++    g_pd3dSrvDescHeapAlloc.Destroy();
++}
++
+ static void CleanupRenderTargetDx12(bool clearQueue)
+ {
+     if (!_isInited || !_dx12Device || State::Instance().isShuttingDown)
+@@ -193,21 +223,11 @@ static void CleanupRenderTargetDx12(bool clearQueue)
+             ImGui_ImplDX12_Shutdown(false);
+         }
+ 
+-        SAFE_RELEASE(g_pd3dRtvDescHeap);
+-        SAFE_RELEASE(g_pd3dSrvDescHeap);
+-
+-        for (UINT i = 0; i < MENU_DRAWS_IN_FLIGHT; ++i)
+-        {
+-            SAFE_RELEASE(g_commandAllocators[i]);
+-        }
+-
+-        SAFE_RELEASE(g_pd3dCommandList);
++        ReleaseMenuObjects();
+ 
+         if (g_pd3dCommandQueue != nullptr)
+             g_pd3dCommandQueue = nullptr;
+ 
+-        g_pd3dSrvDescHeapAlloc.Destroy();
+-
+         // SAFE_RELEASE(g_pd3dDeviceParam);
+ 
+         _dx12Device = false;
+@@ -364,6 +384,9 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
+ 
+         HRESULT result;
+ 
++        // OptiShade: what a menu on an earlier window left
++        ReleaseMenuObjects();
++
+         {
+             D3D12_DESCRIPTOR_HEAP_DESC desc = {};
+             desc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_RTV;
+@@ -517,6 +540,17 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
+                 UINT backBufferIdx = pSwapChain->GetCurrentBackBufferIndex();
+                 ID3D12CommandAllocator* commandAllocator = g_commandAllocators[g_menuDraws % MENU_DRAWS_IN_FLIGHT];
+ 
++                // OptiShade: made again next time rather than drawn with
++                if (commandAllocator == nullptr || g_pd3dCommandList == nullptr || g_pd3dSrvDescHeap == nullptr ||
++                    g_menuFence == nullptr || backBufferIdx >= NUM_BACK_BUFFERS ||
++                    g_mainRenderTargetResource[backBufferIdx] == nullptr)
++                {
++                    LOG_WARN("The menu's drawing objects were let go, making them again");
++                    CleanupRenderTargetDx12(true);
++                    pSwapChain->Release();
++                    return;
++                }
++
+                 auto result = commandAllocator->Reset();
+                 if (result != S_OK)
+                 {
+@@ -596,6 +630,11 @@ void MenuOverlayDx::CleanupRenderTarget(bool clearQueue, HWND hWnd)
+         fg->Deactivate();
+     }
+ 
++    // OptiShade: a menu being drawn on another thread finishes first
++    std::unique_lock<std::recursive_timed_mutex> lock(g_menuLock, std::chrono::milliseconds(1000));
++    if (!lock.owns_lock())
++        LOG_WARN("The menu is still being drawn");
++
+     if (_dx11Device)
+         CleanupRenderTargetDx11(false);
+     else
+@@ -613,6 +652,11 @@ void MenuOverlayDx::Present(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT
+ 
+     LOG_DEBUG("");
+ 
++    // OptiShade: no menu on this frame while another thread lets its objects go
++    std::unique_lock<std::recursive_timed_mutex> lock(g_menuLock, std::try_to_lock);
++    if (!lock.owns_lock())
++        return;
++
+     ID3D12CommandQueue* cq = nullptr;
+     ID3D11Device* device = nullptr;
+     ID3D12Device* device12 = nullptr;

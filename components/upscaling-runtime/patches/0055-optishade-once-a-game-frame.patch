@@ -1,0 +1,350 @@
+diff --git a/OptiScaler/OptiScaler.vcxproj b/OptiScaler/OptiScaler.vcxproj
+--- a/OptiScaler/OptiScaler.vcxproj
++++ b/OptiScaler/OptiScaler.vcxproj
+@@ -486,6 +486,8 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClInclude Include="misc\optishade_vulkan_inputs.h" />
+     <ClInclude Include="misc\optishade_memory.h" />
+     <ClInclude Include="misc\optishade_paths.h" />
++    <ClInclude Include="misc\optishade_shown.h" />
++    <ClInclude Include="misc\optishade_shown_count.h" />
+     <ClInclude Include="misc\optishade_paths_control.h" />
+     <ClInclude Include="misc\optishade_memory_control.h" />
+     <ClInclude Include="misc\optishade_memory_guard.h" />
+@@ -764,6 +766,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClCompile Include="misc\optishade_xplane_camera.cpp" />
+     <ClCompile Include="misc\optishade_memory_guard.cpp" />
+     <ClCompile Include="misc\optishade_paths.cpp" />
++    <ClCompile Include="misc\optishade_shown.cpp" />
+     <ClCompile Include="misc\optishade_xplane_motion.cpp" />
+     <ClCompile Include="wrapped\wrapped_factory.cpp" />
+     <ClCompile Include="inputs\FG\FSR3_Dx12_FG.cpp" />
+diff --git a/OptiScaler/hooks/Reflex_Hooks.cpp b/OptiScaler/hooks/Reflex_Hooks.cpp
+--- a/OptiScaler/hooks/Reflex_Hooks.cpp
++++ b/OptiScaler/hooks/Reflex_Hooks.cpp
+@@ -1,5 +1,7 @@
+ #include "pch.h"
+ #include "Reflex_Hooks.h"
++#include <misc/optishade_shown.h>
++#include <misc/FrameLimit.h>
+ #include <Config.h>
+ 
+ #include <nvapi/fakenvapi.h>
+@@ -130,6 +132,8 @@ NvAPI_Status ReflexHooks::hkNvAPI_D3D_SetLatencyMarker(IUnknown* pDev,
+ 
+     // if (pSetLatencyMarkerParams->markerType == PRESENT_END)
+     _lastFrameId[pSetLatencyMarkerParams->markerType] = pSetLatencyMarkerParams->frameID;
++    if (pSetLatencyMarkerParams->markerType == PRESENT_START)
++        OptiShadeShown::GameFrame(pSetLatencyMarkerParams->frameID); // OptiShade
+     _lastDev[pSetLatencyMarkerParams->markerType] = pDev;
+ 
+     static bool skip[20] = {};
+@@ -627,6 +631,9 @@ void ReflexHooks::update(bool fgActive, bool isVulkan)
+         return;
+ 
+     float currentFps = Config::Instance()->FramerateLimit.value_or_default();
++    // OptiShade: the power guard holds the frames here too
++    if (const float guarded = PowerGuard::FpsCap(); guarded > 0.0f && (currentFps <= 0.0f || guarded < currentFps))
++        currentFps = guarded;
+     static uint8_t lastFgNumFramesToGenerate = 0;
+ 
+     if (lastFgNumFramesToGenerate != _FgNumFramesToGenerate)
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -17,6 +17,7 @@
+ #include <misc/optishade_neural_status.h>
+ #include <misc/optishade_memory_guard.h>
+ #include <misc/optishade_paths.h>
++#include <misc/optishade_shown.h>
+ #include "input/input_system_internal.h"
+ 
+ #include <cstdio>
+@@ -199,6 +200,8 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         return put(out, capacity, GetTickCount64() - OptiShadeNeuralStatus::carried < 1000 ? "1" : "0");
+     if (k == "nr.feedWanted")
+         return put(out, capacity, OptiShadePaths::FeedWanted() ? "1" : "0");
++    if (k == "nr.every")
++        return put(out, capacity, std::to_string(OptiShadePaths::Now() == OptiShadePaths::Path::Feed ? OptiShadeShown::PerGameFrame() : 1u));
+     if (k == "nr.path")
+         return put(out, capacity, std::to_string((int) OptiShadePaths::Now()));
+     if (k == "nr.feedSmoothing")
+diff --git a/OptiScaler/misc/FrameLimit.cpp b/OptiScaler/misc/FrameLimit.cpp
+--- a/OptiScaler/misc/FrameLimit.cpp
++++ b/OptiScaler/misc/FrameLimit.cpp
+@@ -7,6 +7,7 @@
+ #include "optishade_paths.h"
+ #include "optishade_neural_status.h"
+ #include "optishade_power_control.h"
++#include "optishade_shown.h"
+ #include "optishade_view.h"
+ 
+ #include <algorithm>
+@@ -312,6 +313,7 @@ void FrameLimit::frame()
+     PowerGuard::Frame();
+     OptiShadeMemory::GuardFrame();
+     OptiShadePaths::Frame();
++    OptiShadeShown::Shown();
+ }
+ 
+ void FrameLimit::sleep(bool fgActive)
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h
+@@ -105,6 +105,8 @@ struct ModelStateDx12
+     GuideRegion carryRegion {};
+     float carryScaleX = 1, carryScaleY = 1;
+     unsigned long long runs = 0, carryMotionRun = 0, carryTime = 0;
++    unsigned int carryEvery = 1;
++    bool carryTogether = false, carryHave = false; // all passes on one frame; the joined motion is of this frame
+ 
+     unsigned int width = 0;
+     unsigned int height = 0;
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+@@ -1,4 +1,6 @@
+ #include "pch.h"
++#include <misc/optishade_paths.h>
++#include <misc/optishade_shown.h>
+ #include "DlssNr_Dx12_State.h"
+ #include <misc/FrameLimit.h>
+ #include <misc/optishade_neural_status.h>
+@@ -427,9 +429,15 @@ auto DlssNr_Dx12::State::Run(ID3D12GraphicsCommandList* cmdList, ID3D12Resource*
+ 
+     // OptiShade: every pass runs on every second frame only, and not all on the same one. On the others it is its edit
+     // of the frame before, moved along with the motion.
+-    const bool halfRate = PrepareCarry(device, cfg.DlssNrHalfRate.value_or_default() && !spatial && !nr.heldActive,
+-                                       modelWidth, modelHeight, effectivePasses, motionIn);
++    // With the game's own frame generation the neural feed sees every shown frame: the model runs on one of them a game
++    // frame, as it does where the game's upscaler gives the picture.
++    const unsigned int shown =
++        OptiShadePaths::Now() == OptiShadePaths::Path::Feed ? OptiShadeShown::PerGameFrame() : 1u;
++    nr.carryTogether = shown > 1;
++    const unsigned int every = spatial || nr.heldActive ? 1u : shown > 1 ? shown : cfg.DlssNrHalfRate.value_or_default() ? 2u : 1u;
++    const bool halfRate = PrepareCarry(device, every, modelWidth, modelHeight, effectivePasses, motionIn);
+     const bool joined = halfRate && !nr.reset && JoinMotion(cmdList, motionIn, guides.motion, frame);
++    nr.carryHave = joined;
+     bool anyCarried = false;
+ 
+     for (unsigned int pass = 0; pass < effectivePasses && result == NVSDK_NGX_Result_Success; ++pass)
+@@ -444,7 +452,7 @@ auto DlssNr_Dx12::State::Run(ID3D12GraphicsCommandList* cmdList, ID3D12Resource*
+         anyCarried |= carried;
+         if (!carried)
+         {
+-            const bool two = joined && nr.carry[pass].ran + 2 == nr.runs;
++            const bool two = joined && nr.carry[pass].ran != 0 && nr.carry[pass].ran + 2 <= nr.runs;
+             modelFrame.motion = two ? nr.carryJoined : motionIn;
+             if (!spatial)
+                 modelFrame.guides.motion = two ? DlssNr::GuideRegion { 0, 0, guides.motion.width, guides.motion.height }
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_State.h
+@@ -148,7 +148,7 @@ struct DlssNr_Dx12::State
+ 
+     // OptiShade: the model on every second frame (optishade_carry.cpp)
+     void ReleaseCarry();
+-    bool PrepareCarry(ID3D12Device* device, bool wanted, unsigned int width, unsigned int height,
++    bool PrepareCarry(ID3D12Device* device, unsigned int every, unsigned int width, unsigned int height,
+                       unsigned int passes, ID3D12Resource* motion);
+     bool CarryDue(unsigned int pass) const; // this pass takes the edit of the frame before
+     bool CarryEdit(ID3D12GraphicsCommandList* cmdList, unsigned int pass, ID3D12Resource* shown,
+diff --git a/OptiScaler/shaders/dlssnr/optishade_carry.cpp b/OptiScaler/shaders/dlssnr/optishade_carry.cpp
+--- a/OptiScaler/shaders/dlssnr/optishade_carry.cpp
++++ b/OptiScaler/shaders/dlssnr/optishade_carry.cpp
+@@ -40,10 +40,11 @@ void DlssNr_Dx12::State::ReleaseCarry()
+     nr.carryMotionRun = 0;
+ }
+ 
+-bool DlssNr_Dx12::State::PrepareCarry(ID3D12Device* device, bool wanted, unsigned int width, unsigned int height,
+-                                      unsigned int passes, ID3D12Resource* motion)
++bool DlssNr_Dx12::State::PrepareCarry(ID3D12Device* device, unsigned int every, unsigned int width,
++                                      unsigned int height, unsigned int passes, ID3D12Resource* motion)
+ {
+-    if (!wanted || !shader.CarryReady())
++    nr.carryEvery = every;
++    if (every < 2 || !shader.CarryReady())
+     {
+         if (nr.carryMotion != nullptr)
+             ReleaseCarry();
+@@ -56,8 +57,9 @@ bool DlssNr_Dx12::State::PrepareCarry(ID3D12Device* device, bool wanted, unsigne
+         for (auto** texture : { &nr.carryMotion, &nr.carryJoined })
+             *texture =
+                 CreateScratch(device, DXGI_FORMAT_R16G16_FLOAT, (unsigned int) motionDesc.Width, motionDesc.Height);
+-        LOG_WARN("Neural rendering on every second frame (test): model {}x{}, motion {}x{}, passes {}", width, height,
+-                 motionDesc.Width, motionDesc.Height, passes);
++        LOG_WARN("The neural model runs on one frame of {}, the others have its edit moved along: model {}x{}, motion "
++                 "{}x{}, passes {}",
++                 every, width, height, motionDesc.Width, motionDesc.Height, passes);
+     }
+     bool ready = nr.carryMotion != nullptr && nr.carryJoined != nullptr;
+     for (unsigned int pass = 0; pass < DlssNr::MaxPassCount; ++pass)
+@@ -89,14 +91,27 @@ bool DlssNr_Dx12::State::PrepareCarry(ID3D12Device* device, bool wanted, unsigne
+ bool DlssNr_Dx12::State::CarryDue(unsigned int pass) const
+ {
+     const auto ran = nr.carry[pass].ran;
+-    return ran != 0 && ran + 1 == nr.runs && (nr.runs + pass) % 2 == 0;
++    if (ran == 0 || ran + nr.carryEvery <= nr.runs)
++        return false;
++    // The motion since then has to be known: that of one frame, or of all of them joined.
++    if (ran + 1 != nr.runs && !nr.carryHave)
++        return false;
++    // Every second frame: the passes take turns. Once a game frame: together, each game frame has all of them.
++    return nr.carryEvery > 2 || nr.carryTogether || (nr.runs + pass) % 2 == 0;
+ }
+ 
+ bool DlssNr_Dx12::State::CarryEdit(ID3D12GraphicsCommandList* cmdList, unsigned int pass, ID3D12Resource* shown,
+                                    ID3D12Resource* motion, ID3D12Resource* answer, const DlssNr::GuideRegion& region,
+                                    const DlssNrFrameInfo& frame, unsigned int width, unsigned int height)
+ {
++    // More than a frame ago: the joined motion is in the scale of the motion now, from the corner of its own texture.
++    const bool joined = nr.carryHave && nr.carry[pass].ran + 1 != nr.runs;
+     auto carry = MotionConstants(region, frame);
++    if (joined)
++    {
++        carry.regionX = carry.regionY = 0;
++        motion = nr.carryJoined;
++    }
+     carry.mode = OptiShadeCarry::Carry;
+     carry.width = width;
+     carry.height = height;
+@@ -113,10 +128,16 @@ void DlssNr_Dx12::State::KeepMotion(ID3D12GraphicsCommandList* cmdList, ID3D12Re
+                                     const DlssNr::GuideRegion& region, const DlssNrFrameInfo& frame)
+ {
+     auto keep = MotionConstants(region, frame);
++    nr.carryRegion = region;
++    // Carried again: what is kept goes back all the way to the frame the model saw.
++    if (nr.carryHave && nr.carryTogether)
++    {
++        keep.regionX = keep.regionY = 0;
++        motion = nr.carryJoined;
++    }
+     keep.mode = OptiShadeCarry::KeepMotion;
+     if (!shader.DispatchCarry(cmdList, keep, motion, nullptr, motion, nr.carryMotion))
+         return;
+-    nr.carryRegion = region;
+     nr.carryScaleX = frame.MvScaleX;
+     nr.carryScaleY = frame.MvScaleY;
+     nr.carryMotionRun = nr.runs;
+diff --git a/OptiScaler/misc/optishade_shown.cpp b/OptiScaler/misc/optishade_shown.cpp
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_shown.cpp
+@@ -0,0 +1,42 @@
++#include "pch.h"
++#include "optishade_shown.h"
++#include "optishade_shown_count.h"
++
++#include <atomic>
++#include <mutex>
++
++namespace
++{
++std::mutex lock;
++OptiShadeShown::Count count;
++std::atomic<unsigned int> per { 1 };
++uint64_t lastId = 0;
++} // namespace
++
++void OptiShadeShown::GameFrame(uint64_t id)
++{
++    std::lock_guard guard(lock);
++    if (id == lastId)
++        return;
++    lastId = id;
++    count.GameFrame();
++}
++
++void OptiShadeShown::Shown()
++{
++    static LARGE_INTEGER rate {};
++    static LARGE_INTEGER last {};
++    LARGE_INTEGER now;
++    QueryPerformanceCounter(&now);
++    std::lock_guard guard(lock);
++    if (rate.QuadPart == 0)
++        QueryPerformanceFrequency(&rate);
++    const double seconds = last.QuadPart == 0 ? 1.0 : double(now.QuadPart - last.QuadPart) / double(rate.QuadPart);
++    last = now;
++    count.Shown(seconds);
++    const unsigned int found = count.Per();
++    if (per.exchange(found) != found)
++        LOG_WARN("The game shows {} frame(s) for each it makes", found);
++}
++
++unsigned int OptiShadeShown::PerGameFrame() { return per.load(std::memory_order_relaxed); }
+diff --git a/OptiScaler/misc/optishade_shown.h b/OptiScaler/misc/optishade_shown.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_shown.h
+@@ -0,0 +1,13 @@
++#pragma once
++
++// OptiShade: how many frames are shown for one the game makes. With the game's own frame generation everything that looks at
++// shown frames (Image Effects, the neural feed) sees the generated ones too.
++
++#include <cstdint>
++
++namespace OptiShadeShown
++{
++void GameFrame(uint64_t id);  // the game is about to show the frame it made (its latency marker)
++void Shown();                 // once for every frame on its way to the screen
++unsigned int PerGameFrame();  // 1 without frame generation, or where it isn't known
++} // namespace OptiShadeShown
+diff --git a/OptiScaler/misc/optishade_shown_count.h b/OptiScaler/misc/optishade_shown_count.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_shown_count.h
+@@ -0,0 +1,53 @@
++#pragma once
++
++// OptiShade: counting for optishade_shown. Nothing here touches the game or the clock, so it is also run on its own
++// (native/power-test).
++
++namespace OptiShadeShown
++{
++class Count
++{
++  public:
++    static constexpr double WINDOW = 0.4; // seconds looked at together
++    static constexpr unsigned int MOST = 6;
++
++    void GameFrame() { ++game; }
++    // seconds: since the shown frame before
++    void Shown(double seconds)
++    {
++        ++shown;
++        // Loading, minimised: nothing is learned from it.
++        if (seconds > 0.5)
++        {
++            game = shown = 0;
++            spent = 0;
++            return;
++        }
++        spent += seconds;
++        if (spent < WINDOW || shown < 8)
++            return;
++        // Markers stop when the game has none: without them every shown frame is the game's.
++        const double ratio = game == 0 ? 1.0 : double(shown) / game;
++        unsigned int seen = static_cast<unsigned int>(ratio + 0.5);
++        seen = seen < 1 ? 1 : seen > MOST ? MOST : seen;
++        const double off = ratio > seen ? ratio - seen : seen - ratio;
++        const bool clear = game >= 4 && off < 0.3;
++        if (game == 0 || clear)
++        {
++            // Twice the same: a change of multiplier or a pause in between is neither.
++            if (seen == last)
++                per = seen;
++            last = seen;
++        }
++        else if (game < 4)
++            last = 0;
++        game = shown = 0;
++        spent = 0;
++    }
++    unsigned int Per() const { return per; }
++
++  private:
++    unsigned int game = 0, shown = 0, last = 0, per = 1;
++    double spent = 0;
++};
++} // namespace OptiShadeShown

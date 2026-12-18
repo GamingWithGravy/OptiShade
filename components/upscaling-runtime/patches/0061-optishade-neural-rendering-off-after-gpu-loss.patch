@@ -1,0 +1,40 @@
+diff --git a/OptiScaler/Util.cpp b/OptiScaler/Util.cpp
+--- a/OptiScaler/Util.cpp
++++ b/OptiScaler/Util.cpp
+@@ -10,6 +10,7 @@
+ #include <cwctype>
+ #include <queue>
+ #include <atomic>
++#include <misc/optishade_neural_status.h>
+ 
+ #include <hooks/Gdi32_Hooks.h>
+ 
+@@ -761,10 +762,28 @@ static void FrameGenerationOffAfterGpuLoss(HRESULT reason)
+     config->SaveIni();
+ }
+ 
++// OptiShade: the GPU was lost while neural rendering ran (most GPU losses in players' reports came with it on). It is
++// switched off and saved, as frame generation is, so the game doesn't start straight back into it; the player turns
++// it on again in the menu.
++static void NeuralRenderingOffAfterGpuLoss(HRESULT reason)
++{
++    static std::atomic<bool> done { false };
++    auto* config = Config::Instance();
++    if (reason == S_OK || !config->DlssNrEnabled.value_or_default() ||
++        OptiShadeNeuralStatus::route.load() == OptiShadeNeuralStatus::None || done.exchange(true))
++        return;
++    LOG_WARN("Neural rendering is off from now on: the GPU was lost ({:X}) while it ran. Turn it on again in the "
++             "OptiShade menu",
++             (UINT) reason);
++    config->DlssNrEnabled = false;
++    config->SaveIni();
++}
++
+ void Util::GetDeviceRemovedReason(ID3D12Device* pDevice)
+ {
+     auto reason = pDevice->GetDeviceRemovedReason();
+     FrameGenerationOffAfterGpuLoss(reason);
++    NeuralRenderingOffAfterGpuLoss(reason);
+ 
+     switch (reason)
+     {

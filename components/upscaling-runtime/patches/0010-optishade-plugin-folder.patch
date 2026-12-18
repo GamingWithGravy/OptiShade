@@ -1,0 +1,14 @@
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index dae6443..482e768 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -851,6 +851,9 @@ bool Config::Reload(std::filesystem::path iniPath)
+         // Plugins
+         {
+             PluginPath.set_from_config(readWString("Plugins", "Path"));
++            // OptiShade: a relative folder (OptiShade\Plugins) is beside this DLL, not the working folder.
++            if (PluginPath.has_value() && !std::filesystem::path(PluginPath.value()).has_root_path())
++                PluginPath.set_volatile_value((Util::DllPath().parent_path() / PluginPath.value()).wstring());
+             LoadSpecialK.set_from_config(readBool("Plugins", "LoadSpecialK"));
+             LoadReShade.set_from_config(readBool("Plugins", "LoadReShade"));
+             LoadCustomAmdxc64OnRdna2.set_from_config(readBool("Plugins", "LoadCustomAmdxc64OnRdna2"));

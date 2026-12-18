@@ -1,0 +1,61 @@
+diff --git a/OptiScaler/hooks/D3D12_Hooks.cpp b/OptiScaler/hooks/D3D12_Hooks.cpp
+--- a/OptiScaler/hooks/D3D12_Hooks.cpp
++++ b/OptiScaler/hooks/D3D12_Hooks.cpp
+@@ -1,5 +1,6 @@
+ #include "pch.h"
+ #include "D3D12_Hooks.h"
++#include <misc/optishade_effects_host.h>
+ 
+ #include <Util.h>
+ #include <Config.h>
+@@ -2369,6 +2370,10 @@ void D3D12Hooks::Hook()
+ 
+     LOG_DEBUG("");
+ 
++    // OptiShade: the effects runtime attaches first, the same order however the game was started
++    if (o_D3D12CreateDevice == nullptr)
++        OptiShadeEffectsHost::HookLoaded();
++
+     if (o_D3D12CreateDevice == nullptr)
+         o_D3D12CreateDevice = D3d12Proxy::Hook_D3D12CreateDevice(hkD3D12CreateDevice);
+ 
+diff --git a/OptiScaler/misc/optishade_effects_host.h b/OptiScaler/misc/optishade_effects_host.h
+--- a/OptiScaler/misc/optishade_effects_host.h
++++ b/OptiScaler/misc/optishade_effects_host.h
+@@ -12,6 +12,17 @@ namespace OptiShadeEffectsHost
+ {
+ inline HMODULE Module() { return KernelBaseProxy::GetModuleHandleW_()(L"OptiShadeEffects64.dll"); }
+ 
++// The effects runtime attaches to a library when it sees it load. In games started by Steam it watches LoadLibrary only,
++// which the engine's own loads don't go through: it has to have attached before the device is made, or it never sees it.
++inline void HookLoaded()
++{
++    using Fn = bool(__cdecl*)();
++    if (HMODULE module = Module(); module != nullptr)
++        if (auto fn = reinterpret_cast<Fn>(KernelBaseProxy::GetProcAddress_()(module, "OptiShadeHookLoaded")); fn != nullptr)
++            if (!fn())
++                LOG_WARN("The effects runtime couldn't check the loaded libraries");
++}
++
+ inline void Present(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue)
+ {
+     using Fn = bool(__cdecl*)(IDXGISwapChain*, ID3D12CommandQueue*);
+diff --git a/OptiScaler/with_dx12/vk_with_dx12_sc.cpp b/OptiScaler/with_dx12/vk_with_dx12_sc.cpp
+--- a/OptiScaler/with_dx12/vk_with_dx12_sc.cpp
++++ b/OptiScaler/with_dx12/vk_with_dx12_sc.cpp
+@@ -5,6 +5,7 @@
+ #include <misc/optishade_vulkan_inputs.h>
+ #include <misc/optishade_smooth_motion.h>
+ #include <misc/optishade_unwrap.h>
++#include <misc/optishade_effects_host.h>
+ 
+ #include <hooks/FG_Hooks.h>
+ #include <hooks/DxgiFactory_Hooks.h>
+@@ -764,6 +765,7 @@ bool VkwDx12SC::CreateDx12Objects()
+         State::Instance().currentCommandQueue = nullptr;
+     }
+ 
++    OptiShadeEffectsHost::HookLoaded();
+     _dx12Device = WithDx12::RequestD3D12Device(D3D_FEATURE_LEVEL_12_0, adapter);
+     _dx12Queue = WithDx12::GetD3D12CommandQueue();
+     adapter->Release();

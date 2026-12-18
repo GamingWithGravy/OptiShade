@@ -1,0 +1,30 @@
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index 74f4efd6..c085f3f7 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -526,8 +526,8 @@ bool Config::Reload(std::filesystem::path iniPath)
+                 {
+                     if (path.has_root_path())
+                         LogFileName.set_from_config((path.parent_path() / filename).wstring());
+-                    else
+-                        LogFileName.set_from_config((Util::DllPath().parent_path() / filename).wstring());
++                    else // OptiShade: keep the relative folder (OptiShade\Fusion.log), not only the file name.
++                        LogFileName.set_from_config((Util::DllPath().parent_path() / path.parent_path() / filename).wstring());
+                 }
+                 else
+                 {
+diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
+index 5f958ae1..8137e8bf 100644
+--- a/OptiScaler/menu/menu_common.cpp
++++ b/OptiScaler/menu/menu_common.cpp
+@@ -1770,6 +1770,10 @@ void MenuCommon::RenderNotifications(RenderMenuContext& ctx)
+     auto config = ctx.config;
+     auto& io = ctx.io;
+ 
++    // OptiShade: with the splash off, these notices are off too; OptiShade's menu reports status.
++    if (config->DisableSplash.value_or_default())
++        return;
++
+     // Notifications
+     const UiTargetMode uiTargetMode = getUiTargetMode();
+     const bool tonemapRequired = uiTargetMode != UiTargetMode::SDR;

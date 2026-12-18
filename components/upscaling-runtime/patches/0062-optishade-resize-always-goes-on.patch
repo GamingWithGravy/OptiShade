@@ -1,0 +1,29 @@
+diff --git a/OptiScaler/wrapped/wrapped_swapchain.cpp b/OptiScaler/wrapped/wrapped_swapchain.cpp
+--- a/OptiScaler/wrapped/wrapped_swapchain.cpp
++++ b/OptiScaler/wrapped/wrapped_swapchain.cpp
+@@ -977,8 +977,11 @@ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::GetDesc(DXGI_SWAP_CHAIN_DESC*
+ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::ResizeBuffers(UINT BufferCount, UINT Width, UINT Height,
+                                                                 DXGI_FORMAT NewFormat, UINT SwapChainFlags)
+ {
++    // OptiShade: a resize the game asks for always goes on. DXGI_ERROR_WAS_STILL_DRAWING is no answer ResizeBuffers
++    // gives, and games stopped on it (a failed resize, the device lost after). When neural rendering's work hasn't
++    // finished in time (or the game is closing), the resize is passed on and its own answer returned.
+     if (!DlssNr::WaitForFinishedPicture())
+-        return DXGI_ERROR_WAS_STILL_DRAWING;
++        LOG_WARN("The resize goes on before neural rendering's last picture was known to be finished");
+     LOG_DEBUG("");
+ 
+ #ifdef USE_LOCAL_MUTEX
+@@ -1415,8 +1418,11 @@ HRESULT STDMETHODCALLTYPE WrappedIDXGISwapChain4::ResizeBuffers1(UINT BufferCoun
+                                                                  const UINT* pCreationNodeMask,
+                                                                  IUnknown* const* ppPresentQueue)
+ {
++    // OptiShade: a resize the game asks for always goes on. DXGI_ERROR_WAS_STILL_DRAWING is no answer ResizeBuffers
++    // gives, and games stopped on it (a failed resize, the device lost after). When neural rendering's work hasn't
++    // finished in time (or the game is closing), the resize is passed on and its own answer returned.
+     if (!DlssNr::WaitForFinishedPicture())
+-        return DXGI_ERROR_WAS_STILL_DRAWING;
++        LOG_WARN("The resize goes on before neural rendering's last picture was known to be finished");
+     LOG_DEBUG("");
+ 
+ #ifdef USE_LOCAL_MUTEX

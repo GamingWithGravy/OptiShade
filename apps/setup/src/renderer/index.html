@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>OptiShade Setup</title>
+    <link rel="stylesheet" href="./setup.css">
+    <script src="./i18n.js" defer></script>
+    <script src="./setup.js" defer></script>
+  </head>
+  <body>
+    <div class="window">
+      <aside class="side" aria-hidden="true"><img class="side-mark" src="./optishade-logo.png" alt=""><i class="side-line"></i></aside>
+      <header class="titlebar">
+        <span class="brand"><span class="name">Opti<span>Shade</span> Setup</span></span>
+        <button class="close" data-action="close" aria-label="Close Setup" title="Close" data-i18n-attrs="aria-label title">×</button>
+      </header>
+      <main id="view" class="view" aria-live="polite" autocomplete="off"></main>
+    </div>
+  </body>
+</html>

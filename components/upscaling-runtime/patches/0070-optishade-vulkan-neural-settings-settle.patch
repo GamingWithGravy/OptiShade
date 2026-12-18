@@ -1,0 +1,50 @@
+diff --git a/OptiScaler/dlssnr/DlssNrFeature_Vk_Internal.h b/OptiScaler/dlssnr/DlssNrFeature_Vk_Internal.h
+--- a/OptiScaler/dlssnr/DlssNrFeature_Vk_Internal.h
++++ b/OptiScaler/dlssnr/DlssNrFeature_Vk_Internal.h
+@@ -34,6 +34,9 @@
+     NgxPassVk models[DlssNr::MaxPassCount] {};
+     ModelSettings builtSettings[DlssNr::MaxPassCount] {};
+     unsigned int activePasses = 0;
++    // OptiShade: tuning that changed and hasn't settled yet; the model built before keeps running meanwhile.
++    ModelSettings waitingSettings[DlssNr::MaxPassCount] {};
++    unsigned long long waitingSince = 0;
+     VkEvent creationReady = VK_NULL_HANDLE;
+     bool creationPending = false;
+ 
+diff --git a/OptiScaler/dlssnr/DlssNrFeature_Vk_Model.cpp b/OptiScaler/dlssnr/DlssNrFeature_Vk_Model.cpp
+--- a/OptiScaler/dlssnr/DlssNrFeature_Vk_Model.cpp
++++ b/OptiScaler/dlssnr/DlssNrFeature_Vk_Model.cpp
+@@ -282,6 +282,33 @@
+     bool profileChanged = state.activePasses != passes;
+     for (unsigned int pass = 0; pass < passes; ++pass)
+         profileChanged |= state.builtSettings[pass] != Profiles::PassSettings(cfg, pass);
++
++    // OptiShade: a rebuild drains the GPU and holds the game's frame up. When only the tuning changed (style,
++    // strength, detail, lighting; same size, same number of passes), wait until it has stayed the same for a moment
++    // and rebuild once, the model before running meanwhile, as DirectX 12 does. A size or pass count can't wait.
++    const bool sameShape = state.activePasses == passes && state.width == width && state.height == height &&
++                           state.workWidth == workWidth && state.workHeight == workHeight &&
++                           state.beforeSr == beforeSr && state.rayReconstruction == rayReconstruction &&
++                           !((state.spatialLayout.requested || spatial.requested) && state.spatialLayout != spatial);
++    if (profileChanged && sameShape && passes != 0)
++    {
++        bool same = state.waitingSince != 0;
++        for (unsigned int pass = 0; pass < passes; ++pass)
++            same = same && !(state.waitingSettings[pass] != Profiles::PassSettings(cfg, pass));
++        const unsigned long long now = GetTickCount64();
++        if (!same)
++        {
++            for (unsigned int pass = 0; pass < passes; ++pass)
++                state.waitingSettings[pass] = Profiles::PassSettings(cfg, pass);
++            state.waitingSince = now;
++        }
++        if (now - state.waitingSince < 1500)
++            profileChanged = false;
++    }
++    else if (!profileChanged)
++    {
++        state.waitingSince = 0;
++    }
+     if (state.width != width || state.height != height || state.workWidth != workWidth ||
+         state.workHeight != workHeight || state.beforeSr != beforeSr || state.rayReconstruction != rayReconstruction ||
+         profileChanged || ((state.spatialLayout.requested || spatial.requested) && state.spatialLayout != spatial))

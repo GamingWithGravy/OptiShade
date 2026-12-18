@@ -1,0 +1,82 @@
+diff --git a/OptiScaler/wrapped/wrapped_swapchain.cpp b/OptiScaler/wrapped/wrapped_swapchain.cpp
+--- a/OptiScaler/wrapped/wrapped_swapchain.cpp
++++ b/OptiScaler/wrapped/wrapped_swapchain.cpp
+@@ -272,9 +272,78 @@ void ReportD3D12LiveObjects(ID3D12Device* device)
+ #endif
+ #endif
+ 
++// OptiShade: a game that stops showing frames while its window is in front (a hang, a black screen) leaves no trace in
++// any log. A thread of this DLL notices it and writes, once a session, every thread's stack to
++// OptiShade\Fusion-stall.dmp, so a report says where it stopped. Nothing is changed in the game.
++namespace OptiShadeStall
++{
++static std::atomic<ULONGLONG> lastPresent { 0 };
++
++static void Write(ULONGLONG seconds)
++{
++    wchar_t system[MAX_PATH] = {};
++    GetSystemDirectoryW(system, MAX_PATH);
++    // The full path: a game can have another file of this name loaded.
++    const HMODULE help = LoadLibraryW((std::wstring(system) + L"\\dbghelp.dll").c_str());
++    using Write_t = BOOL(WINAPI*)(HANDLE, DWORD, HANDLE, int, void*, void*, void*);
++    const auto write = help ? reinterpret_cast<Write_t>(GetProcAddress(help, "MiniDumpWriteDump")) : nullptr;
++    auto folder = Util::DllPath().parent_path() / L"OptiShade";
++    if (!std::filesystem::is_directory(folder))
++        folder = Util::DllPath().parent_path();
++    const auto file = folder / L"Fusion-stall.dmp";
++    const HANDLE out = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
++    const bool done = write && out != INVALID_HANDLE_VALUE &&
++                      write(GetCurrentProcess(), GetCurrentProcessId(), out, 0x1000 /* thread info */ | 0x0 /* normal */,
++                            nullptr, nullptr, nullptr);
++    if (out != INVALID_HANDLE_VALUE)
++        CloseHandle(out);
++    LOG_WARN("No frame shown for {} seconds with the game in front: {}", seconds,
++             done ? "every thread's stack is in OptiShade\\Fusion-stall.dmp" : "its threads couldn't be written down");
++}
++
++static DWORD WINAPI Watch(void*)
++{
++    ULONGLONG shownSince = 0;
++    for (;;)
++    {
++        Sleep(2000);
++        const ULONGLONG now = GetTickCount64();
++        const HWND window = Util::GetProcessWindow();
++        const bool shown = window && GetForegroundWindow() == window && IsWindowVisible(window) && !IsIconic(window);
++        if (!shown)
++        {
++            shownSince = 0;
++            continue;
++        }
++        if (shownSince == 0)
++            shownSince = now;
++        const ULONGLONG since = (std::max)(lastPresent.load(), shownSince);
++        if (now - since > 15000)
++        {
++            Write((now - lastPresent.load()) / 1000);
++            return 0; // once a session
++        }
++    }
++}
++
++static void Presented()
++{
++    lastPresent = GetTickCount64();
++    static std::once_flag started;
++    std::call_once(started,
++                   []
++                   {
++                       if (const HANDLE thread = CreateThread(nullptr, 0, Watch, nullptr, 0, nullptr))
++                           CloseHandle(thread);
++                   });
++}
++} // namespace OptiShadeStall
++
+ static HRESULT LocalPresent(IDXGISwapChain* pSwapChain, UINT SyncInterval, UINT Flags,
+                             const DXGI_PRESENT_PARAMETERS* pPresentParameters, IUnknown* pDevice, HWND hWnd, bool isUWP)
+ {
++    OptiShadeStall::Presented();
++
+     // OptiShade: with NVIDIA Smooth Motion on, the device objects this swapchain was made with
+     // belong to the driver and can be gone by now, so nothing here touches them.
+     if (State::Instance().isShuttingDown || OptiShadeSmoothMotion::Active())

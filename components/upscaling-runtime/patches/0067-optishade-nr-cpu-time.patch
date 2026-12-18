@@ -1,0 +1,102 @@
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+@@ -5,12 +5,14 @@
+ #include <misc/FrameLimit.h>
+ #include <misc/optishade_neural_status.h>
+ #include <misc/optishade_view.h>
++#include <misc/optishade_nr_cpu.h>
+ 
+ auto DlssNr_Dx12::State::Run(ID3D12GraphicsCommandList* cmdList, ID3D12Resource* colour, ID3D12Resource* depth,
+                              ID3D12Resource* motion, ID3D12Resource* output, const DlssNrFrameInfo& frame,
+                              ID3D12CommandQueue* timingQueue) -> void
+ {
+     std::lock_guard<std::recursive_mutex> nrLock(mutex);
++    const OptiShadeNrCpu::RunTimer cpuTime; // OptiShade
+     const Config& cfg = *Config::Instance();
+     nr.spatialActive = false;
+     ++nr.runs; // OptiShade
+diff --git a/OptiScaler/dlssnr/DlssNr_Proxy.cpp b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+--- a/OptiScaler/dlssnr/DlssNr_Proxy.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+@@ -1,4 +1,5 @@
+ #include "pch.h"
++#include <misc/optishade_nr_cpu.h>
+ #include "DlssNr_Proxy.h"
+ #include "DlssNr_GpuLifetime.h"
+ #include "DlssNr_NgxDiagnostics.h"
+@@ -307,9 +308,12 @@
+     DlssNr::SetModelTuning(params, settings);
+ 
+     lifetime.Record(cmdList);
++    const int64_t evaluateFrom = OptiShadeNrCpu::Now(); // OptiShade
+     const auto result = state.compatibility
+                             ? state.compatibility->Evaluate(cmdList, state.feature, params)
+                             : NVNGXProxy::D3D12_EvaluateFeature()(cmdList, state.feature, params, nullptr);
++    OptiShadeNrCpu::evaluateTicks += OptiShadeNrCpu::Now() - evaluateFrom;
++    ++OptiShadeNrCpu::evaluations;
+ 
+     if (result == NVSDK_NGX_Result_Success)
+     {
+diff --git a/OptiScaler/misc/optishade_nr_cpu.h b/OptiScaler/misc/optishade_nr_cpu.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_nr_cpu.h
+@@ -0,0 +1,57 @@
++#pragma once
++// OptiShade: how much CPU time neural rendering takes on the thread that ends the game's frames (in VR, the thread that
++// hands frames to the headset: time there is time the headset waits). Said in Fusion.log every 30 seconds.
++
++#include <Windows.h>
++#include <atomic>
++#include <cstdint>
++
++namespace OptiShadeNrCpu
++{
++inline std::atomic<int64_t> runTicks { 0 }, evaluateTicks { 0 }, worstTicks { 0 };
++inline std::atomic<uint32_t> runs { 0 }, evaluations { 0 };
++
++inline int64_t Now()
++{
++    LARGE_INTEGER t;
++    QueryPerformanceCounter(&t);
++    return t.QuadPart;
++}
++inline double Ms(int64_t ticks)
++{
++    static const double frequency = []
++    {
++        LARGE_INTEGER f;
++        QueryPerformanceFrequency(&f);
++        return static_cast<double>(f.QuadPart);
++    }();
++    return 1000.0 * static_cast<double>(ticks) / frequency;
++}
++
++// One State::Run: its time, and the line every 30 seconds.
++struct RunTimer
++{
++    int64_t from = Now();
++    ~RunTimer()
++    {
++        const int64_t spent = Now() - from;
++        runTicks += spent;
++        ++runs;
++        for (int64_t worst = worstTicks.load(); spent > worst && !worstTicks.compare_exchange_weak(worst, spent);)
++            ;
++        static std::atomic<ULONGLONG> saidAt { 0 };
++        const ULONGLONG now = GetTickCount64();
++        ULONGLONG said = saidAt.load();
++        if (said == 0)
++            saidAt.compare_exchange_strong(said, now);
++        else if (now - said >= 30000 && saidAt.compare_exchange_strong(said, now))
++        {
++            const uint32_t n = runs.exchange(0), e = evaluations.exchange(0);
++            const double all = Ms(runTicks.exchange(0)), evaluated = Ms(evaluateTicks.exchange(0)), worst = Ms(worstTicks.exchange(0));
++            if (n > 0)
++                LOG_WARN("Neural rendering's CPU time on the frame thread: {:.2f} ms a picture ({} pictures), NVIDIA's model call {:.2f} ms each ({} calls), longest {:.1f} ms",
++                         all / n, n, e ? evaluated / e : 0.0, e, worst);
++        }
++    }
++};
++} // namespace OptiShadeNrCpu

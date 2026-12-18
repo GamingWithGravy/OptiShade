@@ -1,0 +1,39 @@
+diff --git a/OptiScaler/Util.cpp b/OptiScaler/Util.cpp
+index 1e68b2f1..e5bb11ec 100644
+--- a/OptiScaler/Util.cpp
++++ b/OptiScaler/Util.cpp
+@@ -9,6 +9,7 @@
+ #include <shlobj.h>
+ #include <cwctype>
+ #include <queue>
++#include <atomic>
+ 
+ #include <hooks/Gdi32_Hooks.h>
+ 
+@@ -744,9 +745,26 @@ void Util::GetDeviceRemovedReason(ID3D11Device* pDevice)
+     }
+ }
+ 
++// OptiShade: the GPU was lost while frame generation ran. It is switched off and saved, so the
++// game doesn't start straight back into it.
++static void FrameGenerationOffAfterGpuLoss(HRESULT reason)
++{
++    static std::atomic<bool> done { false };
++    auto* config = Config::Instance();
++    if (reason == S_OK || State::Instance().activeFgOutput == FGOutput::NoFG ||
++        !config->FGEnabled.value_or_default() || done.exchange(true))
++        return;
++    LOG_WARN("Frame generation is off from now on: the GPU was lost ({:X}) while it ran at {}x", (UINT) reason,
++             config->FGXeFGInterpolationCount.value_or_default() + 1);
++    config->FGEnabled = false;
++    config->FGXeFGInterpolationCount = 1;
++    config->SaveIni();
++}
++
+ void Util::GetDeviceRemovedReason(ID3D12Device* pDevice)
+ {
+     auto reason = pDevice->GetDeviceRemovedReason();
++    FrameGenerationOffAfterGpuLoss(reason);
+ 
+     switch (reason)
+     {

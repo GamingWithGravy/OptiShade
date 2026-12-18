@@ -1,0 +1,206 @@
+diff --git a/OptiScaler/include/imgui/imgui_impl_dx11.cpp b/OptiScaler/include/imgui/imgui_impl_dx11.cpp
+index 41eb71c6..2742b597 100644
+--- a/OptiScaler/include/imgui/imgui_impl_dx11.cpp
++++ b/OptiScaler/include/imgui/imgui_impl_dx11.cpp
+@@ -43,6 +43,7 @@
+ //  2016-05-07: DirectX11: Disabling depth-write.
+ 
+ #include "imgui.h"
++#include <misc/optishade_menu_output.h>
+ #ifndef IMGUI_DISABLE
+ #include "imgui_impl_dx11.h"
+ 
+@@ -500,21 +501,9 @@ bool    ImGui_ImplDX11_CreateDeviceObjects()
+ 
+     // Create the pixel shader
+     {
+-        static const char* pixelShader =
+-            "struct PS_INPUT\
+-            {\
+-            float4 pos : SV_POSITION;\
+-            float4 col : COLOR0;\
+-            float2 uv  : TEXCOORD0;\
+-            };\
+-            sampler sampler0;\
+-            Texture2D texture0;\
+-            \
+-            float4 main(PS_INPUT input) : SV_Target\
+-            {\
+-            float4 out_col = input.col * texture0.Sample(sampler0, input.uv); \
+-            return out_col; \
+-            }";
++        // OptiShade: the menu's colours fit the screen it is drawn on (SDR or HDR).
++        const std::string pixelShaderText = OptiShadeMenuOutput::PixelShader("sampler sampler0; Texture2D texture0;");
++        const char* pixelShader = pixelShaderText.c_str();
+ 
+         ID3DBlob* pixelShaderBlob;
+         if (FAILED(D3DCompile(pixelShader, strlen(pixelShader), nullptr, nullptr, nullptr, "main", "ps_4_0", 0, 0, &pixelShaderBlob, nullptr)))
+diff --git a/OptiScaler/include/imgui/imgui_impl_dx12.cpp b/OptiScaler/include/imgui/imgui_impl_dx12.cpp
+index 01ce0ff6..042e6bdc 100644
+--- a/OptiScaler/include/imgui/imgui_impl_dx12.cpp
++++ b/OptiScaler/include/imgui/imgui_impl_dx12.cpp
+@@ -52,6 +52,7 @@
+ //  2018-02-22: Merged into master with all Win32 code synchronized to other examples.
+ 
+ #include "imgui.h"
++#include <misc/optishade_menu_output.h>
+ #ifndef IMGUI_DISABLE
+ #include "imgui_impl_dx12.h"
+ 
+@@ -772,21 +773,9 @@ bool    ImGui_ImplDX12_CreateDeviceObjects()
+ 
+     // Create the pixel shader
+     {
+-        static const char* pixelShader =
+-            "struct PS_INPUT\
+-            {\
+-              float4 pos : SV_POSITION;\
+-              float4 col : COLOR0;\
+-              float2 uv  : TEXCOORD0;\
+-            };\
+-            SamplerState sampler0 : register(s0);\
+-            Texture2D texture0 : register(t0);\
+-            \
+-            float4 main(PS_INPUT input) : SV_Target\
+-            {\
+-              float4 out_col = input.col * texture0.Sample(sampler0, input.uv); \
+-              return out_col; \
+-            }";
++        // OptiShade: the menu's colours fit the screen it is drawn on (SDR or HDR).
++        const std::string pixelShaderText = OptiShadeMenuOutput::PixelShader("SamplerState sampler0 : register(s0); Texture2D texture0 : register(t0);");
++        const char* pixelShader = pixelShaderText.c_str();
+ 
+         if (FAILED(D3DCompile(pixelShader, strlen(pixelShader), nullptr, nullptr, nullptr, "main", "ps_5_0", 0, 0, &pixelShaderBlob, nullptr)))
+         {
+diff --git a/OptiScaler/misc/optishade_menu_output.h b/OptiScaler/misc/optishade_menu_output.h
+new file mode 100644
+index 00000000..e6024434
+--- /dev/null
++++ b/OptiScaler/misc/optishade_menu_output.h
+@@ -0,0 +1,43 @@
++#pragma once
++
++// OptiShade: the menu's colours are made for an ordinary (sRGB) screen. On an HDR picture the shader
++// that draws the menu converts them, so every colour, icon and gradient is right, not washed out.
++
++#include <atomic>
++#include <string>
++
++namespace OptiShadeMenuOutput
++{
++enum Mode : int
++{
++    Sdr = 0,
++    Linear = 1,    // 16-bit float, screen not in HDR: white is 1.0
++    LinearHdr = 2, // 16-bit float, screen in HDR: white is 203 nits
++    Pq = 3,        // HDR10
++};
++
++inline std::atomic<int> mode { Sdr };
++
++// The pixel shader: how it ends depends on the mode.
++inline std::string PixelShader(const char* declarations)
++{
++    const int now = mode.load();
++    std::string code = "float3 toLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow(abs((c + 0.055) / 1.055), 2.4); }\n"
++                       "struct PS_INPUT { float4 pos : SV_POSITION; float4 col : COLOR0; float2 uv : TEXCOORD0; };\n";
++    code += declarations;
++    code += "\nfloat4 main(PS_INPUT input) : SV_Target\n{\n"
++            "    float4 c = input.col * texture0.Sample(sampler0, input.uv);\n";
++    if (now == Linear)
++        code += "    c.rgb = toLinear(c.rgb);\n";
++    else if (now == LinearHdr)
++        code += "    c.rgb = toLinear(c.rgb) * (203.0 / 80.0);\n";
++    else if (now == Pq)
++        code += "    float3 l = toLinear(c.rgb);\n"
++                "    float3 w = float3(dot(l, float3(0.6274, 0.3293, 0.0433)), dot(l, float3(0.0691, 0.9195, 0.0114)),\n"
++                "                      dot(l, float3(0.0164, 0.0880, 0.8956)));\n"
++                "    float3 y = pow(abs(w * (203.0 / 10000.0)), 0.1593017578125);\n"
++                "    c.rgb = pow(abs((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y)), 78.84375);\n";
++    code += "    return c;\n}\n";
++    return code;
++}
++} // namespace OptiShadeMenuOutput
+diff --git a/OptiScaler/menu/menu_common.cpp b/OptiScaler/menu/menu_common.cpp
+index 22555f5..30cf4d5 100644
+--- a/OptiScaler/menu/menu_common.cpp
++++ b/OptiScaler/menu/menu_common.cpp
+@@ -2,6 +2,7 @@
+ #include <dlssnr/DlssNr_MenuOverlay.h>
+ #include "menu_common.h"
+ #include "optishade_menu_host.h" // OptiShade
++#include <misc/optishade_menu_output.h> // OptiShade
+ #if defined(OPTISCALER_RTX40_MFG)
+ #include <framegen/dlssg/MfgUnlock.h>
+ #endif
+@@ -1019,6 +1020,10 @@ static ImVec4 legacyHdrToneMap(const ImVec4& color)
+ 
+ static ImVec4 toneMapColor(const ImVec4& color)
+ {
++    // OptiShade: converted where the menu is drawn instead (misc/optishade_menu_output.h).
++    if (OptiShadeMenuOutput::mode.load() != OptiShadeMenuOutput::Sdr)
++        return color;
++
+     const auto mode = getUiTargetMode();
+ 
+     switch (mode)
+diff --git a/OptiScaler/menu/menu_overlay_dx.cpp b/OptiScaler/menu/menu_overlay_dx.cpp
+index 1bc1cd0..4be2297 100644
+--- a/OptiScaler/menu/menu_overlay_dx.cpp
++++ b/OptiScaler/menu/menu_overlay_dx.cpp
+@@ -1,4 +1,5 @@
+ #include "pch.h"
++#include <misc/optishade_menu_output.h>
+ #include "menu_overlay_base.h"
+ #include "menu_overlay_dx.h"
+ 
+@@ -41,6 +42,22 @@ static UINT64 g_menuDraws = 0;     // draws submitted; the fence's value for the
+ static UINT64 g_menuWaits = 0;     // draws whose memory the GPU was still using
+ static UINT64 g_menuSkipped = 0;   // ...and was still using after the wait, so nothing was drawn
+ 
++// OptiShade: what kind of picture the menu is drawn on. True when that changed.
++static bool MenuOutputChanged(IDXGISwapChain* swapChain)
++{
++    DXGI_SWAP_CHAIN_DESC desc {};
++    if (swapChain->GetDesc(&desc) != S_OK)
++        return false;
++    const auto& state = State::Instance();
++    int mode = OptiShadeMenuOutput::Sdr;
++    if (desc.BufferDesc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT)
++        mode = state.hdrOutputActive ? OptiShadeMenuOutput::LinearHdr : OptiShadeMenuOutput::Linear;
++    else if (desc.BufferDesc.Format == DXGI_FORMAT_R10G10B10A2_UNORM && state.outputColorSpace.valid &&
++             state.outputColorSpace.transfer == ColorTransfer::PQ)
++        mode = OptiShadeMenuOutput::Pq;
++    return OptiShadeMenuOutput::mode.exchange(mode) != mode;
++}
++
+ static bool MenuMemoryFree(ID3D12Device* device)
+ {
+     if (g_menuFence == nullptr)
+@@ -283,6 +300,9 @@ static void RenderImGui_DX11(IDXGISwapChain* pSwapChain)
+ 
+         if (ImGui::GetCurrentContext() && g_pd3dRenderTarget)
+         {
++            if (MenuOutputChanged(pSwapChain))
++                ImGui_ImplDX11_InvalidateDeviceObjects();
++
+             ImGui_ImplDX11_NewFrame();
+             ImGui_ImplWin32_NewFrame();
+ 
+@@ -478,6 +498,16 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
+                 return;
+             }
+ 
++            if (MenuOutputChanged(pSwapChain))
++            {
++                // The drawing pipeline is made again, once the GPU is done with the old one.
++                if (g_menuFence->GetCompletedValue() < g_menuDraws &&
++                    g_menuFence->SetEventOnCompletion(g_menuDraws, g_menuFenceEvent) == S_OK)
++                    WaitForSingleObject(g_menuFenceEvent, 1000);
++                LOG_INFO("Menu output: {}", OptiShadeMenuOutput::mode.load());
++                ImGui_ImplDX12_InvalidateDeviceObjects();
++            }
++
+             ImGui_ImplDX12_NewFrame();
+ 
+             if (MenuOverlayBase::RenderMenu())

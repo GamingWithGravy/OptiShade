@@ -1,0 +1,18 @@
+{
+  "id": "nvapi-sdk",
+  "displayName": "NVIDIA NVAPI SDK (build only)",
+  "role": "Headers and the static nvapi64.lib that OptiShade NVIDIA Settings.exe is built with, to read and change one game's NVIDIA driver profile. Build input only: nothing from it is shipped except what is linked into that helper.",
+  "upstream": {
+    "project": "NVIDIA NVAPI SDK (R620 Developer SDK)",
+    "author": "NVIDIA Corporation",
+    "repository": "https://github.com/NVIDIA/nvapi.git",
+    "tag": "v620.0-developer",
+    "commit": "51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e",
+    "licence": "MIT (see licences/)",
+    "note": "The repository has no release tags; this is the R620 Developer SDK commit of 2026-11-10."
+  },
+  "build": { "status": "source-pin", "outputs": [], "artifacts": [] },
+  "optishadeChanges": [
+    { "id": "unmodified", "kind": "none", "summary": "Used as published; fetched at the pinned commit by scripts/fetch-nvapi-sdk.cjs." }
+  ]
+}

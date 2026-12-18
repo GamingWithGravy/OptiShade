@@ -1,0 +1,16 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -2570,8 +2570,10 @@ static NVSDK_NGX_Result SafeNgxInit12(const wchar_t *data_path, ID3D12Device *de
+     if (g_opti.present && !opti_first_call_delay_done)
+     {
+         opti_first_call_delay_done = true;
+-        Log("[feed] OptiScaler is mapped; allowing 1500 ms for its asynchronous nvngx redirect before the first NGX call");
+-        Sleep(1500);
++        // OptiShade: Fusion Engine answers from the moment it is loaded. A pause here would stop the frames.
++        const HMODULE fusion = g_opti.module[0] ? GetModuleHandleA(g_opti.module) : nullptr;
++        if (fusion == nullptr || GetProcAddress(fusion, "OptiShadeFeedWrapped") == nullptr)
++            Sleep(1500);
+         Log("[feed] OptiScaler redirect grace finished; the requirements fingerprint below verifies which implementation answered");
+     }
+     // And what NGX says it supports on this adapter, before the attempt rather than only

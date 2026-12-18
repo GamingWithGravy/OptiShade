@@ -1,0 +1,8 @@
+{
+  "name": "@optishade/i18n",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "main": "src/index.cjs",
+  "description": "OptiShade's languages: the list, one file of strings per language keyed by the English, plurals, and the checks every translation passes."
+}

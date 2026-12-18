@@ -1,0 +1,89 @@
+diff --git a/source/dxgi/dxgi.cpp b/source/dxgi/dxgi.cpp
+--- a/source/dxgi/dxgi.cpp
++++ b/source/dxgi/dxgi.cpp
+@@ -418,6 +418,39 @@
+ 		(wcscmp(name, L"OptiShadeVulkanHost") == 0 || wcscmp(name, L"OptiShadeHiddenHost") == 0);
+ }
+ 
++// OptiShade: a second window of the game with a picture of its own (a panel popped out of the game's window, a tool
++// window), smaller than the game's own while that is still shown: its swap chain is left as Windows made it, with no
++// effects runtime. Effects, the menu and every add-on belong to the game's own picture; a second runtime ran all of
++// them a second time on the game's device for the other window (Microsoft Flight Simulator 2024's pop-out panels froze
++// the game). The same rule as Fusion Engine's (OptiShadeSecondWindow).
++static HWND s_optishade_game_window = nullptr;
++static bool is_second_window(HWND window, UINT width, UINT height)
++{
++	if (window == nullptr)
++		return false;
++	// A size of 0 means the window's own.
++	if (RECT own = {}; (width == 0 || height == 0) && GetClientRect(window, &own))
++	{
++		width = static_cast<UINT>(own.right - own.left);
++		height = static_cast<UINT>(own.bottom - own.top);
++	}
++	const HWND game = s_optishade_game_window;
++	RECT was = {};
++	if (game != nullptr && game != window && IsWindow(game) && IsWindowVisible(game) && GetClientRect(game, &was) &&
++		static_cast<UINT64>(width) * height < static_cast<UINT64>(was.right - was.left) * static_cast<UINT64>(was.bottom - was.top))
++	{
++		reshade::log::message(reshade::log::level::warning, "A second window of the game (%p, %ux%u) gets a picture of its own: no effects there.", window, width, height);
++		return true;
++	}
++	return false;
++}
++// The game's window: the one its effects runtime was made for.
++static void remember_game_window(HWND window)
++{
++	if (window != nullptr)
++		s_optishade_game_window = window;
++}
++
+ HRESULT STDMETHODCALLTYPE IDXGIFactory_CreateSwapChain_Impl(IDXGIFactory *pFactory, IUnknown *pDevice, DXGI_SWAP_CHAIN_DESC *pDesc, IDXGISwapChain **ppSwapChain, decltype(&IDXGIFactory_CreateSwapChain) trampoline)
+ {
+ 	reshade::log::message(
+@@ -431,7 +464,7 @@
+ 	com_ptr<IUnknown> device_proxy;
+ 	const reshade::api::device_api direct3d_version = query_device(pDevice, device_proxy);
+ 
+-	if (is_hidden_host(pDesc->OutputWindow))
++	if (is_hidden_host(pDesc->OutputWindow) || is_second_window(pDesc->OutputWindow, pDesc->BufferDesc.Width, pDesc->BufferDesc.Height))
+ 	{
+ 		g_in_dxgi_runtime = true;
+ 		const HRESULT hidden_hr = trampoline(pFactory, pDevice, pDesc, ppSwapChain);
+@@ -452,7 +485,10 @@
+ 		return hr;
+ 	}
+ 
++	const IDXGISwapChain *const made = *ppSwapChain;
+ 	init_swapchain_proxy(pFactory, direct3d_version, device_proxy, *ppSwapChain, desc.BufferUsage, sync_interval, *pDesc, modified);
++	if (*ppSwapChain != made) // OptiShade: an effects runtime was made for it
++		remember_game_window(pDesc->OutputWindow);
+ 
+ 	return hr;
+ }
+@@ -480,7 +516,7 @@
+ 	com_ptr<IUnknown> device_proxy;
+ 	const reshade::api::device_api direct3d_version = query_device(pDevice, device_proxy);
+ 
+-	if (is_hidden_host(hWnd))
++	if (is_hidden_host(hWnd) || is_second_window(hWnd, pDesc->Width, pDesc->Height))
+ 	{
+ 		g_in_dxgi_runtime = true;
+ 		const HRESULT hidden_hr = trampoline(pFactory, pDevice, hWnd, pDesc, pFullscreenDesc, pRestrictToOutput, ppSwapChain);
+@@ -510,6 +546,7 @@
+ 		return hr;
+ 	}
+ 
++	const IDXGISwapChain1 *const made = *ppSwapChain;
+ 	init_swapchain_proxy(pFactory, direct3d_version, device_proxy, *ppSwapChain, desc.BufferUsage, sync_interval,
+ 		DXGI_SWAP_CHAIN_DESC {
+ 			{ pDesc->Width, pDesc->Height, pFullscreenDesc != nullptr ? pFullscreenDesc->RefreshRate : DXGI_RATIONAL {}, pDesc->Format, DXGI_MODE_SCANLINE_ORDER_UNSPECIFIED, pDesc->Scaling == DXGI_SCALING_ASPECT_RATIO_STRETCH ? DXGI_MODE_SCALING_CENTERED : DXGI_MODE_SCALING_STRETCHED },
+@@ -521,6 +558,8 @@
+ 			pDesc->SwapEffect,
+ 			pDesc->Flags
+ 		}, modified);
++	if (*ppSwapChain != made) // OptiShade: an effects runtime was made for it
++		remember_game_window(hWnd);
+ 
+ 	return hr;
+ }
