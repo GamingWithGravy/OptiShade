@@ -1,0 +1,56 @@
+{
+  "id": "framegen-runtime",
+  "displayName": "OptiMFG — frame generation runtime",
+  "upstream": {
+    "project": "MFG-Unlocker",
+    "repository": "https://github.com/dashdogy/MFG-Unlocker.git",
+    "tag": "v1.7.3",
+    "commit": "753953773d4925bece82f92f191d0747b9973105",
+    "licence": "MIT",
+    "tagObject": "10c1a34edc9eb44d2d6a73aaaaa8f0ef422c6814",
+    "releaseAsset": {
+      "name": "MFGUnlocker-v1.7.3.zip",
+      "url": "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.7.3/MFGUnlocker-v1.7.3.zip",
+      "bytes": 5365303,
+      "sha256": "004a22747fd00aa0ea906b5d9a6f2f7ef35578631b7f3849da73cba811cd1222",
+      "contentSha256": {
+        "MFGUnlocker.dll": "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c"
+      }
+    }
+  },
+  "releases": [
+    {
+      "version": "1.7.3",
+      "tag": "v1.7.3",
+      "commit": "753953773d4925bece82f92f191d0747b9973105",
+      "zip": {
+        "name": "MFGUnlocker-v1.7.3.zip",
+        "url": "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.7.3/MFGUnlocker-v1.7.3.zip",
+        "bytes": 5365303,
+        "sha256": "004a22747fd00aa0ea906b5d9a6f2f7ef35578631b7f3849da73cba811cd1222"
+      },
+      "dll": {
+        "name": "MFGUnlocker.dll",
+        "bytes": 15880704,
+        "sha256": "ae31d1d40ad47c017e7a61c94b40ee828475ebc544bf4a84711c70b7fa46db7c"
+      }
+    },
+    {
+      "version": "1.7.0",
+      "tag": "v1.7.0",
+      "commit": "b97deee1ea58d9b3d8b318041c89d6f9d27eb959",
+      "zip": {
+        "name": "MFGUnlocker-v1.7.0.zip",
+        "url": "https://github.com/dashdogy/MFG-Unlocker/releases/download/v1.7.0/MFGUnlocker-v1.7.0.zip",
+        "bytes": 4842619,
+        "sha256": "5bd19d03288e1ece1d0bb2030ac072b36758045028da192044dcaad73fd901dd"
+      },
+      "dll": {
+        "name": "MFGUnlocker.dll",
+        "bytes": 14445568,
+        "sha256": "e6b6e6b70a6ed3af839c9647a32fc22660ae6b2d655062c5c072246c91fc10c7"
+      }
+    }
+  ],
+  "distribution": "fetch-from-author"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "standard",
+  "kind": "effect-pack",
+  "displayName": "Standard effects",
+  "upstream": {
+    "project": "reshade-shaders (slim)",
+    "repository": "https://github.com/crosire/reshade-shaders.git",
+    "branch": "slim",
+    "commit": "fd0022170615ce0d8162d219bff07232fa6dd84f",
+    "licence": "Per-file licences (see licences/ and each shader's header)"
+  },
+  "distribution": "fetch-from-author"
+}

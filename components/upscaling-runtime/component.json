@@ -1,0 +1,12 @@
+{
+  "id": "upscaling-runtime",
+  "displayName": "Fusion Engine — upscaling runtime",
+  "upstream": {
+    "project": "OptiScaler-DLSSNR-PreSR-Multipass (fork of OptiScaler)",
+    "repository": "https://github.com/wilsjo2/OptiScaler-DLSSNR-PreSR-Multipass.git",
+    "tag": "v0.8.91",
+    "commit": "f45ccf3a761df91450959d325ac0166cba5364c9",
+    "licence": "GPL-3.0",
+    "tagObject": "e7e11c6921b7f1ea711704d7b359b70d296d17f6"
+  }
+}

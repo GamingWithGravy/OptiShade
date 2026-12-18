@@ -1,0 +1,13 @@
+{
+  "id": "anagrama",
+  "kind": "effect-pack",
+  "displayName": "The Anagrama Collection",
+  "upstream": {
+    "project": "nullfrctl reshade-shaders",
+    "repository": "https://github.com/nullfrctl/reshade-shaders.git",
+    "branch": "main",
+    "commit": "3291901b39693b310fa4bf286dcc4e0495759021",
+    "licence": "None stated (All Rights Reserved, see licences/README)"
+  },
+  "distribution": "fetch-from-author"
+}

@@ -1,0 +1,22 @@
+{
+  "id": "dlssg-compat",
+  "displayName": "DLSS frame generation for RTX 20 and 30",
+  "attribution": "dlssg_for_sm86 by sdli1995",
+  "attributionUrl": "https://github.com/sdli1995/dlssg_for_sm86",
+  "version": "0.4.2",
+  "upstream": {
+    "project": "dlssg_for_sm86",
+    "author": "sdli1995",
+    "repository": "https://github.com/sdli1995/dlssg_for_sm86.git",
+    "tag": "v0.4.2",
+    "releaseTag": "0.4.2",
+    "commit": "e2c2fafa24a2ff1731b1c8a3eb76bba4c7f00fb5",
+    "licence": "MIT (see licences/); the NVIDIA frame generation runtime it carries is NVIDIA's signed file under NVIDIA's terms"
+  },
+  "archive": {
+    "url": "https://github.com/sdli1995/dlssg_for_sm86/releases/download/0.4.2/dlssg-release-0.4.2-x64.zip",
+    "bytes": 89769758,
+    "sha256": "492bbd0c8429af27cf74dabcd51f733c56993d0e2ccf176c503c19ef090b2133"
+  },
+  "distribution": "fetch-from-author"
+}

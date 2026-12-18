@@ -1,0 +1,10 @@
+{
+  "id": "fusion-cinema",
+  "kind": "effect-pack",
+  "displayName": "Fusion Cinema",
+  "upstream": {
+    "project": "Fusion Cinema (OptiShade)",
+    "commit": "local",
+    "licence": "GPL-3.0 (see licences/)"
+  }
+}

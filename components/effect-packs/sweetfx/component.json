@@ -1,0 +1,13 @@
+{
+  "id": "sweetfx",
+  "kind": "effect-pack",
+  "displayName": "SweetFX",
+  "upstream": {
+    "project": "SweetFX",
+    "repository": "https://github.com/CeeJayDK/SweetFX.git",
+    "branch": "master",
+    "commit": "93ddf39b357f5da534ed6d34ba4ec8cc7dcfa361",
+    "licence": "MIT (see licences/)"
+  },
+  "distribution": "fetch-from-author"
+}

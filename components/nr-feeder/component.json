@@ -1,0 +1,14 @@
+{
+  "id": "nr-feeder",
+  "displayName": "Neural rendering for games without DLSS",
+  "attribution": "DLSS5-Feeder by Jean-Laurent Rouzies",
+  "attributionUrl": "https://github.com/jlrouzies-fr/DLSS5-Feeder",
+  "upstream": {
+    "project": "DLSS5-Feeder",
+    "author": "Jean-Laurent Rouzies",
+    "repository": "https://github.com/jlrouzies-fr/DLSS5-Feeder.git",
+    "tag": "v2.0.0",
+    "commit": "9bd0af3dfe2d9e13537f737f45aea0daa97a6dcd",
+    "licence": "MIT (see licences/); portions from dlss5-dx11-bridge (MIT); MinHook (BSD-2-Clause); Dear ImGui (MIT)"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "optishade",
+  "version": "1.0.148",
+  "private": true,
+  "description": "OptiShade: downloads, licences and changes.",
+  "license": "SEE LICENSE IN LICENCES.md",
+  "engines": {
+    "node": ">=22 <25"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "id": "effects-runtime",
+  "displayName": "Fusion Engine — effects runtime",
+  "upstream": {
+    "project": "ReShade",
+    "repository": "https://github.com/crosire/reshade.git",
+    "tag": "v6.8.0",
+    "commit": "18deaa52de0c425a78b329e9cb3c497281cd00ec",
+    "licence": "BSD-3-Clause"
+  }
+}

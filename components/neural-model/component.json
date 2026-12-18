@@ -1,0 +1,56 @@
+{
+  "id": "neural-model",
+  "displayName": "Neural rendering model",
+  "attribution": "NVIDIA DLSS neural rendering model by NVIDIA Corporation",
+  "upstream": {
+    "project": "DLSS neural rendering model by NVIDIA Corporation, and an adapted build of it",
+    "repository": "https://github.com/grim-susemi/OptiScaler-Susemi.git",
+    "tag": "v10",
+    "releaseTag": "v10",
+    "commit": "8f387acad612e7ce8ea0b4811823d08f31e204db",
+    "licence": "NVIDIA's runtime file (NVIDIA RTX SDKs licence terms, see licences/). NVIDIA doesn't publish it on its own. The RTX 50 file is NVIDIA's, unchanged and signed by NVIDIA; the adapted one for older cards is downloaded on the user's PC from the GitHub release below."
+  },
+  "models": [
+    {
+      "id": "nvidia-310.9.16",
+      "label": "NVIDIA 310.9.16",
+      "families": [
+        50
+      ],
+      "signedByNvidia": true,
+      "experimental": false,
+      "version": "310.9.16",
+      "bytes": 266424944,
+      "sha256": "2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f",
+      "bundled": true,
+      "signer": "NVIDIA Corporation"
+    },
+    {
+      "id": "adapted-310.8.0",
+      "label": "Adapted 310.8.0 (experimental)",
+      "families": [
+        20,
+        30,
+        40
+      ],
+      "signedByNvidia": false,
+      "experimental": true,
+      "note": "NVIDIA's 310.8.0 model adapted by a third party to run on RTX 20, 30 and 40 cards. It was changed after NVIDIA signed it, so Windows reports its signature as not matching.",
+      "version": "310.8.0",
+      "source": {
+        "repository": "https://github.com/grim-susemi/OptiScaler-Susemi",
+        "tag": "v10",
+        "commit": "8f387acad612e7ce8ea0b4811823d08f31e204db"
+      },
+      "archive": {
+        "url": "https://github.com/grim-susemi/OptiScaler-Susemi/releases/download/v10/optiscaler-susemi-v10-bin64-bundle.zip",
+        "bytes": 133469129,
+        "sha256": "0de10c4db5780ff33be19d42fa1855d3370853cbdea4c04c7ff92e455159856a"
+      },
+      "entry": "package/candidate-susemi-v10/nvngx_dlssnr.dll",
+      "bytes": 165840496,
+      "sha256": "e67dee209320cdafe0e93e45675d7aa34323a53acc57a72b2e40a181581c989a"
+    }
+  ],
+  "distribution": "bundled-and-fetch-release-asset"
+}

@@ -1,0 +1,22 @@
+{
+  "id": "nvidia-runtime",
+  "displayName": "NVIDIA DLSS and Streamline",
+  "attribution": "NVIDIA DLSS and Streamline by NVIDIA Corporation",
+  "attributionUrl": "https://github.com/NVIDIA/DLSS",
+  "upstream": {
+    "project": "NVIDIA DLSS SDK",
+    "author": "NVIDIA Corporation",
+    "repository": "https://github.com/NVIDIA/DLSS.git",
+    "tag": "v310.9.16",
+    "commit": "9981c6350dc58c0ce21f024fd65e31e851c31689",
+    "licence": "NVIDIA RTX SDKs licence, which allows the runtime files to be distributed with applications (see licences/)"
+  },
+  "streamline": {
+    "project": "NVIDIA Streamline SDK",
+    "repository": "https://github.com/NVIDIA-RTX/Streamline.git",
+    "tag": "v2.14.16",
+    "commit": "625db07d4bca5abc67d781c42af7e7fb0761f1b6",
+    "licence": "MIT, with NVIDIA's NGX and Nsight licences for the files it carries (see licences/)"
+  },
+  "distribution": "fetch-from-vendor"
+}
