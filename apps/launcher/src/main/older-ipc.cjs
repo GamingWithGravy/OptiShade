@@ -6,7 +6,7 @@
 
 const path = require('node:path');
 const { ipcMain } = require('electron');
-const { listOf } = require('@optishade/previous-release');
+const { listOf, findInOwnProcess } = require('@optishade/previous-release');
 const { isGameRunning } = require('@optishade/game-installer');
 const { t } = require('@optishade/i18n');
 
@@ -15,7 +15,7 @@ const N_ = (text) => text;
 
 const WHAT = { remove: N_('Remove'), restore: N_('Put back'), look: N_('Keep look'), effect: N_('Keep effect'), snapshot: N_('Keep snapshot'), leave: N_('Leave') };
 
-function registerOlderHandlers({ older, library, guarded, requireTrustedRenderer }) {
+function registerOlderHandlers({ older, olderPaths, library, guarded, requireTrustedRenderer }) {
   const shown = new Map();
 
   const handle = (channel, handler) => {
@@ -63,12 +63,17 @@ function registerOlderHandlers({ older, library, guarded, requireTrustedRenderer
   }));
 
   // The old launcher itself, from Settings.
+  // Looked for in a process of its own: an old game record on a drive that's gone can't hold up the launcher.
+  let lastFound = null;
   handle('older:find-app', async () => {
-    const found = await older.find();
+    const found = await findInOwnProcess({ utilityProcess: require('electron').utilityProcess, paths: olderPaths });
+    lastFound = found;
     return { app: found.app ? { version: found.app.version, installed: Boolean(found.app.exe) } : null, games: found.games.map((game) => ({ name: game.name, folder: game.gameDir, state: game.state })) };
   });
   handle('older:remove-app', () => guarded(async () => {
-    const result = await older.removeApp();
+    // The games still to replace are known from the look above, so no game drive is read again here.
+    const waiting = !lastFound || lastFound.incomplete ? ['all'] : lastFound.games.map((game) => game.id);
+    const result = await older.removeApp({ waiting });
     if (['open', 'failed'].includes(result.status)) throw new Error(result.error);
     return { result };
   }));

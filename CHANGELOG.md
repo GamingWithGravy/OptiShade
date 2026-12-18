@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.148 (2026-12-18)
+
+- Fixed Setup stopping on "Getting Setup ready…" for anyone whose Windows user folder has a short name (long names, spaces or non-English letters): Setup didn't recognise its own window and ignored it. The launcher and uninstaller had the same check and are fixed too.
+- Fixed Setup getting stuck on "Getting Setup ready…" when the old OptiShade had been in games on a drive that's no longer there or asleep (a network drive or an unplugged disk). Setup now looks for the old version separately and never waits on those drives.
+
 ## 1.0.147 (2026-12-18)
 
 - Setup no longer gets stuck replacing an older OptiShade that is still running in the background: a new "Close it for me" button closes it for you.

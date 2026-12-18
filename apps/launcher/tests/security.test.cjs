@@ -45,7 +45,9 @@ test('preload exposes only named launcher operations and no filesystem API', () 
 
 test('main process accepts IPC only from its exact top-level launcher frame and never downloads', () => {
   assert.match(main, /event\.senderFrame\s*!==\s*event\.sender\.mainFrame/);
-  assert.match(main, /event\.senderFrame\.url\s*!==\s*allowedRendererUrl/);
+  // The launcher's own page, compared as a file (so a short-name path like C:\\Users\\ADMINI~1 still matches).
+  assert.match(main, /!isLauncherPage\(event\.senderFrame\.url\)/);
+  assert.match(main, /samePage\(rendererPath\)/);
   assert.doesNotMatch(main, /local-demo-systems|local-test-systems|game-preflight/);
   assert.match(main, /applyElectronPaths\(app, localPaths\)/);
   assert.match(main, /will-download', \(event\) => event\.preventDefault\(\)/);

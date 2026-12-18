@@ -9,10 +9,10 @@
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { BrowserWindow, dialog, ipcMain, shell } = require('electron');
+const { BrowserWindow, dialog, ipcMain, shell, utilityProcess } = require('electron');
 const setup = require('@optishade/app-setup');
 const { queryValue } = require('@optishade/win-registry');
-const { createPreviousRelease, listOf } = require('@optishade/previous-release');
+const { createPreviousRelease, findInOwnProcess, listOf } = require('@optishade/previous-release');
 const { t } = require('@optishade/i18n');
 
 // Marks text written into a table; it is translated where it's sent, with t().
@@ -20,6 +20,7 @@ const N_ = (text) => text;
 
 const rendererPath = path.join(__dirname, 'renderer', 'index.html');
 const rendererUrl = pathToFileURL(rendererPath).href;
+const isSetupPage = setup.samePage(rendererPath);
 
 const ACTION_TEXT = { remove: N_('Remove'), restore: N_('Put back the original'), look: N_('Keep (look)'), effect: N_('Keep (effects library)'), snapshot: N_('Keep (snapshot)'), leave: N_('Leave alone') };
 
@@ -51,7 +52,7 @@ function startSetup({ app, sourceDir, localPaths, language = null }) {
   log(`Setup ${app.getVersion()} started from ${sourceDir}`);
   const handle = (channel, handler) => {
     ipcMain.handle(channel, async (event, payload) => {
-      if (event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== rendererUrl) throw new Error('Not allowed.');
+      if (event.senderFrame !== event.sender.mainFrame || !isSetupPage(event.senderFrame.url)) throw new Error('Not allowed.');
       const started = Date.now();
       log(`${channel} ...`);
       try {
@@ -83,15 +84,22 @@ function startSetup({ app, sourceDir, localPaths, language = null }) {
     return { version: manifest.version, files: manifest.files.length, sizeMb: Math.round(manifest.files.reduce((sum, file) => sum + file.size, 0) / 1024 / 1024), targetDir: state.targetDir, existing, problem: await setup.checkInstallDir(state.targetDir, { sourceDir }) };
   });
 
+  // The look for an older OptiShade runs in a process of its own: a game folder on a drive that's gone or asleep can
+  // hang it, and that must never stop Setup (see findInOwnProcess).
+  const findOlderApart = () => findInOwnProcess({
+    utilityProcess,
+    paths: { localAppData: process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local'), desktopDir: app.getPath('desktop'), startMenuDir: path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'), root: localPaths.root },
+    onGame: (name) => window?.webContents.send('setup:scan-progress', { name }),
+    log,
+  });
+
   // The older OptiShade on this PC, with the exact list of what replacing it changes in each game.
   async function scanOlder() {
-    await older.recover().catch(() => {});
-    state.older = await older.find({
-      onGame: (name) => { log(`older: looking at ${name}`); window?.webContents.send('setup:scan-progress', { name }); },
-    });
+    state.older = await findOlderApart();
     for (const game of state.older.games.filter((item) => item.state !== 'found')) log(`older: ${game.name} ${game.state} (${game.gameDir})`);
     return {
       found: state.older.found,
+      incomplete: Boolean(state.older.incomplete),
       app: state.older.app ? { version: state.older.app.version, installed: Boolean(state.older.app.exe) } : null,
       games: state.older.games.map((game) => ({
         id: game.id,
@@ -137,7 +145,8 @@ function startSetup({ app, sourceDir, localPaths, language = null }) {
       for (const game of state.older.games.filter((item) => item.state === 'drive-missing')) games.push({ name: game.name, folder: game.gameDir, status: 'drive-missing', error: t('Its drive isn\'t connected.'), looks: 0, snapshots: 0, effects: 0, restored: 0, left: [] });
       for (const game of state.older.games.filter((item) => item.state === 'slow')) games.push({ name: game.name, folder: game.gameDir, status: 'slow', error: t('Its folder took too long to answer. Replace the older OptiShade there later from OptiShade.'), looks: 0, snapshots: 0, effects: 0, restored: 0, left: [] });
       window?.webContents.send('setup:replacing', { done: list.length, total: list.length, name: t('the old launcher') });
-      const launcher = await older.removeApp().catch((error) => ({ status: 'failed', error: error.message, left: [] }));
+      // Games still to be replaced later are known from the look above: their drives aren't touched again here.
+      const launcher = await older.removeApp({ waiting: state.older.incomplete ? ['all'] : state.older.games.filter((game) => game.state !== 'found').map((game) => game.id).concat(games.filter((game) => !['replaced', 'nothing'].includes(game.status)).map((game) => state.older.games.find((item) => item.gameDir === game.folder)?.id).filter(Boolean)) }).catch((error) => ({ status: 'failed', error: error.message, left: [] }));
       state.replaced = { games, launcher: { status: launcher.status, error: launcher.error || null, left: launcher.left || [] } };
       return { replaced: state.replaced };
     } finally {
@@ -204,7 +213,7 @@ function startSetup({ app, sourceDir, localPaths, language = null }) {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', (event, url) => { if (url !== rendererUrl) event.preventDefault(); });
+  window.webContents.on('will-navigate', (event, url) => { if (!isSetupPage(url)) event.preventDefault(); });
   window.once('ready-to-show', () => window.show());
   void window.loadFile(rendererPath);
   return window;

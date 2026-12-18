@@ -199,7 +199,7 @@
     },
     "A failed first install leaves nothing behind, and a failed update keeps the version you had. You can safely try again.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:155"
+        "apps/setup/src/renderer/setup.js:156"
       ],
       "app": true
     },
@@ -369,7 +369,7 @@
     },
     "About {size} MB. No administrator rights needed.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:110"
+        "apps/setup/src/renderer/setup.js:111"
       ],
       "app": true
     },
@@ -1008,8 +1008,8 @@
     "Back": {
       "where": [
         "apps/launcher/src/renderer/tour-view.js:244",
-        "apps/setup/src/renderer/setup.js:80",
-        "apps/setup/src/renderer/setup.js:125"
+        "apps/setup/src/renderer/setup.js:81",
+        "apps/setup/src/renderer/setup.js:126"
       ],
       "app": true
     },
@@ -1413,7 +1413,7 @@
     },
     "Change…": {
       "where": [
-        "apps/setup/src/renderer/setup.js:116"
+        "apps/setup/src/renderer/setup.js:117"
       ],
       "app": true
     },
@@ -1442,7 +1442,7 @@
         "apps/launcher/src/renderer/overview-view.js:28",
         "apps/launcher/src/renderer/overview-view.js:51",
         "apps/launcher/src/renderer/overview-view.js:136",
-        "apps/setup/src/renderer/setup.js:80"
+        "apps/setup/src/renderer/setup.js:81"
       ],
       "app": true
     },
@@ -1726,7 +1726,7 @@
     },
     "Choose where to install OptiShade": {
       "where": [
-        "apps/setup/src/main.cjs:149"
+        "apps/setup/src/main.cjs:157"
       ],
       "app": true
     },
@@ -1900,7 +1900,7 @@
     },
     "Close it for me": {
       "where": [
-        "apps/setup/src/renderer/setup.js:80"
+        "apps/setup/src/renderer/setup.js:81"
       ],
       "app": true
     },
@@ -1930,7 +1930,7 @@
     },
     "Close the old OptiShade first ({programs}). Look for it in the tray by the clock, right-click it and choose Exit.": {
       "where": [
-        "apps/setup/src/main.cjs:129"
+        "apps/setup/src/main.cjs:136"
       ],
       "app": true
     },
@@ -1954,7 +1954,7 @@
     },
     "Close your games first. If anything can't be replaced, that game is put back exactly as it was and Setup tells you why.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:78"
+        "apps/setup/src/renderer/setup.js:79"
       ],
       "app": true
     },
@@ -1999,7 +1999,7 @@
     },
     "Closing…": {
       "where": [
-        "apps/setup/src/renderer/setup.js:267"
+        "apps/setup/src/renderer/setup.js:268"
       ],
       "app": true
     },
@@ -2947,7 +2947,7 @@
     },
     "Desktop": {
       "where": [
-        "apps/setup/src/renderer/setup.js:121"
+        "apps/setup/src/renderer/setup.js:122"
       ],
       "app": true
     },
@@ -5226,7 +5226,7 @@
     "Install OptiShade": {
       "where": [
         "apps/launcher/src/renderer/install-view.js:170",
-        "apps/setup/src/renderer/setup.js:105"
+        "apps/setup/src/renderer/setup.js:106"
       ],
       "app": true
     },
@@ -5294,7 +5294,7 @@
     },
     "Install folder": {
       "where": [
-        "apps/setup/src/renderer/setup.js:115"
+        "apps/setup/src/renderer/setup.js:116"
       ],
       "app": true
     },
@@ -5365,7 +5365,7 @@
     "Installing": {
       "where": [
         "apps/launcher/src/renderer/tour-view.js:130",
-        "apps/setup/src/renderer/setup.js:132"
+        "apps/setup/src/renderer/setup.js:133"
       ],
       "app": true
     },
@@ -5396,7 +5396,7 @@
     "Installing OptiShade…": {
       "where": [
         "apps/launcher/src/renderer/renderer.js:629",
-        "apps/setup/src/renderer/setup.js:133"
+        "apps/setup/src/renderer/setup.js:134"
       ],
       "app": true
     },
@@ -5627,7 +5627,7 @@
     },
     "Its drive isn't connected.": {
       "where": [
-        "apps/setup/src/main.cjs:137"
+        "apps/setup/src/main.cjs:144"
       ],
       "app": true
     },
@@ -5639,7 +5639,7 @@
     },
     "Its folder took too long to answer. Replace the older OptiShade there later from OptiShade.": {
       "where": [
-        "apps/setup/src/main.cjs:138"
+        "apps/setup/src/main.cjs:145"
       ],
       "app": true
     },
@@ -5954,7 +5954,7 @@
     },
     "Left in place: {files}": {
       "where": [
-        "apps/setup/src/renderer/setup.js:102"
+        "apps/setup/src/renderer/setup.js:103"
       ],
       "app": true
     },
@@ -7358,7 +7358,7 @@
         "apps/launcher/src/renderer/tour-view.js:24",
         "apps/launcher/src/renderer/tour-view.js:244",
         "apps/setup/src/renderer/setup.js:55",
-        "apps/setup/src/renderer/setup.js:80"
+        "apps/setup/src/renderer/setup.js:81"
       ],
       "app": true
     },
@@ -7370,7 +7370,7 @@
     },
     "No": {
       "where": [
-        "apps/setup/src/renderer/setup.js:187"
+        "apps/setup/src/renderer/setup.js:188"
       ],
       "app": true
     },
@@ -7745,7 +7745,7 @@
     },
     "Not finished.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:101"
+        "apps/setup/src/renderer/setup.js:102"
       ],
       "app": true
     },
@@ -7825,7 +7825,8 @@
     },
     "Not looked at": {
       "where": [
-        "apps/setup/src/renderer/setup.js:76"
+        "apps/setup/src/renderer/setup.js:76",
+        "apps/setup/src/renderer/setup.js:77"
       ],
       "app": true
     },
@@ -8383,13 +8384,13 @@
     },
     "Open OptiShade": {
       "where": [
-        "apps/setup/src/renderer/setup.js:148"
+        "apps/setup/src/renderer/setup.js:149"
       ],
       "app": true
     },
     "Open OptiShade, pick a game and press Install. Then start the game and press {key} to open the OptiShade menu.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:146"
+        "apps/setup/src/renderer/setup.js:147"
       ],
       "app": true
     },
@@ -8694,7 +8695,7 @@
     },
     "OptiShade Setup": {
       "where": [
-        "apps/setup/src/main.cjs:203",
+        "apps/setup/src/main.cjs:211",
         "apps/setup/src/renderer/index.html"
       ],
       "app": true
@@ -8891,7 +8892,7 @@
     },
     "OptiShade is installed": {
       "where": [
-        "apps/setup/src/renderer/setup.js:143"
+        "apps/setup/src/renderer/setup.js:144"
       ],
       "app": true
     },
@@ -8957,7 +8958,7 @@
     },
     "OptiShade is updated": {
       "where": [
-        "apps/setup/src/renderer/setup.js:143"
+        "apps/setup/src/renderer/setup.js:144"
       ],
       "app": true
     },
@@ -9001,7 +9002,7 @@
     },
     "OptiShade isn't installed in this folder.": {
       "where": [
-        "packages/app-setup/src/index.cjs:278"
+        "packages/app-setup/src/index.cjs:302"
       ],
       "app": true
     },
@@ -9029,7 +9030,7 @@
     },
     "OptiShade isn't installed yet.": {
       "where": [
-        "apps/setup/src/main.cjs:182"
+        "apps/setup/src/main.cjs:190"
       ],
       "app": true
     },
@@ -9048,7 +9049,7 @@
     },
     "OptiShade keeps its data (backups, reports and a record of what it installed) in {folder} in your user folder. To remove OptiShade later, use \"{uninstall}\" in the Start menu, OptiShade's Settings, or Windows' Apps & features.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:123"
+        "apps/setup/src/renderer/setup.js:124"
       ],
       "app": true
     },
@@ -9114,7 +9115,7 @@
     },
     "OptiShade will now download required additional files from the Official GitHub, would you like to continue?": {
       "where": [
-        "apps/setup/src/renderer/setup.js:202"
+        "apps/setup/src/renderer/setup.js:203"
       ],
       "app": true
     },
@@ -9132,7 +9133,7 @@
     },
     "OptiShade {version} is installed here. Setup updates it and keeps your games and settings.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:110"
+        "apps/setup/src/renderer/setup.js:111"
       ],
       "app": true
     },
@@ -9603,8 +9604,8 @@
     },
     "Preparing…": {
       "where": [
-        "apps/setup/src/renderer/setup.js:90",
-        "apps/setup/src/renderer/setup.js:136"
+        "apps/setup/src/renderer/setup.js:91",
+        "apps/setup/src/renderer/setup.js:137"
       ],
       "app": true
     },
@@ -9799,7 +9800,7 @@
     },
     "Putting your games back…": {
       "where": [
-        "apps/setup/src/renderer/setup.js:87"
+        "apps/setup/src/renderer/setup.js:88"
       ],
       "app": true
     },
@@ -10015,7 +10016,7 @@
     },
     "Refusing to remove {folder}: it isn't {product}'s data folder.": {
       "where": [
-        "packages/app-setup/src/index.cjs:300"
+        "packages/app-setup/src/index.cjs:324"
       ],
       "app": true
     },
@@ -10358,8 +10359,8 @@
     },
     "Replacing the older OptiShade": {
       "where": [
-        "apps/setup/src/renderer/setup.js:86",
-        "apps/setup/src/renderer/setup.js:98"
+        "apps/setup/src/renderer/setup.js:87",
+        "apps/setup/src/renderer/setup.js:99"
       ],
       "app": true
     },
@@ -11024,19 +11025,19 @@
     },
     "Setup couldn't finish": {
       "where": [
-        "apps/setup/src/renderer/setup.js:153"
+        "apps/setup/src/renderer/setup.js:154"
       ],
       "app": true
     },
     "Setup is already installing.": {
       "where": [
-        "apps/setup/src/main.cjs:163"
+        "apps/setup/src/main.cjs:171"
       ],
       "app": true
     },
     "Setup is already working.": {
       "where": [
-        "apps/setup/src/main.cjs:125"
+        "apps/setup/src/main.cjs:132"
       ],
       "app": true
     },
@@ -11092,7 +11093,7 @@
       "where": [
         "apps/launcher/src/renderer/keybinds-view.js:51",
         "apps/launcher/src/renderer/renderer.js:1037",
-        "apps/setup/src/renderer/setup.js:119",
+        "apps/setup/src/renderer/setup.js:120",
         "native/ingame-ui/src/page_settings.cpp:86"
       ],
       "app": true,
@@ -11301,7 +11302,7 @@
     },
     "Some of it couldn't be replaced": {
       "where": [
-        "apps/setup/src/renderer/setup.js:99"
+        "apps/setup/src/renderer/setup.js:100"
       ],
       "app": true
     },
@@ -11416,7 +11417,7 @@
     },
     "Start menu": {
       "where": [
-        "apps/setup/src/renderer/setup.js:120"
+        "apps/setup/src/renderer/setup.js:121"
       ],
       "app": true
     },
@@ -11545,7 +11546,7 @@
       "where": [
         "apps/setup/src/renderer/setup.js:42",
         "apps/setup/src/renderer/setup.js:70",
-        "apps/setup/src/renderer/setup.js:112"
+        "apps/setup/src/renderer/setup.js:113"
       ],
       "app": true
     },
@@ -11845,7 +11846,7 @@
     },
     "That folder isn't empty. Choose an empty folder or a new one.": {
       "where": [
-        "packages/app-setup/src/index.cjs:86"
+        "packages/app-setup/src/index.cjs:90"
       ],
       "app": true
     },
@@ -12340,6 +12341,12 @@
       ],
       "inGame": true
     },
+    "The games it was in couldn't all be checked in time (a drive that's gone or asleep). Replace the older OptiShade in them later from OptiShade.": {
+      "where": [
+        "apps/setup/src/renderer/setup.js:76"
+      ],
+      "app": true
+    },
     "The graphics card stopped responding while frame generation ran, so OptiShade turned it off for this game. To try again, turn it on in the menu at 2x first.": {
       "where": [
         "packages/game-installer/src/last-session.cjs:104"
@@ -12605,7 +12612,7 @@
     },
     "The old OptiShade is still running ({programs}). Setup can close it for you, or close it yourself from the tray by the clock.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:77"
+        "apps/setup/src/renderer/setup.js:78"
       ],
       "app": true
     },
@@ -12618,13 +12625,13 @@
     "The old launcher": {
       "where": [
         "apps/setup/src/renderer/setup.js:74",
-        "apps/setup/src/renderer/setup.js:102"
+        "apps/setup/src/renderer/setup.js:103"
       ],
       "app": true
     },
     "The older OptiShade was replaced in {count} game(s). Install OptiShade {version} in them from the Library. Your looks are already there.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:145"
+        "apps/setup/src/renderer/setup.js:146"
       ],
       "one": "The older OptiShade was replaced in {count} game(s). Install OptiShade {version} in them from the Library. Your looks are already there.",
       "app": true
@@ -12800,7 +12807,7 @@
     },
     "Their drive isn't connected, or didn't answer in time. Replace the older OptiShade there later from OptiShade.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:76"
+        "apps/setup/src/renderer/setup.js:77"
       ],
       "app": true
     },
@@ -12842,13 +12849,13 @@
     },
     "There isn't enough free space on {drive} for OptiShade: it needs about {needed} MB. Free up some space, or choose a folder on another drive, then try again.": {
       "where": [
-        "packages/app-setup/src/index.cjs:111"
+        "packages/app-setup/src/index.cjs:135"
       ],
       "app": true
     },
     "There isn't enough free space on {drive} for OptiShade: it needs about {needed} MB. It has {free} MB free. Free up some space, or choose a folder on another drive, then try again.": {
       "where": [
-        "packages/app-setup/src/index.cjs:112"
+        "packages/app-setup/src/index.cjs:136"
       ],
       "app": true
     },
@@ -12860,7 +12867,7 @@
     },
     "There's no older OptiShade to replace.": {
       "where": [
-        "apps/setup/src/main.cjs:124"
+        "apps/setup/src/main.cjs:131"
       ],
       "app": true
     },
@@ -13196,7 +13203,7 @@
     },
     "This is a preview from source: nothing can be installed.": {
       "where": [
-        "apps/setup/src/main.cjs:162"
+        "apps/setup/src/main.cjs:170"
       ],
       "app": true
     },
@@ -13310,7 +13317,7 @@
     },
     "Tick the box to agree first.": {
       "where": [
-        "apps/setup/src/main.cjs:161"
+        "apps/setup/src/main.cjs:169"
       ],
       "app": true
     },
@@ -13368,7 +13375,7 @@
         "apps/launcher/src/renderer/renderer.js:772",
         "apps/launcher/src/renderer/renderer.js:2196",
         "apps/launcher/src/renderer/renderer.js:2227",
-        "apps/setup/src/renderer/setup.js:105"
+        "apps/setup/src/renderer/setup.js:106"
       ],
       "app": true,
       "inGame": true
@@ -13706,7 +13713,7 @@
     "Update OptiShade": {
       "where": [
         "apps/launcher/src/renderer/install-view.js:170",
-        "apps/setup/src/renderer/setup.js:113"
+        "apps/setup/src/renderer/setup.js:114"
       ],
       "app": true
     },
@@ -14087,7 +14094,7 @@
     },
     "Version {version} · {count} files checked.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:144"
+        "apps/setup/src/renderer/setup.js:145"
       ],
       "one": "Version {version} · {count} files checked.",
       "app": true
@@ -14321,7 +14328,7 @@
     },
     "Where to install": {
       "where": [
-        "apps/setup/src/renderer/setup.js:113"
+        "apps/setup/src/renderer/setup.js:114"
       ],
       "app": true
     },
@@ -14405,13 +14412,13 @@
     },
     "Windows blocked {file} ({code}). Close OptiShade and try again; if it keeps happening, your antivirus may be holding it.": {
       "where": [
-        "packages/app-setup/src/index.cjs:203"
+        "packages/app-setup/src/index.cjs:227"
       ],
       "app": true
     },
     "Windows blocked {file} ({code}). Your antivirus may have locked or removed it: check your antivirus quarantine (Windows Security > Protection history with Microsoft Defender).": {
       "where": [
-        "packages/app-setup/src/index.cjs:181"
+        "packages/app-setup/src/index.cjs:205"
       ],
       "app": true
     },
@@ -14617,7 +14624,7 @@
     },
     "Yes": {
       "where": [
-        "apps/setup/src/renderer/setup.js:187"
+        "apps/setup/src/renderer/setup.js:188"
       ],
       "app": true
     },
@@ -14647,7 +14654,7 @@
     },
     "You can install OptiShade now and replace the older one in these games later. OptiShade marks them \"Older OptiShade\" and replaces it with one button.": {
       "where": [
-        "apps/setup/src/renderer/setup.js:103"
+        "apps/setup/src/renderer/setup.js:104"
       ],
       "app": true
     },
@@ -15809,7 +15816,7 @@
     },
     "the old launcher": {
       "where": [
-        "apps/setup/src/main.cjs:139"
+        "apps/setup/src/main.cjs:146"
       ],
       "app": true
     },
@@ -16291,7 +16298,7 @@
     },
     "{done} of {total} files copied and checked": {
       "where": [
-        "apps/setup/src/renderer/setup.js:136"
+        "apps/setup/src/renderer/setup.js:137"
       ],
       "app": true
     },
@@ -16401,7 +16408,7 @@
     },
     "{file} couldn't be copied ({code}). Check the drive is working and try again.": {
       "where": [
-        "packages/app-setup/src/index.cjs:182"
+        "packages/app-setup/src/index.cjs:206"
       ],
       "app": true
     },
@@ -16425,13 +16432,13 @@
     },
     "{file} disappeared right after it was installed, so your antivirus removed it. Open your antivirus quarantine (Windows Security > Protection history with Microsoft Defender), allow it, then run Setup again.": {
       "where": [
-        "packages/app-setup/src/index.cjs:207"
+        "packages/app-setup/src/index.cjs:231"
       ],
       "app": true
     },
     "{file} disappeared while it was being installed, so your antivirus removed it. Open your antivirus quarantine (Windows Security > Protection history with Microsoft Defender), allow it, then run Setup again.": {
       "where": [
-        "packages/app-setup/src/index.cjs:185"
+        "packages/app-setup/src/index.cjs:209"
       ],
       "app": true
     },
@@ -16493,7 +16500,7 @@
     },
     "{file} is damaged in this copy of OptiShade. Download it again.": {
       "where": [
-        "packages/app-setup/src/index.cjs:186"
+        "packages/app-setup/src/index.cjs:210"
       ],
       "app": true
     },
@@ -16541,7 +16548,7 @@
     },
     "{file} is missing from this copy of OptiShade. If your antivirus removed it, check your antivirus quarantine (Windows Security > Protection history with Microsoft Defender), then download OptiShade again.": {
       "where": [
-        "packages/app-setup/src/index.cjs:180"
+        "packages/app-setup/src/index.cjs:204"
       ],
       "app": true
     },
@@ -16553,7 +16560,7 @@
     },
     "{file} is open. Close OptiShade, then try again.": {
       "where": [
-        "packages/app-setup/src/index.cjs:157"
+        "packages/app-setup/src/index.cjs:181"
       ],
       "app": true
     },

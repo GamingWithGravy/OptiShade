@@ -374,4 +374,6 @@ async function refreshInstall({ targetDir, desktop }) {
 const { createDesktop } = require('./desktop.cjs');
 const { KEY: UNINSTALL_KEY } = require('./uninstall-entry.cjs');
 
-module.exports = { freeSpace, PRODUCT, UNINSTALL_KEY, createDesktop, defaultInstallDir, readManifest, readInstall, checkInstallDir, installApp, refreshInstall, uninstallApp, removalPlan, scheduleRemoval, MANIFEST, RECEIPT };
+const { samePage } = require('./same-page.cjs');
+
+module.exports = { samePage, freeSpace, PRODUCT, UNINSTALL_KEY, createDesktop, defaultInstallDir, readManifest, readInstall, checkInstallDir, installApp, refreshInstall, uninstallApp, removalPlan, scheduleRemoval, MANIFEST, RECEIPT };

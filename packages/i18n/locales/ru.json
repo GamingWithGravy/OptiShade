@@ -3167,6 +3167,7 @@
     "Not looked at": "Не проверены",
     "Their drive isn't connected, or didn't answer in time. Replace the older OptiShade there later from OptiShade.": "Их диск не подключён или не ответил вовремя. Замените там старый OptiShade позже из OptiShade.",
     "This is taking longer than usual.": "Это занимает больше времени, чем обычно.",
-    "This is taking longer than usual. You can carry on: any game it hasn't looked at yet can have its older OptiShade replaced later from OptiShade.": "Это занимает больше времени, чем обычно. Можно продолжить: в играх, которые ещё не проверены, старый OptiShade можно заменить позже из OptiShade."
+    "This is taking longer than usual. You can carry on: any game it hasn't looked at yet can have its older OptiShade replaced later from OptiShade.": "Это занимает больше времени, чем обычно. Можно продолжить: в играх, которые ещё не проверены, старый OptiShade можно заменить позже из OptiShade.",
+    "The games it was in couldn't all be checked in time (a drive that's gone or asleep). Replace the older OptiShade in them later from OptiShade.": "Не все игры, в которых он был, удалось проверить вовремя (диск отсутствует или спит). Замените в них старый OptiShade позже из OptiShade."
   }
 }

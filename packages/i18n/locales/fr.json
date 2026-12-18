@@ -2989,6 +2989,7 @@
     "Not looked at": "Non vérifiés",
     "Their drive isn't connected, or didn't answer in time. Replace the older OptiShade there later from OptiShade.": "Leur disque n'est pas connecté ou n'a pas répondu à temps. Remplacez l'ancien OptiShade là-bas plus tard depuis OptiShade.",
     "This is taking longer than usual.": "Cela prend plus de temps que d'habitude.",
-    "This is taking longer than usual. You can carry on: any game it hasn't looked at yet can have its older OptiShade replaced later from OptiShade.": "Cela prend plus de temps que d'habitude. Vous pouvez continuer : l'ancien OptiShade des jeux pas encore vérifiés pourra être remplacé plus tard depuis OptiShade."
+    "This is taking longer than usual. You can carry on: any game it hasn't looked at yet can have its older OptiShade replaced later from OptiShade.": "Cela prend plus de temps que d'habitude. Vous pouvez continuer : l'ancien OptiShade des jeux pas encore vérifiés pourra être remplacé plus tard depuis OptiShade.",
+    "The games it was in couldn't all be checked in time (a drive that's gone or asleep). Replace the older OptiShade in them later from OptiShade.": "Les jeux où il se trouvait n'ont pas tous pu être vérifiés à temps (un disque absent ou en veille). Remplacez-y l'ancien OptiShade plus tard depuis OptiShade."
   }
 }

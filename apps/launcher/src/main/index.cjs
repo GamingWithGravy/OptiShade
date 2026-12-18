@@ -26,6 +26,8 @@ const { t, tn } = require('@optishade/i18n');
 
 const rendererPath = path.join(__dirname, '..', 'renderer', 'index.html');
 const allowedRendererUrl = pathToFileURL(rendererPath).href;
+// Compared as files, not address text (see packages/app-setup/src/same-page.cjs).
+const isLauncherPage = require('@optishade/app-setup').samePage(rendererPath);
 const projectRoot = path.resolve(__dirname, '..', '..', '..', '..');
 // Built runtimes: inside the package for a tester build, the build folder when run from source.
 const runtimesDir = app.isPackaged ? path.join(process.resourcesPath, 'runtimes') : path.join(projectRoot, 'delete when work is complete', 'runtime-builds');
@@ -50,7 +52,7 @@ let mainWindow = null;
 let language = null;
 
 function requireTrustedRenderer(event) {
-  if (event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== allowedRendererUrl) {
+  if (event.senderFrame !== event.sender.mainFrame || !isLauncherPage(event.senderFrame.url)) {
     throw new Error('Only the launcher window can do this.');
   }
 }
@@ -145,7 +147,7 @@ function createWindow() {
 
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', (event, url) => {
-    if (url !== allowedRendererUrl) event.preventDefault();
+    if (!isLauncherPage(url)) event.preventDefault();
   });
   window.webContents.on('will-attach-webview', (event) => event.preventDefault());
   window.once('ready-to-show', () => window.show());
@@ -215,13 +217,13 @@ async function startLauncher() {
   const installer = createInstaller({ dataDir: localPaths.userData });
   // Anything a crash or power cut left half done is put back before games are scanned.
   await installer.recoverInterrupted().catch(() => {});
-  const older = createPreviousRelease({
+  const olderPaths = {
     localAppData: process.env.LOCALAPPDATA || path.join(app.getPath('home'), 'AppData', 'Local'),
     desktopDir: app.getPath('desktop'),
     startMenuDir: path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Start Menu', 'Programs'),
     root: localPaths.root,
-    shell,
-  });
+  };
+  const older = createPreviousRelease({ ...olderPaths, shell });
   await older.recover().catch(() => {});
   if (app.isPackaged) await appSetup.refreshInstall({ targetDir: path.dirname(process.execPath), desktop: desktop() }).catch(() => {});
   const library = registerLibraryHandlers({ dataDir: localPaths.userData, requireTrustedRenderer, headsetView: fs.existsSync(path.join(runtimesDir, 'headset-view', 'OptiShadeView.asi')), readReceipt: installer.readReceipt, tempDir: localPaths.temp, logsDir: localPaths.logs, launcherSettings: language.settings });
@@ -231,7 +233,7 @@ async function startLauncher() {
   // A language change: plans are made again in it and the in-game menus follow it.
   language.onChange(async (code) => { library.forgetPlans(); await library.setMenuLanguage(code); });
   const installs = registerInstallHandlers({ installer, older, nvidia, runtimesDir, fetchedPacksDir: path.join(localPaths.root, 'effect-packs'), fetchedRuntimesDir: path.join(localPaths.root, 'runtimes'), updateStateFile, library, requireTrustedRenderer });
-  registerOlderHandlers({ older, library, guarded: installs.guarded, requireTrustedRenderer });
+  registerOlderHandlers({ older, olderPaths, library, guarded: installs.guarded, requireTrustedRenderer });
   isBusy = installs.isBusy;
   registerSupportHandlers({ installer, library, reportsDir: path.join(localPaths.root, 'reports'), libraryDir: path.join(localPaths.root, 'Effects Library'), launcherLogsDir: localPaths.logs, hardwareFile: path.join(localPaths.userData, 'hardware.json'), requireTrustedRenderer });
   registerGalleryHandlers({ installer, library, requireTrustedRenderer });
@@ -315,12 +317,12 @@ app.whenReady().then(async () => {
   session.defaultSession.on('will-download', (event) => event.preventDefault());
   // The language every window is drawn in (the launcher's settings; Setup can change it on its first screen). Read
   // before the lock, so the message below is in it too.
-  const rendererUrls = new Set([allowedRendererUrl, pathToFileURL(splashPath).href,
-    pathToFileURL(path.join(__dirname, '..', '..', '..', 'setup', 'src', 'renderer', 'index.html')).href,
-    pathToFileURL(path.join(__dirname, '..', '..', '..', 'uninstaller', 'src', 'renderer', 'index.html')).href]);
+  const isOwnPage = require('@optishade/app-setup').samePage(rendererPath, splashPath,
+    path.join(__dirname, '..', '..', '..', 'setup', 'src', 'renderer', 'index.html'),
+    path.join(__dirname, '..', '..', '..', 'uninstaller', 'src', 'renderer', 'index.html'));
   language = startLanguage({
     ipcMain, settingsFile: path.join(localPaths.userData, 'launcher-settings.json'), isPackaged: app.isPackaged, argv: process.argv,
-    isTrusted: (event) => event.senderFrame === event.sender.mainFrame && rendererUrls.has(event.senderFrame.url),
+    isTrusted: (event) => event.senderFrame === event.sender.mainFrame && isOwnPage(event.senderFrame.url),
   });
   if (!(await takeLock(mode === 'launcher' ? 4 : 20))) {
     if (mode !== 'launcher') {

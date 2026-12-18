@@ -185,7 +185,7 @@ function createPreviousRelease({ localAppData, desktopDir = null, startMenuDir =
    * Removes the old launcher itself. Its records of games that couldn't be replaced yet
    * stay where they are, so those can still be replaced later.
    */
-  async function removeApp() {
+  async function removeApp({ waiting: known = null } = {}) {
     const open = await openPrograms();
     if (open.length) return { status: 'open', open, error: t('Close the old OptiShade first ({programs}). Look for it in the tray by the clock.', { programs: open.join(', ') }) };
     const left = [];
@@ -224,12 +224,15 @@ function createPreviousRelease({ localAppData, desktopDir = null, startMenuDir =
 
     // Its data: records and backups are kept (a copy can't hurt); downloads and unpacked sessions go.
     if ((await kindOf(dataDir)) === 'folder') {
-      const waiting = [];
-      for (const item of await records()) {
-        if (item.record.Status === 'Restored') continue;
-        const there = await kindOf(item.gameDir);
-        // Still to be replaced: its drive isn't connected, or it couldn't be changed this time.
-        if (there || !(await kindOf(path.parse(item.gameDir).root))) waiting.push(item.id);
+      // Records of games still to be replaced (given by Setup's look, so no game drive is read again here; or found now).
+      const waiting = known ? [...known] : [];
+      if (!known) {
+        for (const item of await records()) {
+          if (item.record.Status === 'Restored') continue;
+          const there = await kindOf(item.gameDir);
+          // Still to be replaced: its drive isn't connected, or it couldn't be changed this time.
+          if (there || !(await kindOf(path.parse(item.gameDir).root))) waiting.push(item.id);
+        }
       }
       for (const entry of await fs.readdir(dataDir, { withFileTypes: true }).catch(() => [])) {
         const full = path.join(dataDir, entry.name);
@@ -252,7 +255,7 @@ function createPreviousRelease({ localAppData, desktopDir = null, startMenuDir =
     await fs.cp(from, to, { recursive: true, errorOnExist: false, verbatimSymlinks: true });
   }
 
-  return { find, planGame, replaceGame, removeApp, openPrograms, closeOpen, recover: () => recoverOldGames(journalDir), listOf, keptDir };
+  return { find, findApp, planGame, replaceGame, removeApp, openPrograms, closeOpen, recover: () => recoverOldGames(journalDir), listOf, keptDir };
 }
 
 /** A fingerprint of a plan's list: what the user saw is what is done. */
@@ -260,4 +263,36 @@ function listOf(plan) {
   return JSON.stringify(plan.actions.map((item) => [item.path, item.action]).sort());
 }
 
-module.exports = { createPreviousRelease, listOf };
+module.exports = { createPreviousRelease, findInOwnProcess, listOf };
+
+/**
+ * find(), in a process of its own (scan-process.cjs, started with Electron's utilityProcess). A game folder on a drive
+ * that's gone or asleep can hang file reads, and in the caller's own process that would hold up all its file work.
+ * Past timeoutMs the process is ended and only the older launcher (this PC's own folders and registry) is reported,
+ * with incomplete set.
+ * @param {{utilityProcess: object, paths: {localAppData: string, desktopDir?: string|null, startMenuDir?: string|null, root: string}, onGame?: Function, log?: Function, timeoutMs?: number}} options
+ */
+function findInOwnProcess({ utilityProcess, paths, onGame = null, log = () => {}, timeoutMs = 90_000 }) {
+  return new Promise((resolve) => {
+    const child = utilityProcess.fork(path.join(__dirname, 'scan-process.cjs'), [], { serviceName: 'OptiShade older check' });
+    let settled = false;
+    const finish = async (found, why) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { child.kill(); } catch { /* already gone */ }
+      if (found) { resolve(found); return; }
+      log(`older: ${why}; carrying on without the game list`);
+      const app = await createPreviousRelease({ ...paths, shell: null }).findApp().catch(() => null);
+      resolve({ found: Boolean(app), app, games: [], incomplete: true });
+    };
+    const timer = setTimeout(() => finish(null, `no answer in ${Math.round(timeoutMs / 1000)} s`), timeoutMs);
+    child.on('message', (message) => {
+      if (message?.type === 'game') { log(`older: looking at ${message.name}`); onGame?.(message.name); }
+      else if (message?.type === 'done') finish(message.found);
+      else if (message?.type === 'failed') finish(null, `failed: ${message.error}`);
+    });
+    child.on('exit', () => finish(null, 'the check stopped'));
+    child.postMessage(paths);
+  });
+}

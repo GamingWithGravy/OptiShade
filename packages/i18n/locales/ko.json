@@ -2900,6 +2900,7 @@
     "Not looked at": "확인하지 못함",
     "Their drive isn't connected, or didn't answer in time. Replace the older OptiShade there later from OptiShade.": "드라이브가 연결되지 않았거나 제때 응답하지 않았어요. 그곳의 이전 OptiShade는 나중에 OptiShade에서 교체하세요.",
     "This is taking longer than usual.": "평소보다 오래 걸리고 있어요.",
-    "This is taking longer than usual. You can carry on: any game it hasn't looked at yet can have its older OptiShade replaced later from OptiShade.": "평소보다 오래 걸리고 있어요. 계속해도 돼요. 아직 확인하지 않은 게임의 이전 OptiShade는 나중에 OptiShade에서 교체할 수 있어요."
+    "This is taking longer than usual. You can carry on: any game it hasn't looked at yet can have its older OptiShade replaced later from OptiShade.": "평소보다 오래 걸리고 있어요. 계속해도 돼요. 아직 확인하지 않은 게임의 이전 OptiShade는 나중에 OptiShade에서 교체할 수 있어요.",
+    "The games it was in couldn't all be checked in time (a drive that's gone or asleep). Replace the older OptiShade in them later from OptiShade.": "들어 있던 게임을 모두 제때 확인하지 못했어요(없거나 절전 중인 드라이브). 그 게임들의 이전 OptiShade는 나중에 OptiShade에서 교체하세요."
   }
 }

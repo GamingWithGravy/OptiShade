@@ -238,3 +238,22 @@ test('a folder an earlier OptiShade 1.0 left without its record is installed ove
   fs.writeFileSync(path.join(left, 'resources', 'my notes.txt'), 'mine');
   assert.match(await check(left), /isn't empty/);
 });
+
+test('a window\'s own page is recognised however its address writes the path (~, %7E, case)', () => {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'optishade-page-'));
+  const folder = path.join(dir, 'SEDATK~1 Ü', 'renderer');
+  fs.mkdirSync(folder, { recursive: true });
+  const page = path.join(folder, 'index.html');
+  fs.writeFileSync(page, '<!doctype html>');
+  const isPage = setup.samePage(page);
+  const { pathToFileURL } = require('node:url');
+  const node = pathToFileURL(page).href; // ~ written as %7E
+  assert.ok(node.includes('%7E'));
+  assert.equal(isPage(node), true);
+  assert.equal(isPage(node.replace(/%7E/g, '~')), true, 'as Chromium writes it');
+  assert.equal(isPage(node.toUpperCase().replace(/^FILE:/, 'file:')), true, 'Windows paths ignore case');
+  assert.equal(isPage(`${node}#settings`), true);
+  assert.equal(isPage(pathToFileURL(path.join(folder, 'other.html')).href), false);
+  assert.equal(isPage('https://example.com/index.html'), false);
+  assert.equal(isPage(undefined), false);
+});

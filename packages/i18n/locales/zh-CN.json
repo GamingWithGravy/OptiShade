@@ -2016,6 +2016,7 @@
     "The game's own upscaler": "游戏自带的超分",
     "The game's page": "游戏页面",
     "The game's picture stays at full resolution. Lower is faster, with less fine detail from the model.": "游戏画面保持全分辨率。越低越快，模型带来的细节越少。",
+    "The games it was in couldn't all be checked in time (a drive that's gone or asleep). Replace the older OptiShade in them later from OptiShade.": "它所在的游戏未能全部及时检查（驱动器不在或处于休眠）。之后请在 OptiShade 中替换其中的旧版 OptiShade。",
     "The graphics card stopped responding while frame generation ran, so OptiShade turned it off for this game. To try again, turn it on in the menu at 2x first.": "帧生成运行时显卡停止响应，所以 OptiShade 为这个游戏关闭了帧生成。想再试的话，先在菜单中以 2x 开启。",
     "The graphics card stopped responding while frame generation was on": "帧生成开启时显卡停止响应",
     "The graphics card stopped responding while neural rendering ran, so OptiShade turned neural rendering off for this game. Turn it back on in the menu whenever you like. A lower strength or the power guard puts less load on the card.": "神经渲染运行时显卡停止响应，所以 OptiShade 为这个游戏关闭了神经渲染。你随时可以在菜单中重新开启。降低强度或使用功耗保护可以减轻显卡负担。",

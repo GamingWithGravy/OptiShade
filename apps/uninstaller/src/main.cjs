@@ -17,6 +17,7 @@ const { t } = require('@optishade/i18n');
 
 const rendererPath = path.join(__dirname, 'renderer', 'index.html');
 const rendererUrl = pathToFileURL(rendererPath).href;
+const isUninstallerPage = require('@optishade/app-setup').samePage(rendererPath);
 
 function startUninstaller({ app, installDir: startedFrom, localPaths, systemTempDir }) {
   // Started from the download folder instead of the installed one: the install is found from its Windows entry.
@@ -38,7 +39,7 @@ function startUninstaller({ app, installDir: startedFrom, localPaths, systemTemp
 
   const handle = (channel, handler) => {
     ipcMain.handle(channel, async (event, payload) => {
-      if (event.senderFrame !== event.sender.mainFrame || event.senderFrame.url !== rendererUrl) throw new Error('Not allowed.');
+      if (event.senderFrame !== event.sender.mainFrame || !isUninstallerPage(event.senderFrame.url)) throw new Error('Not allowed.');
       try {
         return { ok: true, ...(await handler(payload || {})) };
       } catch (error) {
@@ -122,7 +123,7 @@ function startUninstaller({ app, installDir: startedFrom, localPaths, systemTemp
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true },
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', (event, url) => { if (url !== rendererUrl) event.preventDefault(); });
+  window.webContents.on('will-navigate', (event, url) => { if (!isUninstallerPage(url)) event.preventDefault(); });
   window.once('ready-to-show', () => window.show());
   void window.loadFile(rendererPath);
   return window;
