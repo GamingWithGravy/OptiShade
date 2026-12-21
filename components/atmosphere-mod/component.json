@@ -7,11 +7,27 @@
     "project": "AtmosphereMod",
     "author": "tomwhoca",
     "repository": "https://github.com/tomwhoca/AtmosphereMod.git",
-    "tag": "v0.7.3",
-    "commit": "04a487f13c5ef84f3e0cd3066d450d248b3a188f",
+    "tag": "v0.10.0",
+    "commit": "40f642d942305ce9252dc312e8f5cc503f9f7ec9",
     "licence": "AtmosphereMod Freeware Licence 1.0 (all rights reserved except as granted); OptiShade installs it with the author's permission, and the author's README documents OptiShade 1.0 fetching the release and installing it"
   },
   "releases": [
+    {
+      "version": "0.10.0",
+      "tag": "v0.10.0",
+      "published": "2026-12-17",
+      "zip": {
+        "name": "AtmosphereMod-0.10.0.zip",
+        "url": "https://github.com/tomwhoca/AtmosphereMod/releases/download/v0.10.0/AtmosphereMod-0.10.0.zip",
+        "bytes": 22574433,
+        "sha256": "9e3f0278a35d20ba56685f4fcf89e1fa5432a265508a318223e84a9c33f042b5"
+      },
+      "folder": "AtmosphereMod-0.10.0",
+      "addon": {
+        "name": "AtmosphereMod.addon64",
+        "sha256": "61edadbe3bb0d1211fba16d443a2041c924de5b8d42bc25c3711e83c3ffa9c8a"
+      }
+    },
     {
       "version": "0.7.3",
       "tag": "v0.7.3",
