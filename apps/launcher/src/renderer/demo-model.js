@@ -64,6 +64,8 @@
   const OPERATION_STEPS = Object.freeze(['preflight', 'stage-demo', 'verify-demo', 'complete']);
   const THEMES = Object.freeze(['plum', 'graphite', 'pearl', 'airborne']);
   const DENSITIES = Object.freeze(['comfortable', 'compact']);
+  // Text and controls size in the launcher, in percent.
+  const TEXT_SIZES = Object.freeze([90, 100, 115, 130, 150]);
   const START_PAGES = Object.freeze(['home', 'last']);
   const EFFECTS_TABS = Object.freeze(['presets', 'fx']);
   const GAME_IDS = new Set(GAMES.map((game) => game.id));
@@ -90,7 +92,7 @@
       ],
       importedFxFiles: [],
       importedAddons: [],
-      settings: { theme: 'plum', motion: true, density: 'comfortable', startPage: 'home', tourDone: false },
+      settings: { theme: 'plum', motion: true, density: 'comfortable', textSize: 100, startPage: 'home', tourDone: false },
       activity: [
         { id: 'activity-1', title: 'Demo ready', detail: 'Your demo library is ready to explore.', ago: 'Just now' },
         { id: 'activity-2', title: 'Image Effects ready', detail: 'Sample looks and effect packs are ready to try.', ago: 'Today' },
@@ -171,6 +173,7 @@
       if (THEMES.includes(migratedTheme)) state.settings.theme = migratedTheme;
       if (typeof raw.settings.motion === 'boolean') state.settings.motion = raw.settings.motion;
       if (DENSITIES.includes(raw.settings.density)) state.settings.density = raw.settings.density;
+      if (TEXT_SIZES.includes(raw.settings.textSize)) state.settings.textSize = raw.settings.textSize;
       if (START_PAGES.includes(raw.settings.startPage)) state.settings.startPage = raw.settings.startPage;
       // The launcher tour was offered: it isn't offered again by itself.
       if (typeof raw.settings.tourDone === 'boolean') state.settings.tourDone = raw.settings.tourDone;
@@ -314,6 +317,7 @@
     ADDONS,
     COMPONENTS,
     DENSITIES,
+    TEXT_SIZES,
     EFFECTS_TABS,
     FX_PACKAGES,
     GAMES,

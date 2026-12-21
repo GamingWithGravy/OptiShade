@@ -1,0 +1,65 @@
+diff --git a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+index ebcc3022..17c9bcb2 100644
+--- a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+@@ -3,6 +3,7 @@
+ #include <dxgi1_4.h>
+ #include <Config.h>
+ #include <misc/optishade_memory.h>
++#include <State.h>
+ 
+ bool DLSSFeatureDx12::InitInternal(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters)
+ {
+@@ -214,6 +215,52 @@ bool DLSSFeatureDx12::EvaluateInternal(ID3D12GraphicsCommandList* InCommandList,
+                 LOG_ERROR("_EvaluateFeature result: {0:X} ({1} in a row, render {2}x{3}, output {4}x{5})",
+                           (unsigned int) nvResult, failures, renderW, renderH, outW, outH);
+             }
++            // OptiShade: the first failure in a session says everything DLSS was given, so a report shows which part
++            // it refused (0xBAD00005: one of them isn't what DLSS was opened for).
++            static bool described = false;
++            if (!std::exchange(described, true))
++            {
++                const auto describe = [&](const char* name, const char* key)
++                {
++                    ID3D12Resource* resource = nullptr;
++                    if (InParameters->Get(key, &resource) != NVSDK_NGX_Result_Success || resource == nullptr)
++                        InParameters->Get(key, (void**) &resource);
++                    if (resource == nullptr)
++                        return std::string(name) + " none";
++                    const auto d = resource->GetDesc();
++                    return std::format("{} {}x{} format {} dimension {} layers {} mips {} samples {} flags {:X}", name, d.Width,
++                                       d.Height, (int) d.Format, (int) d.Dimension, d.DepthOrArraySize, d.MipLevels,
++                                       d.SampleDesc.Count, (unsigned int) d.Flags);
++                };
++                float jx = 0.0f, jy = 0.0f, mx = 0.0f, my = 0.0f;
++                InParameters->Get(NVSDK_NGX_Parameter_Jitter_Offset_X, &jx);
++                InParameters->Get(NVSDK_NGX_Parameter_Jitter_Offset_Y, &jy);
++                InParameters->Get(NVSDK_NGX_Parameter_MV_Scale_X, &mx);
++                InParameters->Get(NVSDK_NGX_Parameter_MV_Scale_Y, &my);
++                LOG_WARN("DLSS refused its first frame. Given: {}; {}; {}; {}; {}. Opened as HDR {} depth inverted {} "
++                         "low-res motion {} jittered motion {} auto exposure {}; jitter {:.3f} {:.3f}, motion scale {:.2f} "
++                         "{:.2f}, display {}x{}",
++                         describe("colour", NVSDK_NGX_Parameter_Color), describe("depth", NVSDK_NGX_Parameter_Depth),
++                         describe("motion", NVSDK_NGX_Parameter_MotionVectors),
++                         describe("exposure", NVSDK_NGX_Parameter_ExposureTexture),
++                         describe("output", NVSDK_NGX_Parameter_Output), IsHdr(), DepthInverted(), LowResMV(),
++                         JitteredMV(), AutoExposure(), jx, jy, mx, my, DisplayWidth(), DisplayHeight());
++            }
++            // OptiShade: still failing after half a second or so, at any size: this session's upscaling goes to XeSS
++            // (it runs on every card), as Fusion Engine does when a feature can't be made, so the picture comes back
++            // whatever the game's DLSS setting. The settings file isn't changed: DLSS is tried again at the next start.
++            if (failures == 30)
++            {
++                auto& state = State::Instance();
++                state.newBackend = Upscaler::XeSS;
++                if (Handle() != nullptr)
++                    state.changeBackend[Handle()->Id] = true;
++                for (auto& change : state.changeBackend)
++                    change.second = true;
++                LOG_WARN("DLSS keeps failing ({:X}, 30 frames in a row): this session's upscaling goes to XeSS so the game "
++                         "can be seen",
++                         (unsigned int) nvResult);
++            }
+             if (failures >= 3 && PassFeedPictureThrough(InCommandList, InParameters, true))
+             {
+                 static bool told = false;

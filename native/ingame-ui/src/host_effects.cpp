@@ -63,8 +63,19 @@ namespace optishade
 
 		bool is_headset(reshade::api::effect_runtime *runtime);
 
+		// A Flight Simulator view on another display: the look runs there and nothing of OptiShade's (the menu, the
+		// bridge, snapshots) follows it.
+		bool is_extra_view(reshade::api::effect_runtime *runtime)
+		{
+			using Ask = bool (*)(void *);
+			static const auto ask = reinterpret_cast<Ask>(GetProcAddress(reshade::internal::get_reshade_module_handle(), "OptiShadeIsExtraView"));
+			return ask && ask(runtime);
+		}
+
 		void on_overlay(reshade::api::effect_runtime *runtime)
 		{
+			if (is_extra_view(runtime))
+				return;
 			// The headset's pictures follow the screen's through on_present; only screen pictures serve the menu.
 			if (is_headset(runtime))
 				return;
@@ -92,17 +103,23 @@ namespace optishade
 
 		void on_present(reshade::api::effect_runtime *runtime)
 		{
+			if (is_extra_view(runtime))
+				return;
 			if (is_headset(runtime))
 				bridge::serve_headset(runtime);
 		}
 
-		void on_screenshot(reshade::api::effect_runtime *, const char *path)
+		void on_screenshot(reshade::api::effect_runtime *runtime, const char *path)
 		{
+			if (is_extra_view(runtime))
+				return;
 			bridge::on_snapshot_saved(path);
 		}
 
-		bool on_open_overlay(reshade::api::effect_runtime *, bool open, reshade::api::input_source)
+		bool on_open_overlay(reshade::api::effect_runtime *runtime, bool open, reshade::api::input_source)
 		{
+			if (is_extra_view(runtime))
+				return open; // its stock menu never opens there either
 			// In OptiShade's own install the effects runtime's stock menu never opens.
 			return g_menu.block_stock_menu(open);
 		}
@@ -126,6 +143,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
 		reshade::register_event<reshade::addon_event::reshade_open_overlay>(&on_open_overlay);
 		reshade::register_event<reshade::addon_event::reshade_screenshot>(&on_screenshot);
 		reshade::register_event<reshade::addon_event::reshade_present>(&on_present);
+		reshade::register_event<reshade::addon_event::destroy_swapchain>([](reshade::api::swapchain *, bool) { bridge::drop_early_views(); });
+		reshade::register_event<reshade::addon_event::destroy_effect_runtime>([](reshade::api::effect_runtime *runtime) { if (!is_extra_view(runtime)) bridge::drop_early_views(); });
 #ifdef OPTISHADE_HARNESS
 		harness::start(g_menu, g_host);
 #endif

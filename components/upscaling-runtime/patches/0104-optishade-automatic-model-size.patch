@@ -1,0 +1,124 @@
+diff --git a/OptiScaler/misc/optishade_model_size.h b/OptiScaler/misc/optishade_model_size.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/misc/optishade_model_size.h
+@@ -0,0 +1,30 @@
++// OptiShade: the neural model's working size when the player hasn't picked one. A game without an upscaler (X-Plane 12,
++// a game at native resolution) gives the model the whole finished picture: at 4K that is more than twice the work of
++// the render resolution a DLSS game gives it, for little difference in the result. Above 2560x1440 the model then works
++// at about that many pixels (never below half size). A size the player picked, 100% included, is used as it is.
++#pragma once
++
++#include <Config.h>
++
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++
++namespace OptiShadeModelSize
++{
++constexpr double AUTOMATIC_PIXELS = 2560.0 * 1440.0;
++
++inline bool Automatic() { return !Config::Instance()->DlssNrWorkingScale.has_value(); }
++
++inline float Scale(uint32_t width, uint32_t height, bool reduceAllowed = true)
++{
++    const auto& cfg = *Config::Instance();
++    const float picked = cfg.DlssNrWorkingScale.value_or_default();
++    if (!Automatic() || !reduceAllowed || width == 0 || height == 0)
++        return picked;
++    const double pixels = static_cast<double>(width) * height;
++    if (pixels <= AUTOMATIC_PIXELS * 1.05)
++        return picked;
++    return std::clamp(static_cast<float>(std::sqrt(AUTOMATIC_PIXELS / pixels)), 0.5f, 1.0f);
++}
++} // namespace OptiShadeModelSize
+diff --git a/OptiScaler/dlssnr/DlssNrFeature_Vk.cpp b/OptiScaler/dlssnr/DlssNrFeature_Vk.cpp
+--- a/OptiScaler/dlssnr/DlssNrFeature_Vk.cpp
++++ b/OptiScaler/dlssnr/DlssNrFeature_Vk.cpp
+@@ -1,4 +1,5 @@
+ #include "pch.h"
++#include <misc/optishade_model_size.h> // OptiShade
+ 
+ #include "DlssNrFeature_Vk_Internal.h"
+ #include <misc/FrameLimit.h>
+@@ -144,7 +145,9 @@ bool ModelVk::Impl::Evaluate(VkCommandBuffer cmdBuffer, const VkImageInfo& colou
+         return false;
+ 
+     // The model uses working resolution; source and composition remain native.
+-    float workScale = cfg.DlssNrWorkingScale.value_or_default();
++    // OptiShade: automatic size for a large picture (misc/optishade_model_size.h); not with DLSS enlargement, which
++    // Vulkan can't do at a reduced size.
++    float workScale = OptiShadeModelSize::Scale(width, height, !DlssNrUsesDlssEnlargement(cfg.DlssNrTransfer.value_or_default()));
+     if (const float factor = PowerGuard::ModelFactor(); factor < 1.0f)
+         workScale = std::max(std::min(workScale, 0.5f), workScale * factor);
+     workScale = std::isfinite(workScale) ? std::clamp(workScale, 0.25f, 2.0f) : 1.0f;
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+@@ -1,4 +1,5 @@
+ #include "pch.h"
++#include <misc/optishade_model_size.h> // OptiShade
+ #include <misc/optishade_paths.h>
+ #include <misc/optishade_shown.h>
+ #include "DlssNr_Dx12_State.h"
+@@ -179,7 +180,8 @@ auto DlssNr_Dx12::State::Run(ID3D12GraphicsCommandList* cmdList, ID3D12Resource*
+     }
+ 
+     // Only the model runs at working resolution; source and composition remain at native size.
+-    float workScale = cfg.DlssNrWorkingScale.value_or_default();
++    // OptiShade: automatic size for a large picture; not with DLSS enlargement, whose enlarger follows the picked size.
++    float workScale = OptiShadeModelSize::Scale(width, height, !DlssNrUsesDlssEnlargement(cfg.DlssNrTransfer.value_or_default()));
+     if (!std::isfinite(workScale))
+         workScale = 1.0f;
+     if (const float factor = PowerGuard::ModelFactor(); factor < 1.0f)
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -18,6 +18,7 @@
+ #include <misc/optishade_memory_guard.h>
+ #include <misc/optishade_paths.h>
+ #include <misc/optishade_shown.h>
++#include <misc/optishade_model_size.h>
+ #include <misc/optishade_snapshot.h>
+ #include <hooks/Streamline_Hooks.h>
+ #include "input/input_system_internal.h"
+@@ -254,6 +255,9 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+     // The settings are the feed add-on's: true when it is loaded in this game.
+     if (k == "nr.feedLoaded")
+         return put(out, capacity, GetModuleHandleW(L"OptiShadeNeuralFeed.addon64") != nullptr ? "1" : "0");
++    // OptiShade: the model's size is automatic until the player picks one (misc/optishade_model_size.h).
++    if (k == "nr.scaleAuto")
++        return put(out, capacity, OptiShadeModelSize::Automatic() ? "1" : "0");
+     if (k == "nr.highlightGuard")
+         return put(out, capacity, fmt(config->DlssNrMaxRatio.value_or_default()));
+     if (k == "nr.highlightProtection")
+@@ -458,6 +462,11 @@ int __cdecl controlSet(const char* key, const char* value)
+         else
+             config->DlssNrWhitePointScale = clampf(f, 0.25f, 2000.0f);
+     }
++    else if (k == "nr.scaleAuto")
++    {
++        if (i != 0)
++            config->DlssNrWorkingScale.reset();
++    }
+     else if (k == "nr.highlightGuard")
+         config->DlssNrMaxRatio = clampf(f, 1.0f, 8.0f);
+     else if (k == "nr.highlightProtection")
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -1336,8 +1336,12 @@ bool Config::SaveIni(std::filesystem::path destination)
+         ini.SetValue("DlssNr", "CompareSwap", GetBoolValue(Instance()->DlssNrCompareSwap.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "CompareTags", GetBoolValue(Instance()->DlssNrCompareTags.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "TagScale", GetFloatValue(Instance()->DlssNrTagScale.value_for_config()).c_str());
++        // OptiShade: a size the player picked is kept, 100% too (unset is automatic: misc/optishade_model_size.h).
+         ini.SetValue("DlssNr", "WorkingScale",
+-                     GetFloatValue(Instance()->DlssNrWorkingScale.value_for_config()).c_str());
++                     GetFloatValue(Instance()->DlssNrWorkingScale.has_value()
++                                       ? std::optional<float>(Instance()->DlssNrWorkingScale.value_or_default())
++                                       : std::optional<float>())
++                         .c_str());
+         ini.SetValue("DlssNr", "FeedSmoothing",
+                      GetBoolValue(Instance()->DlssNrFeedSmoothing.value_for_config()).c_str());
+         ini.SetValue("DlssNr", "HalfRate", GetBoolValue(Instance()->DlssNrHalfRate.value_for_config()).c_str());

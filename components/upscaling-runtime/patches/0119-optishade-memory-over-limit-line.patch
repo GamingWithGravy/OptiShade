@@ -1,0 +1,36 @@
+diff --git a/OptiScaler/misc/optishade_memory_guard.cpp b/OptiScaler/misc/optishade_memory_guard.cpp
+index 47bce921..1230c827 100644
+--- a/OptiScaler/misc/optishade_memory_guard.cpp
++++ b/OptiScaler/misc/optishade_memory_guard.cpp
+@@ -85,6 +85,31 @@ void OptiShadeMemory::GuardFrame()
+         card != nullptr && SUCCEEDED(card->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info));
+     usedMb = known ? static_cast<int>(info.CurrentUsage >> 20) : -1;
+     budgetMb = !known ? -1 : TestBudget() > 0 ? TestBudget() : static_cast<int>(info.Budget >> 20);
++    // OptiShade: each time the game goes over what Windows lets it have (at most once a minute), so a report shows when
++    // and by how much, also where NVIDIA's own warning isn't there (no Streamline, Vulkan).
++    {
++        static int peak = 0, underFor = 0;
++        static bool overNow = false;
++        static clock::time_point said {};
++        if (known && budgetMb >= 512)
++        {
++            peak = std::max(peak, (int) usedMb);
++            if (usedMb > budgetMb)
++            {
++                underFor = 0;
++                if (!overNow && now - said >= std::chrono::seconds(60))
++                {
++                    said = now;
++                    LOG_WARN("Graphics memory over the game's limit: {} MB of {} MB (highest this session {} MB), "
++                             "neural rendering {}",
++                             (int) usedMb, (int) budgetMb, peak, config->DlssNrEnabled.value_or_default() ? "on" : "off");
++                }
++                overNow = true;
++            }
++            else if (overNow && ++underFor >= 10)
++                overNow = false;
++        }
++    }
+     if (!known || !config->DlssNrMemoryGuard.value_or_default() || !config->DlssNrEnabled.value_or_default())
+     {
+         control.Reset();

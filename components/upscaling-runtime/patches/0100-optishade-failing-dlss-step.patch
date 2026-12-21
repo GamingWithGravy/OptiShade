@@ -1,0 +1,67 @@
+diff --git a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+--- a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+@@ -197,11 +197,34 @@ bool DLSSFeatureDx12::EvaluateInternal(ID3D12GraphicsCommandList* InCommandList,
+ 
+         nvResult = NVNGXProxy::D3D12_EvaluateFeature()(InCommandList, _p_dlssHandle, InParameters, NULL);
+ 
++        // OptiShade: a DLSS step that fails every frame (seen at DLAA: 0xBAD00005) was logged every frame and left
++        // the picture dark. It is logged at first and then now and again, and from the third failure in a row the
++        // game's picture goes on unchanged when it is the output's size (DLAA), so the game stays usable.
++        static unsigned int failures = 0;
+         if (nvResult != NVSDK_NGX_Result_Success)
+         {
+-            LOG_ERROR("_EvaluateFeature result: {0:X}", (unsigned int) nvResult);
++            ++failures;
++            if (failures <= 3 || failures % 1000 == 0)
++            {
++                unsigned int renderW = 0, renderH = 0, outW = 0, outH = 0;
++                InParameters->Get(NVSDK_NGX_Parameter_Width, &renderW);
++                InParameters->Get(NVSDK_NGX_Parameter_Height, &renderH);
++                InParameters->Get(NVSDK_NGX_Parameter_OutWidth, &outW);
++                InParameters->Get(NVSDK_NGX_Parameter_OutHeight, &outH);
++                LOG_ERROR("_EvaluateFeature result: {0:X} ({1} in a row, render {2}x{3}, output {4}x{5})",
++                          (unsigned int) nvResult, failures, renderW, renderH, outW, outH);
++            }
++            if (failures >= 3 && PassFeedPictureThrough(InCommandList, InParameters, true))
++            {
++                static bool told = false;
++                if (!std::exchange(told, true))
++                    LOG_WARN("DLSS keeps failing: the game's picture goes on without it");
++                _frameCount++;
++                return true;
++            }
+             return false;
+         }
++        failures = 0;
+     }
+     else
+     {
+diff --git a/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp b/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
+--- a/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
++++ b/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
+@@ -1146,10 +1146,22 @@ static NVSDK_NGX_Result TryEvaluateOptiFeature(ID3D12GraphicsCommandList* InCmdL
+         UpscalerInputsDx12::UpscaleEnd(InCmdList, InParameters, feature);
+     }
+ 
++    // OptiShade: said at first and then once a minute, not every frame (a failing feature flooded the log and the
++    // notices, and the game crawled).
+     if (!evalSuccess)
+     {
+-        LOG_ERROR("Feature evaluation failed for '{}'", feature->Name());
+-        ImGui::InsertNotification({ ImGuiToastType::Error, 10000, "Upscaler failed to run!" });
++        static ULONGLONG lastSaid = 0;
++        static unsigned int unsaid = 0;
++        const ULONGLONG now = GetTickCount64();
++        if (lastSaid == 0 || now - lastSaid > 60000)
++        {
++            LOG_ERROR("Feature evaluation failed for '{}' ({} more since the last time this was said)", feature->Name(), unsaid);
++            ImGui::InsertNotification({ ImGuiToastType::Error, 10000, "Upscaler failed to run!" });
++            lastSaid = now;
++            unsaid = 0;
++        }
++        else
++            ++unsaid;
+     }
+ 
+     // Restore root signatures

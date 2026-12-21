@@ -36,7 +36,7 @@ test('a healthy install reports no problems, and the report text names the game 
   assert.match(text, /== Healthy Sim/);
   assert.match(text, /Removed included looks: airbornegeek/);
   assert.match(text, /Folder: %USERPROFILE%/, 'the profile folder is not written out');
-  assert.match(text, /Nothing was sent anywhere/);
+  assert.match(text, /only sent when you choose Send logs/);
 });
 
 test('changed files, missing effects, log errors and a running game are all reported', async () => {
@@ -125,6 +125,21 @@ test('a game over its graphics memory budget for long is told so, with the worst
   assert.ok(finding, 'named');
   assert.match(finding.detail, /31 times, at worst 16543 MB against 13646 MB/);
   assert.match(finding.fix, /headset/);
+});
+
+test('Fusion Engine\'s own over-the-limit lines: named from three times, with the worst', async () => {
+  const { exeDir, game } = fakeGame('Own Memory Sim');
+  tools.dirs = { [game.installKey]: exeDir };
+  const log = path.join(exeDir, 'OptiShade', 'Fusion.log');
+  const line = (used) => `[15:19:28.6] [W] OptiShadeMemory::GuardFrame Graphics memory over the game's limit: ${used} MB of 10900 MB (highest this session ${used} MB), neural rendering on\r\n`;
+  fs.writeFileSync(log, line(11000) + line(11200));
+  const twice = await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: [] } }, tools: tools() });
+  assert.ok(!twice.findings.some((item) => item.title.startsWith('The game used more graphics memory')), 'once or twice is not named');
+  fs.writeFileSync(log, line(11000) + line(11900) + line(11200));
+  const over = await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: [] } }, tools: tools() });
+  const finding = over.findings.find((item) => item.title.startsWith('The game used more graphics memory'));
+  assert.ok(finding, 'named');
+  assert.match(finding.detail, /went over it 3 times, at worst 11900 MB against 10900 MB/);
 });
 
 test('a DirectX 11 upscaler bridge failing every frame is named as the black world', async () => {
@@ -271,4 +286,85 @@ test('OptiMFG chosen but its file never went in (antivirus during the install) i
   fs.writeFileSync(path.join(exeDir, 'OptiShade', 'Fusion.ini'), '[FrameGen]\r\nEnabled=true\r\nFGInput=dlssg\r\nFGOutput=dlssg\r\n');
   const own = await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: ['NVIDIA GeForce RTX 4050 Laptop GPU'] } }, tools: withSettingsOnly });
   assert.ok(!own.findings.some((item) => item.title === 'OptiMFG was chosen but isn\'t in the game'));
+});
+
+test('loader files beside the game are named by where they come from, and others than OptiShade\'s are a finding', async () => {
+  const { exeDir, game } = fakeGame('Loaders Sim');
+  tools.dirs = { [game.installKey]: exeDir };
+  fs.writeFileSync(path.join(exeDir, 'dxgi.dll'), 'OptiShade loader');
+  // Another effects injector says so in its version text (UTF-16); a file that names nothing is an unknown mod.
+  fs.writeFileSync(path.join(exeDir, 'dinput8.dll'), Buffer.concat([Buffer.from('MZ'), Buffer.from('ReShade', 'utf16le')]));
+  fs.writeFileSync(path.join(exeDir, 'winmm.dll'), 'MZ nothing to say');
+  const report = await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: [] } }, tools: tools() });
+  const loaders = Object.fromEntries(report.games[0].loaders.map((item) => [item.file.toLowerCase(), item.from]));
+  assert.equal(loaders['dxgi.dll'], 'OptiShade (this install)');
+  assert.equal(loaders['dinput8.dll'], 'Another effects injector');
+  assert.equal(loaders['winmm.dll'], 'Unknown mod (its file gives no name)');
+  const finding = report.findings.find((item) => item.title === 'Other files load beside OptiShade');
+  assert.ok(finding && /dinput8\.dll/i.test(finding.detail) && /winmm\.dll/i.test(finding.detail) && !/dxgi/i.test(finding.detail));
+  const text = formatReport(report);
+  assert.match(text, /Loader files beside the game:/);
+  assert.match(text, /dinput8\.dll \(\d+ bytes\): Another effects injector/);
+});
+
+test('tools in a Flight Simulator\'s Community folder are listed, GlassOut with what to try', async () => {
+  const { exeDir, game } = fakeGame('Microsoft Flight Simulator 2024');
+  tools.dirs = { [game.installKey]: exeDir };
+  const base = fs.mkdtempSync(path.join(root, 'appdata-'));
+  const packages = path.join(base, 'Packages');
+  for (const name of ['zzz-glassout-hook', 'mobiflight-event-module', 'someone-livery']) fs.mkdirSync(path.join(packages, 'Community', name), { recursive: true });
+  fs.mkdirSync(path.join(base, 'Microsoft Flight Simulator 2024'), { recursive: true });
+  fs.writeFileSync(path.join(base, 'Microsoft Flight Simulator 2024', 'UserCfg.opt'), `InstalledPackagesPath "${packages}"\n`);
+  const report = await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: [] } }, tools: tools(), env: { APPDATA: base, LOCALAPPDATA: path.join(base, 'none') } });
+  assert.deepEqual(report.games[0].tools.map((tool) => tool.name), ['GlassOut', 'MobiFlight WASM module (AutoFPS and others use it)']);
+  assert.ok(report.findings.some((item) => item.title === 'GlassOut is installed' && /Standard/.test(item.fix)));
+  assert.match(formatReport(report), /Other tools in the Community folder: GlassOut \(zzz-glassout-hook\)/);
+});
+
+test('the game\'s DLSS refusing its pictures: a finding with what it was given, and the switch to XeSS', async () => {
+  const { exeDir, game } = fakeGame('Refused Sim');
+  tools.dirs = { [game.installKey]: exeDir };
+  fs.writeFileSync(path.join(exeDir, 'OptiShade', 'Fusion.log'), [
+    '[18:23:26.029372] [E] DLSSFeatureDx12::EvaluateInternal _EvaluateFeature result: BAD00005 (1 in a row, render 1280x720, output 1920x1080)',
+    '[18:23:26.029405] [W] DLSSFeatureDx12::EvaluateInternal DLSS refused its first frame. Given: colour 1280x720 format 10; depth none; motion 1280x720 format 34',
+    '[18:23:26.153248] [W] DLSSFeatureDx12::EvaluateInternal DLSS keeps failing (BAD00005, 30 frames in a row): this session\'s upscaling goes to XeSS so the game can be seen',
+  ].join('\r\n'));
+  const report = await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: [] } }, tools: tools() });
+  const finding = report.findings.find((item) => item.title === "The game's DLSS refused its pictures");
+  assert.ok(finding, 'the finding is there');
+  assert.match(finding.detail, /switched this session to XeSS/);
+  assert.match(finding.detail, /depth none/);
+});
+
+test('things a player can fix, found in 1.0.148 uploads: DLSS failing, HDR without HDR steps, forced VSync, half-rate VSync, Nahimic and other hooks, driver version', async () => {
+  const { exeDir, game } = fakeGame('Fixable Sim');
+  tools.dirs = { [game.installKey]: exeDir };
+  const fusion = [];
+  for (let i = 0; i < 250; i += 1) fusion.push(`[17:54:39.${String(i).padStart(6, '0')}] [E] DLSSFeatureDx12::EvaluateInternal _EvaluateFeature result: BAD00005`);
+  fusion.push('[17:42:11.392160] [E] StreamlineHooks::streamlineLogCallback [17-42-11][streamline][error] vsyncState.cpp:50[updateFromNVAPI] RSYNC: Inconsistency detected! NVAPI bCplVsyncOn=0 but DRS VSync mode=0x47814940 (Force ON)');
+  fusion.push('[17:52:48.500200] [W] StreamlineHooks::streamlineLogCallback dlfgPresent.cpp:1207[presentCommon] VSync interval 2 not supported with FG, clamping to 1. (occurrence 1)');
+  fs.writeFileSync(path.join(exeDir, 'OptiShade', 'Fusion.log'), fusion.join('\r\n'));
+  fs.writeFileSync(path.join(exeDir, 'OptiShade', 'OptiShadeEffects.log'), [
+    "16:27:51:555 [20752] | INFO  | Ignoring LoadLibrary('C:\\Windows\\System32\\A-Volute\\A-Volute.Nahimic.dll').",
+    "16:27:51:556 [20752] | INFO  | Ignoring LoadLibrary('C:\\Program Files (x86)\\RivaTuner Statistics Server\\RTSSHooks64.dll').",
+  ].join('\r\n'));
+  fs.writeFileSync(path.join(exeDir, 'OptiShade', 'dlss5-feed.log'), '16:29:58.826  [feed] swapchain colour space: PQ BT.2020 (HDR10)\r\n');
+  // The menu's five-minute memory line, climbing over a long session.
+  fs.writeFileSync(path.join(exeDir, 'OptiShade', 'OptiShadeMenu.log'), [
+    '15:00:01 Graphics memory over time: 13100 MB (+0 MB since the first), budget 31500 MB, neural rendering on, 0 min in',
+    '19:55:01 Graphics memory over time: 30900 MB (+17800 MB since the first), budget 31500 MB, neural rendering on, 295 min in',
+  ].join('\r\n'));
+  const library = { games: [game], system: { gpus: ['NVIDIA GeForce RTX 4070 SUPER'], hardware: { gpu: { driver: '621.47' } } } };
+  let report = await collectReport({ appVersion: '1.0.0', library, tools: tools() });
+  const titles = report.findings.map((item) => item.title);
+  for (const title of ["The game's DLSS failed on every frame", 'The game shows HDR, but its looks are set up for SDR', 'VSync is forced on for this game in the NVIDIA driver', "The game's VSync is set to half the refresh rate", 'Nahimic audio software is hooked into the game', 'Other programs are hooked into the game', 'Graphics memory kept climbing during the session']) assert.ok(titles.includes(title), `missing: ${title}`);
+  assert.match(report.findings.find((item) => item.title === 'Graphics memory kept climbing during the session').detail, /Up 17800 MB in 295 minutes, to 30900 MB of the 31500 MB/);
+  assert.match(report.findings.find((item) => item.title === 'Other programs are hooked into the game').detail, /RTSS/);
+  assert.match(formatReport(report), /Graphics driver: 621\.47/);
+  // With OptiShade's HDR steps in the game: a note on matching the look's brightness instead of the warning.
+  fs.mkdirSync(path.join(exeDir, 'OptiShade', 'Shaders', 'OptiShade'), { recursive: true });
+  fs.writeFileSync(path.join(exeDir, 'OptiShade', 'Shaders', 'OptiShade', 'OptiShade_HDR10.fx'), '// steps');
+  report = await collectReport({ appVersion: '1.0.0', library, tools: tools() });
+  assert.ok(report.findings.some((item) => item.title === 'The game shows HDR'));
+  assert.ok(!report.findings.some((item) => item.title === 'The game shows HDR, but its looks are set up for SDR'));
 });

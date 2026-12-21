@@ -64,13 +64,14 @@
   }
 
   // Every card is the same: icon and state, name, what it is, version and space, then its buttons at the bottom.
-  function cardShell({ id = '', icon, label, tone, title, by = '', what, version, space, note = '', actions = '', kind = '' }) {
+  function cardShell({ id = '', icon, label, tone, title, by = '', what, version, space, note = '', actions = '', kind = '', notice = '' }) {
     return `
       <article class="component-card surface-card ${kind}" ${id ? `data-component="${escapeHtml(id)}"` : ''}>
         <div class="component-card-top"><span class="component-icon">${escapeHtml(icon)}</span>${badge(label, tone)}</div>
         <h3>${escapeHtml(title)}${by ? ` <span class="addon-by">${th('by {author}', { author: escapeHtml(by) })}</span>` : ''}</h3>
         <p>${escapeHtml(what)}</p>
         <div class="component-meta"><span>${th('Version')}<strong title="${escapeHtml(version)}">${escapeHtml(version)}</strong></span><span>${th('Space')}<strong title="${escapeHtml(space)}">${escapeHtml(space)}</strong></span></div>
+        ${notice ? `<p class="component-notice">${escapeHtml(notice)}</p>` : ''}
         <div class="component-card-actions">${actions || `<small class="component-note">${escapeHtml(note)}</small>`}</div>
       </article>`;
   }
@@ -143,8 +144,15 @@
     const core = Object.fromEntries(data.core.map((item) => [item.id, item]));
     const card = (id) => (here[id] ? storeCard(data, here[id], busy) : '');
     const unannounced = cardShell({ kind: 'component-unannounced', icon: '?', label: t('Coming later'), tone: 'neutral', title: t('Unannounced component'), what: t('Something new for OptiShade is on the way. Details when it\'s ready.'), version: '–', space: '–', note: t('Nothing to do yet') });
-    // FS24 Native Tonemapper: OptiShade can't add it yet (its author installs it). One already installed runs alongside.
-    const toneMapper = cardShell({ kind: 'component-soon', icon: '◐', label: t('Coming soon'), tone: 'neutral', title: 'FS24 Native Tonemapper', by: 'Lupo', what: t('Natural eye, film looks and HDR10 for Microsoft Flight Simulator 2024. Installed it yourself? OptiShade runs it.'), version: '–', space: '–', actions: `<button class="button secondary" disabled>${th('Install')}</button>` });
+    // FS24 Native Tonemapper by Lupo: OptiShade installs the author's official release into Microsoft Flight
+    // Simulator 2024 from the game's install review (Library), with his permission. Named as he asks, with its licence.
+    const toneGame = data.games.find((game) => game.toneMapper);
+    // Its shaders prepared for an older version of the sim (MSFS 2024 updated since): said on the card, with a button.
+    const toneStale = toneGame?.toneMapper === 'optishade' && toneGame.toneMapperStale;
+    const toneActions = data.games.filter((game) => game.toneMapper).slice(0, 1).map((game) => (game.toneMapper === 'optishade'
+      ? `${toneStale ? `<button class="button primary" data-action="tonemapper-prepare" data-id="${escapeHtml(game.id)}">${th('Prepare shaders again')}</button>` : ''}<button class="button secondary" data-action="addon-change" data-id="${escapeHtml(game.id)}" data-addon="toneMapper" data-include="0">${th('Remove')}</button>`
+      : `<button class="button primary" data-action="addon-change" data-id="${escapeHtml(game.id)}" data-addon="toneMapper" data-include="1">${th('Install')}</button>`)).join('');
+    const toneMapper = cardShell({ kind: 'component-addon', icon: '◐', label: toneStale ? t('Shaders out of date') : toneGame?.toneMapper === 'optishade' ? t('Installed') : t('Available'), tone: toneStale ? 'warn' : toneGame?.toneMapper === 'optishade' ? 'good' : 'neutral', title: 'FS24 Native Tonemapper', by: 'Lupo', what: t('Natural eye, film looks and HDR10 for Microsoft Flight Simulator 2024, controlled from its EFB tablet app. OptiShade downloads the author\'s official release and prepares its shaders. Free, and not part of OptiShade.'), note: toneGame ? '' : t('Install OptiShade in Microsoft Flight Simulator 2024 first.'), version: data.toneMapper?.version || '–', space: t('In the game folder'), actions: toneActions, notice: toneStale ? t('Microsoft Flight Simulator 2024 has updated since its shaders were prepared. Prepare them again so it keeps working.') : '' });
     const cards = [
       includedCard(core['upscaling-runtime']), includedCard(core['effects-runtime']), card('neural'),
       card('optimfg'), card('upscalers'), card('nvidia'),
@@ -190,7 +198,7 @@
       { id: 'optimfg', name: t('OptiMFG frame generation'), text: optimfgText, on: game.optimfg, offer: game.offers.optimfg },
       { id: 'nvidia', name: t('NVIDIA\'s newest DLSS files'), text: t('Used in place of the game\'s older ones. The game\'s own files aren\'t touched.'), on: game.nvidia, offer: game.offers.nvidia },
       full && { id: 'upscalers', name: t('XeSS and FSR files'), text: t('The newest from Intel and AMD. OptiMFG needs them to use XeSS.'), on: game.upscalers, offer: { state: 'available' } },
-      (game.xplane || game.offers.xplane) && { id: 'xplane', name: t('X-Plane depth and motion (experimental)'), text: t('Experimental. Adds a small plugin to X-Plane\'s {folder} folder. It only reads the camera and the aircraft\'s position, and lets Fusion Engine read X-Plane\'s depth. Off until you turn it on in the menu\'s Performance page. Neural rendering and frame generation then use X-Plane\'s real depth and motion.', { folder: 'Resources/plugins' }), on: game.xplane, offer: game.offers.xplane },
+      (game.xplane || game.offers.xplane) && { id: 'xplane', name: t('X-Plane depth and motion'), text: t('Adds a small plugin to X-Plane\'s {folder} folder. It only reads the camera and the aircraft\'s position, and lets Fusion Engine read X-Plane\'s depth, so neural rendering and frame generation use X-Plane\'s real depth and motion. The menu\'s Performance page can turn that off, and has DLAA (experimental).', { folder: 'Resources/plugins' }), on: game.xplane, offer: game.offers.xplane },
       addon('glassFix') && game.offers.glassFix?.state !== 'unavailable' && { id: 'glassFix', name: t('GlassFix by IFreemz'), text: addon('glassFix').what, on: game.glassFix, offer: game.offers.glassFix, needsEffects: true, update: behind('glassFix') ? addon('glassFix').latest : null },
       addon('atmosphere') && game.offers.atmosphere?.state !== 'unavailable' && { id: 'atmosphere', name: t('AtmosphereMod by tomwhoca'), text: addon('atmosphere').what, on: game.atmosphere, offer: game.offers.atmosphere, needsEffects: true, update: behind('atmosphere') ? addon('atmosphere').latest : null },
     ].filter(Boolean);
@@ -294,8 +302,37 @@
           <div class="addon-card-footer"><span class="addon-state ${tone === 'success' ? 'enabled' : ''}"><i></i>${escapeHtml(shownState)}</span>${action}</div>
         </article>`;
     }).join('');
+    // FS24 Native Tonemapper by Lupo (Microsoft Flight Simulator 2024 only), laid out like the cards above.
+    let toneCard = '';
+    if (game?.toneMapper) {
+      const mine = game.toneMapper === 'optishade', theirs = game.toneMapper === 'own';
+      const stale = mine && game.toneMapperStale;
+      const state = stale ? t('Shaders out of date') : mine ? t('Installed') : theirs ? t('Installed by you') : t('Available');
+      const tone = stale ? 'warning' : mine || theirs ? 'success' : 'neutral';
+      const id = escapeHtml(game.id);
+      const action = mine
+        ? `${stale ? `<button class="button primary" data-action="tonemapper-prepare" data-id="${id}">${th('Prepare shaders again')}</button>` : ''}<button class="button secondary" data-action="addon-change" data-id="${id}" data-addon="toneMapper" data-include="0">${th('Remove')}</button>`
+        : theirs ? '' : `<button class="button primary" data-action="addon-change" data-id="${id}" data-addon="toneMapper" data-include="1">${th('Add to {game}', { game: escapeHtml(game.name) })}</button>`;
+      const version = data.toneMapper?.version;
+      toneCard = `<article class="addon-card surface-card">
+          <div class="addon-card-top"><span class="addon-icon">◐</span><div>${badge(state, tone)}<small>${version ? th('Version {version}', { version: escapeHtml(version) }) : th('By {author}', { author: 'Lupo' })}</small></div></div>
+          <h3>FS24 Native Tonemapper <span class="addon-by">${th('by {author}', { author: 'Lupo' })}</span></h3>
+          <p>${th('Natural eye, film looks and HDR10 for Microsoft Flight Simulator 2024, controlled from its EFB tablet app. OptiShade downloads the author\'s official release and prepares its shaders. Free, and not part of OptiShade.')}</p>
+          <small class="addon-credit">FS24 Native Tonemapper by Lupo · github.com/SVitalini/FS24-Native-Tonemapper</small>
+          ${theirs ? `<p class="addon-reason">${th('You installed it yourself, so OptiShade leaves it alone.')}</p>` : ''}
+          ${stale ? `<p class="addon-reason">${th('Microsoft Flight Simulator 2024 has updated since its shaders were prepared. Prepare them again so it keeps working.')}</p>` : ''}
+          <div class="addon-card-footer"><span class="addon-state ${tone === 'success' ? 'enabled' : ''}"><i></i>${escapeHtml(state)}</span>${action}</div>
+        </article>`;
+    }
+    const count = usable.length + (toneCard ? 1 : 0);
+    // An odd number of cards: the last space says more are on the way.
+    const soon = game && count % 2 === 1 ? `<article class="addon-card surface-card addon-soon">
+          <div class="addon-card-top"><span class="addon-icon">＋</span><div>${badge(t('Coming soon'), 'neutral')}</div></div>
+          <h3>${th('More coming soon')}</h3>
+          <p>${th('More add-ons for your games are on the way. Have one in mind? Suggest it in Help.')}</p>
+        </article>` : '';
     let empty = installed.length ? '' : `<div class="empty-state compact"><span>＋</span><h3>${th('No games with OptiShade yet')}</h3><p>${th('Install OptiShade in a game from the Library, then add extras here.')}</p></div>`;
-    return { picker, body: `${empty}${cards ? `<section class="addon-grid">${cards}</section>` : ''}${ownSection(data, game)}
+    return { picker, body: `${empty}${cards || toneCard ? `<section class="addon-grid">${cards}${toneCard}${soon}</section>` : ''}${ownSection(data, game)}
       <aside class="notice-card"><span class="notice-icon">ⓘ</span><div><strong>${th('You see every change first')}</strong><p>${th('Adding or removing an add-on shows you the exact files first, just like an install. OptiShade changes only those.')}</p></div></aside>`, gameId: game?.id || null };
   }
 

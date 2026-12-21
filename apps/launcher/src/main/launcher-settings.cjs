@@ -10,7 +10,11 @@ const { normaliseLanguage } = require('@optishade/i18n');
 
 // neuralAtStart: "Start with neural rendering on", the choice the launcher gives every game (each game's in-game
 // Settings can change it for that game).
-const DEFAULTS = Object.freeze({ checkUpdates: true, language: 'en', neuralAtStart: false });
+// notesHiddenFor: the version whose patch notes the user chose not to see again (they show again with the next one).
+// lastVersion: the version that ran last (a newer one at start means an update, however it was installed);
+// notesShownFor: the version whose patch notes already opened by themselves (once, at its first start).
+// componentsAfterUpdate: Update all updated the launcher too; its components are updated when it opens again.
+const DEFAULTS = Object.freeze({ checkUpdates: true, language: 'en', neuralAtStart: false, notesHiddenFor: '', lastVersion: '', notesShownFor: '', componentsAfterUpdate: false });
 
 function createLauncherSettings(file) {
   const clean = (saved) => (saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {});
@@ -21,6 +25,10 @@ function createLauncherSettings(file) {
     checkUpdates: typeof saved.checkUpdates === 'boolean' ? saved.checkUpdates : DEFAULTS.checkUpdates,
     language: normaliseLanguage(saved.language),
     neuralAtStart: typeof saved.neuralAtStart === 'boolean' ? saved.neuralAtStart : DEFAULTS.neuralAtStart,
+    notesHiddenFor: typeof saved.notesHiddenFor === 'string' ? saved.notesHiddenFor.slice(0, 20) : DEFAULTS.notesHiddenFor,
+    lastVersion: typeof saved.lastVersion === 'string' ? saved.lastVersion.slice(0, 20) : DEFAULTS.lastVersion,
+    notesShownFor: typeof saved.notesShownFor === 'string' ? saved.notesShownFor.slice(0, 20) : DEFAULTS.notesShownFor,
+    componentsAfterUpdate: saved.componentsAfterUpdate === true,
   });
   async function read() {
     return shape(await readRaw());
@@ -36,6 +44,10 @@ function createLauncherSettings(file) {
     if (typeof change.checkUpdates === 'boolean') next.checkUpdates = change.checkUpdates;
     if (typeof change.language === 'string') next.language = normaliseLanguage(change.language);
     if (typeof change.neuralAtStart === 'boolean') next.neuralAtStart = change.neuralAtStart;
+    if (typeof change.notesHiddenFor === 'string') next.notesHiddenFor = change.notesHiddenFor.slice(0, 20);
+    if (typeof change.lastVersion === 'string') next.lastVersion = change.lastVersion.slice(0, 20);
+    if (typeof change.notesShownFor === 'string') next.notesShownFor = change.notesShownFor.slice(0, 20);
+    if (typeof change.componentsAfterUpdate === 'boolean') next.componentsAfterUpdate = change.componentsAfterUpdate;
     await fs.mkdir(path.dirname(file), { recursive: true });
     const temp = `${file}.${process.pid}.tmp`;
     await fs.writeFile(temp, `${JSON.stringify(next, null, 2)}\n`);

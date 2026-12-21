@@ -20,6 +20,8 @@
 
   function keyName(key) {
     if (!key) return t('Not set');
+    // A joystick, throttle or controller button, set in game.
+    if (key.vk >= 0x10000 && key.vk < 0x10000 + 16 * 32) return t('Joystick {device}, button {button}', { device: Math.floor((key.vk - 0x10000) / 32) + 1, button: ((key.vk - 0x10000) % 32) + 1 });
     let name = NAMES[key.vk];
     if (!name && key.vk >= 112 && key.vk <= 135) name = `F${key.vk - 111}`;
     if (!name && ((key.vk >= 48 && key.vk <= 57) || (key.vk >= 65 && key.vk <= 90))) name = String.fromCharCode(key.vk);

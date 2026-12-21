@@ -1,0 +1,33 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -8950,7 +8950,8 @@ static void PanelSetup()
+ static void OnPanelOverlay(reshade::api::effect_runtime *rt)
+ {
+     if (IsHeadset(rt)) return;   // OptiShade
+-    if (g_cfg.enabled && (g.runtime == nullptr || rt == g.runtime)) FeedPanelDraw(rt);
++    // OptiShade: the panel is never drawn; the OptiShade menu has these settings.
++    (void)rt;
+ }
+ 
+ static void OnReShadePresent(reshade::api::effect_runtime *rt)
+@@ -8959,7 +8960,7 @@ static void OnReShadePresent(reshade::api::effect_runtime *rt)
+     if (g_cfg.enabled && rt != nullptr && (g.runtime == nullptr || rt == g.runtime))
+     {
+         PanelSetup();
+-        FeedPanelTick(rt);
++        // OptiShade: no panel shortcut (a controller button mapped to the same key opened it).
+     }
+ }
+ 
+@@ -9138,9 +9139,7 @@ static void DrawOverlay(reshade::api::effect_runtime *rt)
+         char key[96], label[160];
+         FeedPanelKeyName(key, sizeof(key));
+         sprintf_s(label, "%s the DLSS 5 Feeder menu", g_panel_wanted ? "Hide" : "Show");
+-        if (ImGui::Button(label)) { PanelSetup(); FeedPanelShow(!g_panel_wanted); }
+-        ImGui::SameLine();
+-        ImGui::TextDisabled("shortcut: %s (panel_key / panel_mods in dlss5-feed.cfg)", key);
++        (void)label;   // OptiShade: no panel, its settings are in the OptiShade menu
+     }
+ 
+     ImGui::Separator();

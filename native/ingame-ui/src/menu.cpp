@@ -1,10 +1,14 @@
 #include "menu.h"
 #include "benchmark.h"
+#include "perf_test.h"
 #include "i18n.h"
 #include "headset_panels.h"
 #include "monitor.h"
 #include "widgets.h"
 #include "toast.h"
+#include "joystick.h"
+#include "companions.h"
+#include "mfg_guard.h"
 
 #include <Windows.h>
 #include <algorithm>
@@ -203,7 +207,12 @@ namespace optishade
 
 	bool shortcut_pressed(Host &host, const MenuKey &key)
 	{
-		if (!key.assigned() || !host.key_pressed(key.vk))
+		if (!key.assigned())
+			return false;
+		// A joystick or controller button: on its own, without Ctrl, Shift or Alt.
+		if (joystick::is_button(key.vk))
+			return joystick::pressed(key.vk);
+		if (!host.key_pressed(key.vk))
 			return false;
 		return host.key_down(VK_CONTROL) == key.ctrl
 			&& host.key_down(VK_SHIFT) == key.shift
@@ -236,7 +245,7 @@ namespace optishade
 		// Nor while the key just picked for a shortcut is still down.
 		if (heldAfterCapture)
 		{
-			if (host.key_down(heldAfterCapture))
+			if (joystick::is_button(heldAfterCapture) ? joystick::down(heldAfterCapture) : host.key_down(heldAfterCapture))
 				return;
 			heldAfterCapture = 0;
 		}
@@ -269,6 +278,8 @@ namespace optishade
 			const MfgStatus &s = mfg.status();
 			if (!s.installed)
 				toast::show(toast::Kind::problem, tr("OptiMFG isn't installed in this game"));
+			else if (s.compat)
+				toast::show(toast::Kind::info, format(tr("Frame generation %ux (RTX 20/30)"), s.compatFrames + 1), tr("Turn it on or off in the game's graphics settings. Change the multiplier on the Performance page."));
 			else if (const FusionLink *link = host.fusion(); xess_route(link))
 			{
 				const bool on = !link->get_bool("fg.enabled");
@@ -351,6 +362,21 @@ namespace optishade
 			capturingKey = nullptr;
 			return;
 		}
+		// Or a button on a joystick, throttle or controller.
+		if (const unsigned int button = joystick::first_pressed())
+		{
+			const MenuKey picked = { button, false, false, false };
+			heldAfterCapture = button;
+			if (const char *owner = shortcut_clash(*this, picked, capturingKey))
+				toast::show(toast::Kind::problem, format(tr("%s is taken"), key_label(picked).c_str()), owner);
+			else
+			{
+				*capturingKey = picked;
+				if (capturingKey == &settings.key)
+					settings.customMenuKey = true;
+			}
+			capturingKey = nullptr;
+		}
 	}
 
 	// The neural rendering feed effect runs first in the chain while neural rendering is on and
@@ -386,6 +412,42 @@ namespace optishade
 					order.push_back(item);
 			effects.reorder(order);
 		}
+	}
+
+	// Looks in HDR10 (OptiShade_HDR10.fx): its "in" step first (after the neural rendering feed, which takes the game's
+	// HDR10 picture as it is), its "out" step last, both on. On SDR pictures both are empty, so they stay on everywhere.
+	static void keep_hdr10_steps(Host &host)
+	{
+		static ULONGLONG checked = 0;
+		const ULONGLONG now = GetTickCount64();
+		if (now - checked < 1000)
+			return;
+		checked = now;
+		Effects &effects = host.effects();
+		if (!effects.available() || effects.effects_loading())
+			return;
+		const std::vector<Technique> &list = effects.techniques();
+		const auto in = std::find_if(list.begin(), list.end(), [](const Technique &item) { return item.name == "OptiShade_HDR10_In"; });
+		const auto out = std::find_if(list.begin(), list.end(), [](const Technique &item) { return item.name == "OptiShade_HDR10_Out"; });
+		if (in == list.end() || out == list.end())
+			return;
+		if (!in->enabled)
+			effects.set_technique(*in, true);
+		if (!out->enabled)
+			effects.set_technique(*out, true);
+		const bool feedFirst = !list.empty() && (list.front().name == "DLSS5_Feed" || list.front().label == "DLSS 5 Feed");
+		const size_t inAt = static_cast<size_t>(in - list.begin()), wantIn = feedFirst ? 1 : 0;
+		if (inAt == wantIn && out == list.end() - 1)
+			return;
+		std::vector<Technique> order;
+		if (feedFirst)
+			order.push_back(list.front());
+		order.push_back(*in);
+		for (size_t i = feedFirst ? 1 : 0; i < list.size(); ++i)
+			if (&list[i] != &*in && &list[i] != &*out)
+				order.push_back(list[i]);
+		order.push_back(*out);
+		effects.reorder(order);
 	}
 
 	// "Start with neural rendering on" (Settings, or the launcher for every game): once per game start, a few seconds
@@ -475,7 +537,13 @@ namespace optishade
 				target = static_cast<int>(rate * 0.97f);
 		}
 		else if (menu.settings.fpsLock > 0)
-			target = menu.settings.fpsLock;
+		{
+			// A fixed lock is the game's own frame rate. Fusion Engine's limit counts every frame shown, the generated
+			// ones too, so with frame generation it is the lock times the frames shown for each game frame: a 40 FPS
+			// lock with 4x was 10 game frames a second.
+			const int shown = std::clamp(link->get_int("fg.shown", 1), 1, 8);
+			target = menu.settings.fpsLock * shown;
+		}
 		if (const float own = link->get_float("fl.own"); target > 0 && own > 0.0f && own < static_cast<float>(target))
 			target = 0;
 		if (target != applied)
@@ -484,7 +552,7 @@ namespace optishade
 			applied = target;
 			appliedAt = now;
 			told = false;
-			menu_log(target > 0 ? format("Frame rate limit: %d frames a second (%s, screen %d Hz)", target, menu.settings.screenCap ? "matching the screen" : "fixed", monitor::screen_rate()).c_str() : "Frame rate limit: the player's own again");
+			menu_log(target > 0 ? format("Frame rate limit: %d frames shown a second (%s, %d shown for each game frame, screen %d Hz)", target, menu.settings.screenCap ? "matching the screen" : "fixed game frame rate", link->get_int("fg.shown", 1), monitor::screen_rate()).c_str() : "Frame rate limit: the player's own again");
 		}
 		// Ten seconds on: what the screen gets, for the logs (whether the limit counts frames shown or game frames
 		// depends on the game's frame generation).
@@ -495,13 +563,186 @@ namespace optishade
 		}
 	}
 
+	// The game past the graphics memory Windows lets it have, for 20 seconds, and nothing OptiShade can give back (neural
+	// rendering off, or the memory guard has given all it can): said once, as Windows then moves textures into the
+	// computer's memory and the game stutters or loses textures (white liveries, blurry ground).
+	static void watch_memory(Host &host)
+	{
+		static ULONGLONG lastLook = 0, overSince = 0, toldAt = 0;
+		const ULONGLONG now = GetTickCount64();
+		if (now - lastLook < 1000)
+			return;
+		lastLook = now;
+		const FusionLink *link = host.fusion();
+		if (!link)
+			return;
+		const int used = link->get_int("nr.memUsed", -1), budget = link->get_int("nr.memBudget", -1);
+		const bool guarding = link->get_bool("nr.enabled") && link->get_bool("nr.memGuard") && !link->get_bool("nr.memSpent");
+		static bool firstSaid = false;
+		if (!firstSaid && used > 0 && budget > 0)
+		{
+			firstSaid = true;
+			menu_log(format("Graphics memory, first reading: %d MB of the %d MB Windows lets the game have", used, budget).c_str());
+		}
+		// Every five minutes, so a slow climb over a long session shows in the log (and the Troubleshooter can see it).
+		static ULONGLONG lastLogged = 0, firstAt = 0;
+		static int firstUsed = 0;
+		if (used > 0 && budget > 0 && (lastLogged == 0 || now - lastLogged >= 300000))
+		{
+			if (firstUsed == 0)
+			{
+				firstUsed = used;
+				firstAt = now;
+			}
+			lastLogged = now;
+			menu_log(format("Graphics memory over time: %d MB (%+d MB since the first), budget %d MB, neural rendering %s, %llu min in", used, used - firstUsed, budget,
+				link->get_bool("nr.enabled") ? "on" : "off", static_cast<unsigned long long>((now - firstAt) / 60000)).c_str());
+		}
+		if (used <= 0 || budget <= 0 || used <= budget || guarding)
+		{
+			overSince = 0;
+			return;
+		}
+		if (overSince == 0)
+			overSince = now;
+		// Again after ten minutes at most, if it is still so.
+		if (now - overSince < 20000 || (toldAt != 0 && now - toldAt < 600000))
+			return;
+		toldAt = now;
+		menu_log(format("Graphics memory: the game has %d MB of the %d MB Windows lets it have", used, budget).c_str());
+		toast::show(toast::Kind::problem, tr("The game is using more graphics memory than it has"),
+			format(tr("%d MB of %d MB. Windows moves textures into slower memory, so the game can stutter or show textures late (plain liveries, blurry ground). Lower the game's texture and terrain detail, or its resolution."), used, budget));
+	}
+
+	// OptiShade's XeSS frame generation on top of the game's own (FSR frame generation on an AMD card, say): at least
+	// twice the frames OptiShade makes reach the screen for 5 seconds. Two at once stutter and lose frames, so OptiShade's
+	// steps aside for this session and says so; the game's own keeps running. Turned on again in the menu, it stays on.
+	static void watch_two_frame_generations(Host &host)
+	{
+		static ULONGLONG lastLook = 0, since = 0;
+		static bool done = false;
+		const ULONGLONG now = GetTickCount64();
+		if (done || now - lastLook < 500)
+			return;
+		lastLook = now;
+		const FusionLink *link = host.fusion();
+		if (!link || link->get("fg.route") != "xefg" || !link->get_bool("fg.enabled") || !link->get_bool("fg.active"))
+		{
+			since = 0;
+			return;
+		}
+		const int running = std::max(2, link->get_int("fg.running", 2));
+		if (link->get_int("fg.shown", 0) < running * 2)
+		{
+			since = 0;
+			return;
+		}
+		if (since == 0)
+			since = now;
+		if (now - since < 5000)
+			return;
+		done = true;
+		link->set("fg.enabled", false);
+		menu_log(format("Frame generation: the game's own is on as well (%d frames shown for each game frame, OptiMFG makes %d): OptiMFG turned off for this session", link->get_int("fg.shown", 0), running).c_str());
+		toast::show(toast::Kind::info, tr("OptiMFG turned off"),
+			tr("The game's own frame generation is on, and two at once stutter. To use OptiMFG instead, turn frame generation off in the game's graphics settings, then turn OptiMFG on again on the Performance page."));
+	}
+
+	// Frame generation's multiplier against the game's own frame rate (see mfg_guard.h): one change, straight to the
+	// highest multiplier that leaves enough real frames, after 10 steady seconds below, at most once a session.
+	static void guard_multiplier(Menu &menu, Host &host)
+	{
+		static ULONGLONG started = 0, lastLook = 0, since = 0;
+		static int sinceMultiplier = 0;
+		static bool done = false;
+		const ULONGLONG now = GetTickCount64();
+		if (started == 0)
+			started = now;
+		if (done || now - lastLook < 500)
+			return;
+		lastLook = now;
+		// Not in the first minute (loading), nor while a test or Best settings changes the multiplier itself.
+		if (now - started < mfgguard::START_MS || perftest::running() || bench::running())
+		{
+			since = 0;
+			return;
+		}
+		const FusionLink *link = host.fusion();
+		int multiplier = 0;
+		double gameFps = 0.0, shownFps = 0.0;
+		bool xess = false;
+		if (link && link->get("fg.route") == "xefg" && link->get_bool("fg.enabled") && link->get_bool("fg.active"))
+		{
+			xess = true;
+			multiplier = link->get_int("fg.multiplier", 0);
+			gameFps = monitor::readings().fps;
+			shownFps = gameFps * std::max(1, link->get_int("fg.shown", 1));
+		}
+		else
+		{
+			const MfgStatus &s = menu.mfg.status();
+			if (!s.installed || s.compat || !s.fresh || !s.frameGenerationOn || s.appliedMode == "dynamic")
+			{
+				since = 0;
+				return;
+			}
+			multiplier = static_cast<int>(s.appliedMultiplier);
+			gameFps = s.gameFps;
+			shownFps = s.displayedFps;
+		}
+		const int target = mfgguard::choose(multiplier, gameFps, shownFps);
+		// Steady: the same multiplier, below what it needs, for the whole hold (a loading screen or a pause resets it).
+		if (target == 0 || multiplier != sinceMultiplier)
+		{
+			since = target == 0 ? 0 : now;
+			sinceMultiplier = multiplier;
+			return;
+		}
+		if (since == 0)
+			since = now;
+		if (now - since < mfgguard::HOLD_MS)
+			return;
+		done = true;
+		if (xess)
+			link->set("fg.multiplier", target);
+		else
+			menu.mfg.request(MfgMode::fixed, static_cast<unsigned int>(target), menu.mfg.status().dynamicTarget);
+		menu_log(format("Frame generation: %dx with the game at %.0f real frames a second (%.0f shown) is too few for smooth motion: set to %dx for this session", multiplier, gameFps, shownFps, target).c_str());
+		toast::show(toast::Kind::info, format(tr("Frame generation set to %dx"), target).c_str(),
+			format(tr("The game made only %.0f real frames a second at %dx, so motion felt slow and delayed. %dx leaves more real frames. You can pick another on the Performance page."), gameFps, multiplier, target).c_str());
+	}
+
 	bool Menu::update(Host &host)
 	{
 		const bool wasOpen = open;
 		start_neural(*this, host);
 		bench::update(*this, host);
+		perftest::update(*this, host);
 		keep_screen_cap(*this, host);
 		keep_neural_feed(*this, host);
+		keep_hdr10_steps(host);
+		watch_memory(host);
+		{
+			// Other programs that change how the game runs (AutoFPS, GlassOut...), for the log when they change.
+			static std::string said = "-";
+			static ULONGLONG first = GetTickCount64();
+			if (GetTickCount64() - first > 10000)
+				if (const std::string now = companions::names(); now != said)
+				{
+					said = now;
+					menu_log(now.empty() ? "Other programs beside the game: none OptiShade knows" : ("Other programs beside the game: " + now).c_str());
+				}
+		}
+		watch_two_frame_generations(host);
+		guard_multiplier(*this, host);
+		{
+			// Joystick buttons are only asked for while a shortcut uses one, or one is being picked.
+			const Settings &k = settings;
+			bool buttons = capturingKey != nullptr;
+			for (const MenuKey *key : { &k.key, &k.recoveryKey, &k.snapshotKey, &k.swapKey, &k.fpsKey, &k.fpsCycleKey, &k.frameGenKey, &k.neuralKey, &k.navigationKey })
+				buttons |= joystick::is_button(key->vk);
+			joystick::poll(buttons);
+		}
 		capture_key(host);
 		handle_shortcuts(host);
 		snapshot.update(host.effects(), host.fusion());
@@ -539,7 +780,9 @@ namespace optishade
 			line.value = tr(line.value.c_str());
 		}
 		const MfgStatus &status = mfg.status();
-		if (status.installed)
+		if (status.compat)
+			lines.push_back({ tr("Frame generation"), tr("Installed (RTX 20/30 package)"), true });
+		else if (status.installed)
 			lines.push_back({ "OptiMFG", status.fresh ? tr("Ready") : tr("Installed"), status.fresh });
 		splash::show(tr(heading), std::move(lines), format(tr("Press %s to open the OptiShade menu"), key_label(settings.key).c_str()));
 	}
@@ -554,6 +797,7 @@ namespace optishade
 		{
 			splash::draw();
 			bench::draw_progress();
+			perftest::draw_progress();
 		}
 		toast::draw();
 		ImGui::PopFont();
@@ -1029,7 +1273,19 @@ namespace optishade
 	{
 		if (!fusion_engine_loaded(settings))
 			return tr("Not installed in this game");
-		return smooth_motion_on() ? tr("Off while NVIDIA Smooth Motion is on") : tr("Installed but not running");
+		if (smooth_motion_on())
+			return tr("Off while NVIDIA Smooth Motion, RTX HDR or Dynamic Vibrance runs");
+		// Fusion Engine starts its menu link from its first overlay frame, often 10 to 30 seconds after the game
+		// starts: until then it is loaded and may already be upscaling, only not talking to this menu yet.
+		FILETIME created {}, exited {}, kernel {}, user {}, now {};
+		if (GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user))
+		{
+			GetSystemTimeAsFileTime(&now);
+			const auto ticks = [](const FILETIME &t) { return (static_cast<unsigned long long>(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+			if (ticks(now) > ticks(created) && ticks(now) - ticks(created) < 60ull * 10000000ull)
+				return tr("Loaded, starting");
+		}
+		return tr("Loaded, its menu link didn't start");
 	}
 
 	bool fusion_engine_loaded(const Settings &settings)

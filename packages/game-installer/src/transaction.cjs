@@ -184,10 +184,19 @@ function createInstaller({ dataDir, allowWrites = allowGameWrites, settleMs = 15
           continue;
         }
       }
-      // A look the user deleted stays deleted; Repair and adding it again bring it back.
-      if (!present && ownedFile && file.kind === 'look' && !restoreLooks) continue;
+      // A look the user deleted stays deleted; Repair and adding it again bring it back. restoreLooks: true for all,
+      // or the paths of the looks the user is adding now.
+      const asked = restoreLooks === true || (Array.isArray(restoreLooks) && restoreLooks.some((item) => item.toLowerCase() === file.path.toLowerCase()));
+      if (!present && ownedFile && file.kind === 'look' && !asked) continue;
       if (!present) actions.push({ path: file.path, kind: file.kind, action: 'create' });
-      else if (!ownedFile && file.kind === 'look') actions.push({ path: file.path, kind: file.kind, action: 'keep', unowned: true });
+      else if (!ownedFile && file.kind === 'look') {
+        // A look of the same name that isn't OptiShade's: the very same file is taken as the included look; the user's
+        // own copy is kept, unless they are adding the included look now: then it's backed up (put back on removal).
+        const same = (await fs.lstat(target)).isFile() && (await hashFile(target)) === file.sha256;
+        if (same && /^included-look:/.test(file.role || '')) actions.push({ path: file.path, kind: file.kind, action: 'keep' });
+        else if (asked && /^included-look:/.test(file.role || '')) actions.push({ path: file.path, kind: file.kind, action: 'replace', adopted: true, theirs: true });
+        else actions.push({ path: file.path, kind: file.kind, action: 'keep', unowned: true });
+      }
       else if (!ownedFile && !(file.kind === 'config' && !file.managed)) {
         const ours = /^OptiShade\//i.test(file.path.replace(/\\/g, '/')) || Boolean(file.adopt);
         const regular = (await fs.lstat(target)).isFile();
@@ -352,7 +361,8 @@ function createInstaller({ dataDir, allowWrites = allowGameWrites, settleMs = 15
           const original = path.join(originalsDir, gameKey, txId, ...action.path.replace(/\\/g, '/').split('/'));
           await fs.mkdir(path.dirname(original), { recursive: true });
           await fs.copyFile(step.backupPath, original);
-          if (REPLACE_AND_RESTORE.has(byPath.get(action.path.toLowerCase())?.role)) originals.set(action.path.toLowerCase(), path.relative(originalsDir, original));
+          // The user's own look of the same name comes back too when the included look goes.
+          if (REPLACE_AND_RESTORE.has(byPath.get(action.path.toLowerCase())?.role) || action.theirs) originals.set(action.path.toLowerCase(), path.relative(originalsDir, original));
         }
         if (failAfterStep === stepCount) throw new Error('Simulated failure (test).');
       }
@@ -399,6 +409,8 @@ function createInstaller({ dataDir, allowWrites = allowGameWrites, settleMs = 15
         files: files.filter((file) => !unowned.has(file.path.toLowerCase()) && !(file.carried && !file.keepRecord && !check.actions.some((item) => item.path === file.path))).map(({ path: filePath, kind, role, managed, sha256: hash, size }) => ({ path: filePath, kind, role, managed: Boolean(managed), sha256: hash, size, ...(originals.has(filePath.toLowerCase()) ? { original: originals.get(filePath.toLowerCase()) } : {}) })),
         // Files that were already there with the same contents: used, but not OptiShade's to remove.
         ...(thereBefore.length ? { alreadyThere: thereBefore } : {}),
+        // Which part each of those is, so the part shows as in the game (the neural model an earlier install left).
+        ...(thereBefore.length ? { alreadyThereRoles: Object.fromEntries(thereBefore.map((item) => [item, files.find((file) => file.path.toLowerCase() === item)?.role || null]).filter(([, role]) => role)) } : {}),
         createdDirectories: [...keptDirs],
       };
       await writeJson(receiptPath(gameKey), receipt);

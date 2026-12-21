@@ -1,0 +1,108 @@
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index 877b0aa1..72c431b3 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -18,6 +18,7 @@
+ #include <cmath>
+ #include <cstdarg>
+ #include <cstdio>
++#include <share.h>
+ #include <map>
+ #include <mutex>
+ #include <unordered_map>
+@@ -195,6 +196,7 @@ struct Recording
+ std::unordered_map<VkCommandBuffer, Recording> recordings;
+ std::unordered_set<VkPipeline> fixedViewport; // pipelines with their viewport built in
+ bool jitterNow = false, jitterRefused = false;
++uint64_t dlssTookFrame = 0; // the last game frame DLSS was handed X-Plane's picture (jitter only while it un-shifts them)
+ float jitterX = 0.0f, jitterY = 0.0f;
+ uint32_t jitterIndex = 0;
+ uint64_t shiftedNow = 0, shiftedFrames = 0, fixedSeen = 0;
+@@ -223,7 +225,9 @@ void Log(const char* format, ...)
+     {
+         std::error_code ec;
+         std::filesystem::create_directories(Folder(), ec);
+-        if (_wfopen_s(&logFile, (Folder() / L"XPlane.log").c_str(), L"w") != 0 || logFile == nullptr)
++        // Others may read it while the game runs (the Troubleshooter, a test following a flight).
++        logFile = _wfsopen((Folder() / L"XPlane.log").c_str(), L"w", _SH_DENYWR);
++        if (logFile == nullptr)
+             return;
+     }
+     SYSTEMTIME t {};
+@@ -1157,6 +1161,12 @@ void ChooseJitter()
+         jitterText = "Turn anti-aliasing (MSAA) off in X-Plane's graphics settings";
+     else if (inCockpit)
+         jitterText = "Outside views only, for now";
++    else if (State::Instance().screenWidth > 0.0f && images[liveImage].width < State::Instance().screenWidth * 0.98f)
++        // X-Plane renders smaller and its FSR enlarges it: a shifted picture through FSR makes its dithering dance.
++        jitterText = "Off while X-Plane's FSR is on (Rendering resolution below full)";
++    else if (dlssTookFrame == 0 || frame > dlssTookFrame + 10)
++        // Nothing un-shifts the frames (neural rendering off, say): they would reach the screen shaking.
++        jitterText = "Needs DLSS on X-Plane's picture: turn neural rendering on";
+     else
+     {
+         jitterNow = true;
+@@ -2126,6 +2136,16 @@ bool OptiShadeXPlane::Inputs(ID3D12GraphicsCommandList* commands, bool inverted,
+     return true;
+ }
+ 
++bool OptiShadeXPlane::JitterWanted() { return Wanted() && Config::Instance()->XPlaneJitter.value_or_default(); }
++
++void OptiShadeXPlane::DlssEvaluated()
++{
++    if (!Wanted())
++        return;
++    std::scoped_lock guard(lock);
++    dlssTookFrame = frame;
++}
++
+ void OptiShadeXPlane::Upscaler(ID3D12GraphicsCommandList* commands, NVSDK_NGX_Parameter* parameters, bool inverted)
+ {
+     if (!Wanted() || commands == nullptr || parameters == nullptr)
+diff --git a/OptiScaler/misc/optishade_xplane.h b/OptiScaler/misc/optishade_xplane.h
+index 4c856044..19a41f45 100644
+--- a/OptiScaler/misc/optishade_xplane.h
++++ b/OptiScaler/misc/optishade_xplane.h
+@@ -40,4 +40,8 @@ bool Inputs(ID3D12GraphicsCommandList* commands, bool inverted, ID3D12Resource**
+             uint32_t& width, uint32_t& height, bool& jumped);
+ // In place of an upscaler call's own depth and motion, where they are the picture's size.
+ void Upscaler(ID3D12GraphicsCommandList* commands, NVSDK_NGX_Parameter* parameters, bool inverted);
++// DLAA is wanted here: the neural feed must run DLSS on X-Plane's picture (it can't pass the picture straight through).
++bool JitterWanted();
++// The neural feed's DLSS really ran on this frame (not passed through): only then is X-Plane's picture shifted.
++void DlssEvaluated();
+ } // namespace OptiShadeXPlane
+diff --git a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+index 17c9bcb2..2bbd585b 100644
+--- a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+@@ -3,6 +3,7 @@
+ #include <dxgi1_4.h>
+ #include <Config.h>
+ #include <misc/optishade_memory.h>
++#include <misc/optishade_xplane.h>
+ #include <State.h>
+ 
+ bool DLSSFeatureDx12::InitInternal(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters)
+@@ -14,10 +15,11 @@ bool DLSSFeatureDx12::InitInternal(ID3D12GraphicsCommandList* InCommandList, NVS
+ }
+ 
+ // OptiShade: a game without DLSS whose picture goes to the model as it is: DLSS itself would only take memory.
++// Not with X-Plane's DLAA wanted: its picture is shifted every frame, and only DLSS puts it back.
+ bool DLSSFeatureDx12::FeedNeedsNoDlss() const
+ {
+     return _ofFeed && !Config::Instance()->DlssNrFeedSmoothing.value_or_default() &&
+-           Config::Instance()->DlssNrEnabled.value_or_default();
++           Config::Instance()->DlssNrEnabled.value_or_default() && !OptiShadeXPlane::JitterWanted();
+ }
+ 
+ bool DLSSFeatureDx12::PassThrough(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters)
+@@ -272,6 +274,8 @@ bool DLSSFeatureDx12::EvaluateInternal(ID3D12GraphicsCommandList* InCommandList,
+             return false;
+         }
+         failures = 0;
++        if (_ofFeed)
++            OptiShadeXPlane::DlssEvaluated();
+     }
+     else
+     {

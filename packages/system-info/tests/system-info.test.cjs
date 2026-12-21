@@ -27,10 +27,29 @@ test('reads adapters from the registry and skips virtual displays', () => {
   assert.equal(summary.bestRtxSeries, 50);
 });
 
-test('GPU scheduling from the registry: 2 on, 1 off, anything else unknown', () => {
+test('Resizable BAR from nvidia-smi (over 256 MB on), and GPU scheduling from the registry: 2 on, 1 off, anything else unknown', () => {
+  const { rebarFrom } = require('../src/index.cjs');
+  assert.equal(rebarFrom('    BAR1 Memory Usage\n        Total                                          : 32768 MiB\n'), 'on');
+  assert.equal(rebarFrom('    BAR1 Memory Usage\r\n        Total : 256 MiB\r\n'), 'off');
+  assert.equal(rebarFrom(''), null);
   const { hagsFrom } = require('../src/index.cjs');
   assert.equal(hagsFrom(2), 'on');
   assert.equal(hagsFrom('0x2'), 'on');
   assert.equal(hagsFrom('1'), 'off');
   assert.equal(hagsFrom(null), null);
+});
+
+test('a card taken out but still in Windows\' list is dropped when nvidia-smi says which are there', () => {
+  const { presentNvidia, primaryGpu } = require('../src/index.cjs');
+  const gpus = [
+    { name: 'NVIDIA GeForce RTX 5050', vendor: 'nvidia', deviceId: '2D83', supportsDlss: true, rtxSeries: 50, vramBytes: 8 * 1024 ** 3 },
+    { name: 'NVIDIA GeForce RTX 5060 Ti', vendor: 'nvidia', deviceId: '2D04', supportsDlss: true, rtxSeries: 50, vramBytes: 8 * 1024 ** 3 },
+    { name: 'Intel(R) UHD Graphics 770', vendor: 'intel', deviceId: '4680', integrated: true },
+  ];
+  const kept = presentNvidia(gpus, 'NVIDIA GeForce RTX 5060 Ti, 0x2D0410DE\r\n');
+  assert.deepEqual(kept.map((gpu) => gpu.name), ['NVIDIA GeForce RTX 5060 Ti', 'Intel(R) UHD Graphics 770']);
+  assert.equal(primaryGpu(kept).name, 'NVIDIA GeForce RTX 5060 Ti');
+  // No answer, or one naming none of the listed cards: the list stays as it is.
+  assert.equal(presentNvidia(gpus, '').length, 3);
+  assert.equal(presentNvidia(gpus, 'NVIDIA GeForce RTX 4090, 0x268410DE').length, 3);
 });

@@ -1,0 +1,118 @@
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index 0fdb3d76..ce56ea39 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -150,6 +150,7 @@ uint32_t targetUse = 0;
+ uint64_t phaseFrame = 0;
+ uint32_t nextMarker = 1;
+ int pairsTaken = 0, pictures = 0, failures = 0, nextCandidate = 0;
++int pairsSkipped = 0; // taken but telling nothing (below): they don't use up the run's pairs
+ 
+ // Ours, one sample: what a multisampled depth is resolved into before it is read.
+ struct Single
+@@ -889,25 +890,21 @@ bool Analyse(uint32_t number)
+         std::hypot(std::hypot(apart.t[0], apart.t[1]), apart.t[2]), now.viewType, now.external ? "outside" : "inside",
+         parked ? "standing" : "moving", now.projection[0], now.projection[5], now.projection[8], now.projection[9],
+         now.projection[10], now.projection[14], now.reverseZ);
+-    // The camera turning fast between the two pictures (orbiting the aircraft, say): the check can't line them up, and
+-    // 40% or 2% agreeing then is no sign the depth is wrong. Such a pair isn't counted, so the depth stays in use.
+-    {
+-        const double cosine = std::clamp((apart.r[0] + apart.r[4] + apart.r[8] - 1.0) * 0.5, -1.0, 1.0);
+-        const double turned = std::acos(cosine) * 57.29577951308232;
+-        const double moved = std::hypot(std::hypot(apart.t[0], apart.t[1]), apart.t[2]);
+-        if (turned > 1.5 || moved > 10.0)
+-        {
+-            Log("  The camera turned %.1f degrees and moved %.1f m between the two pictures: too fast to check, not "
+-                "counted.", turned, moved);
+-            return true;
+-        }
+-    }
++    // The camera turning fast between the two pictures (orbiting the aircraft, say): the check may not line them up, and
++    // 40% or 2% agreeing then is no sign the depth is wrong. Such a pair counts only when it agrees well (below).
++    const double turnCosine = std::clamp((apart.r[0] + apart.r[4] + apart.r[8] - 1.0) * 0.5, -1.0, 1.0);
++    const double turned = std::acos(turnCosine) * 57.29577951308232;
++    const double cameraMoved = std::hypot(std::hypot(apart.t[0], apart.t[1]), apart.t[2]);
++    const bool fast = turned > 1.5 || cameraMoved > 10.0;
+ 
+     // How depth is kept, with the flight loop's camera.
+     const Points which = parked ? world : worldOnly;
+     int best = 0, bestLag = 0;
+     Answer bestAnswer;
+     auto& record = fits[number];
++    // Kept until it's clear the pair tells something (below).
++    double pending[8][7] = {};
++    bool counted[8][7] = {};
+     // X-Plane draws with Vulkan, whose depth always runs 0 to 1: the -1 to 1 kinds (OpenGL's) can't be. With X-Plane's
+     // reversed depth they put every pixel about 6 cm away, which "agrees" when the camera barely moves (seen in every
+     // outside view), and then all motion was one zoom and shift, or a screen's width off.
+@@ -920,7 +917,8 @@ bool Analyse(uint32_t number)
+             const auto answer = Check(a, b, pa, pb, way / 2, way & 1, which, 0, 0.0);
+             if (answer.points < 200)
+                 continue;
+-            record[way][lag + 3].Add(answer.agree);
++            pending[way][lag + 3] = answer.agree;
++            counted[way][lag + 3] = true;
+             if (answer.agree > bestAnswer.agree ||
+                 (answer.agree == bestAnswer.agree && answer.median < bestAnswer.median))
+             {
+@@ -934,6 +932,24 @@ bool Analyse(uint32_t number)
+         "%.1f%%.",
+         ConventionName(best / 2), best & 1 ? ", upside down" : "", bestLag, 100.0 * bestAnswer.agree, bestAnswer.points,
+         100.0 * bestAnswer.median, 100.0 * same.agree);
++    // Nothing moved between the two pictures: every way of keeping depth agrees, so the pair can't tell them apart.
++    if (same.agree >= 0.95)
++    {
++        Log("  The picture hardly changed between the two: nothing to tell the depth apart by, not counted.");
++        ++pairsSkipped;
++        return true;
++    }
++    if (fast && bestAnswer.agree < 0.8)
++    {
++        Log("  The camera turned %.1f degrees and moved %.1f m between the two pictures: too fast to check, not counted.",
++            turned, cameraMoved);
++        ++pairsSkipped;
++        return true;
++    }
++    for (int way = 0; way < 8; ++way)
++        for (int lag = 0; lag < 7; ++lag)
++            if (counted[way][lag])
++                record[way][lag].Add(pending[way][lag]);
+     double top = 0.0;
+     int topWay = 0;
+     for (int way = 0; way < 4; ++way)
+@@ -951,7 +967,25 @@ bool Analyse(uint32_t number)
+                 topWay -= 4;
+                 break;
+             }
+-    if (top > 0.5)
++    // X-Plane says itself when its depth is reversed (sim/graphics/view/is_reverse_float_z): that is taken as it is, and
++    // only which way up is left to the pictures. Without that answer (0 is also what a missing dataref gives), the vote.
++    if (now.reverseZ == 1)
++    {
++        const auto bestOf = [&](int way)
++        {
++            double most = 0.0;
++            for (const auto& f : record[way])
++                most = std::max(most, f.Mean());
++            return most;
++        };
++        const double upright = bestOf(2), upsideDown = bestOf(3);
++        if (std::max(upright, upsideDown) > 0.5)
++        {
++            liveConvention = 1;
++            liveFlipped = upsideDown > upright;
++        }
++    }
++    else if (top > 0.5)
+     {
+         liveConvention = topWay / 2;
+         liveFlipped = topWay & 1;
+@@ -1325,7 +1359,7 @@ void FindCandidates()
+ void NextPair()
+ {
+     const auto now = GetTickCount64();
+-    if (candidates.empty() || pairsTaken >= MOST_PAIRS || failures >= 3 || now - lastPair < (liveSource >= 0 && pairsTaken >= 8 ? 8000 : 2000) || frame < 120)
++    if (candidates.empty() || pairsTaken - pairsSkipped >= MOST_PAIRS || pairsTaken >= 10 * MOST_PAIRS || failures >= 3 || now - lastPair < (liveSource >= 0 && pairsTaken >= 8 ? 8000 : 2000) || frame < 120)
+         return;
+     if (Shared())
+     {

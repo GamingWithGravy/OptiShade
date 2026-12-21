@@ -15,7 +15,7 @@ const LOADER_SLOTS = Object.freeze([
 ]);
 
 // Owner ids: optishade, effects-injector, upscaler-mod, framegen-mod,
-// overlay-mod, translation-layer, plugin-loader, unknown.
+// overlay-mod, translation-layer, plugin-loader, grading-mod, unknown.
 const COMPANION_FILES = Object.freeze({ ...signatures.companionFiles });
 const PRODUCT_STRINGS = Object.freeze(signatures.productStrings.map((item) => ({
   owner: item.owner,

@@ -1,6 +1,6 @@
 {
   "name": "@optishade/launcher-demo",
-  "version": "1.0.148",
+  "version": "1.0.149",
   "private": true,
   "main": "src/main/index.cjs",
   "description": "Local Electron demo for OptiShade components and launcher workflows.",

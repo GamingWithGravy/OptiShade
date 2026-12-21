@@ -1,0 +1,33 @@
+diff --git a/source/windows/dinput8.cpp b/source/windows/dinput8.cpp
+--- a/source/windows/dinput8.cpp
++++ b/source/windows/dinput8.cpp
+@@ -111,8 +111,29 @@
+ IDirectInput8_CreateDevice_Impl(3, A)
+ IDirectInput8_CreateDevice_Impl(3, W)
+ 
++// OptiShade: some controller software (or Steam Input) starts DirectInput again while one of its devices is being
++// opened, and that opens the same device again. Through this hook such a loop never ends, and the game's thread runs out
++// of stack. Nothing legitimate starts DirectInput this many levels deep on one thread, so past that it is refused, as
++// DirectInput itself refuses what it can't do: the loop stops and the game carries on with the devices that opened.
++static thread_local unsigned int s_optishade_dinput_depth = 0;
++static constexpr unsigned int OPTISHADE_DINPUT_MAX_DEPTH = 8;
++
+ extern "C" HRESULT WINAPI DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID riidltf, LPVOID *ppvOut, LPUNKNOWN pUnkOuter)
+ {
++	if (s_optishade_dinput_depth >= OPTISHADE_DINPUT_MAX_DEPTH)
++	{
++		static bool s_said = false;
++		if (!s_said)
++		{
++			s_said = true;
++			reshade::log::message(reshade::log::level::warning, "DirectInput8Create was started %u levels deep on one thread (a controller's software opening itself again): refused, so the game doesn't run out of stack.", s_optishade_dinput_depth);
++		}
++		if (ppvOut != nullptr)
++			*ppvOut = nullptr;
++		return DIERR_GENERIC;
++	}
++	struct depth_guard { depth_guard() { ++s_optishade_dinput_depth; } ~depth_guard() { --s_optishade_dinput_depth; } } const guard;
++
+ 	reshade::log::message(
+ 		reshade::log::level::info,
+ 		"Redirecting DirectInput8Create(hinst = %p, dwVersion = %x, riidltf = %s, ppvOut = %p, pUnkOuter = %p) ...",

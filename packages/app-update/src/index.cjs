@@ -92,6 +92,43 @@ async function checkForAppUpdate({ currentVersion, source = SOURCE, fetchImpl = 
   };
 }
 
+/**
+ * Earlier versions OptiShade can go back to: the releases of its GitHub repository older than this one, each with its
+ * Setup and GitHub's SHA-256 digest (the same files updates use; releases of the old app are named otherwise and never
+ * listed). Newest first.
+ * @returns {Promise<{configured: boolean, versions: Array<{version: string, notes: string, url: string, size: number, sha256: string, published: string|null}>}>}
+ */
+async function listEarlierVersions({ currentVersion, source = SOURCE, fetchImpl = globalThis.fetch }) {
+  const match = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?$/.exec(source.repository || '');
+  if (!match) return { configured: false, versions: [] };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), CHECK_TIMEOUT_MS);
+  let response;
+  try {
+    response = await fetchImpl(`https://api.github.com/repos/${match[1]}/${match[2]}/releases?per_page=50`, { signal: controller.signal, headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'OptiShade' } });
+  } catch (error) {
+    throw new Error(error.name === 'AbortError' ? t('GitHub took too long to answer. Try again later.') : t('GitHub couldn’t be reached. Check your connection and try again.'));
+  } finally {
+    clearTimeout(timer);
+  }
+  if (response.status === 404) return { configured: true, versions: [] };
+  if (!response.ok) throw new Error(t('GitHub answered {status}. Try again later.', { status: response.status }));
+  const releases = await response.json();
+  const pattern = new RegExp(source.updateAsset);
+  const versions = [];
+  for (const release of Array.isArray(releases) ? releases : []) {
+    if (release.draft || release.prerelease) continue;
+    const asset = (release.assets || []).find((item) => pattern.test(item.name));
+    const digest = asset && /^sha256:([0-9a-f]{64})$/.exec(asset.digest || '');
+    if (!digest) continue;
+    const version = pattern.exec(asset.name)[1];
+    if (compareVersions(version, currentVersion) >= 0 || versions.some((item) => item.version === version)) continue;
+    versions.push({ version, notes: String(release.body || '').slice(0, 4000), url: asset.browser_download_url, size: asset.size, sha256: digest[1], published: release.published_at || null });
+  }
+  versions.sort((a, b) => compareVersions(b.version, a.version));
+  return { configured: true, versions };
+}
+
 // Where Setup's program ends in its file: the end of its last section, as Windows lays it out.
 async function endOfProgram(handle) {
   const read = async (at, length) => { const buffer = Buffer.alloc(length); const { bytesRead } = await handle.read(buffer, 0, length, at); return bytesRead === length ? buffer : null; };
@@ -205,7 +242,7 @@ async function findRoot(dir) {
  * @param {{zipPath: string, workDir: string, installDir: string, currentVersion: string, pid: number, tarPath?: string, allowSameVersion?: boolean}} options
  * @returns {Promise<{version: string, planFile: string, changed: number, removed: number}>}
  */
-async function stageAppUpdate({ zipPath, workDir, installDir, currentVersion, pid, tarPath = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), allowSameVersion = false }) {
+async function stageAppUpdate({ zipPath, workDir, installDir, currentVersion, pid, tarPath = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), allowSameVersion = false, allowOlder = false }) {
   const installed = await readInstall(installDir);
   if (!installed || !fsSync.existsSync(path.join(installDir, EXE))) throw new Error(t('OptiShade can only update itself where Setup installed it.'));
   if (!Number.isInteger(pid) || pid <= 0) throw new Error(t("OptiShade couldn't start the update."));
@@ -221,7 +258,7 @@ async function stageAppUpdate({ zipPath, workDir, installDir, currentVersion, pi
   const root = await findRoot(stage);
   const manifest = await readManifest(root);
   const difference = compareVersions(manifest.version, currentVersion);
-  if (difference < 0) throw new Error(t('This update is version {version}, which is older than the {current} you have.', { version: manifest.version, current: currentVersion }));
+  if (difference < 0 && !allowOlder) throw new Error(t('This update is version {version}, which is older than the {current} you have.', { version: manifest.version, current: currentVersion }));
   if (difference === 0 && !allowSameVersion) throw new Error(t('You already have version {version}.', { version: manifest.version }));
 
   // Every file checked against the update's own list, and compared with what's installed.
@@ -281,4 +318,19 @@ async function applyAppUpdate({ planFile, helperPath, tempDir, restart = true })
 
 const launcherMessage = require('./message.cjs');
 
-module.exports = { checkForAppUpdate, downloadAppUpdate, zipFromSetup, stageAppUpdate, applyAppUpdate, compareVersions, UPDATE_SOURCE: SOURCE, launcherMessage };
+/**
+ * Unpacks a downloaded update into a folder of its own (for Setup, which installs from it): returns the folder that holds
+ * its file list. Every file is still checked against that list as it is installed.
+ */
+async function unpackAppUpdate({ zipPath, into, tarPath = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') }) {
+  await fs.rm(into, { recursive: true, force: true }).catch(() => {});
+  await fs.mkdir(into, { recursive: true });
+  try {
+    winTar.unpack({ zip: zipPath, into, tarPath });
+  } catch {
+    throw new Error(t("The update file couldn't be unpacked. Download it again."));
+  }
+  return findRoot(into);
+}
+
+module.exports = { checkForAppUpdate, listEarlierVersions, downloadAppUpdate, zipFromSetup, unpackAppUpdate, stageAppUpdate, applyAppUpdate, compareVersions, UPDATE_SOURCE: SOURCE, launcherMessage };

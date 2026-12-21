@@ -17,6 +17,7 @@ namespace optishade::splash
 		std::string s_heading;
 		std::vector<Line> s_lines;
 		std::string s_hint;
+		float s_bottom = 0.0f; // where the card ended when last drawn
 
 		ImU32 with_alpha(ImVec4 color, float alpha)
 		{
@@ -33,6 +34,8 @@ namespace optishade::splash
 		s_shown = std::chrono::steady_clock::now();
 		s_showing = true;
 	}
+
+	float bottom() { return active() ? s_bottom : 0.0f; }
 
 	bool active()
 	{
@@ -67,6 +70,7 @@ namespace optishade::splash
 		// Top centre, sliding down a little as it fades in.
 		const ImVec2 min(std::floor((display.x - width) * 0.5f), std::floor(u * 2.0f - (1.0f - ease) * u));
 		const ImVec2 max(min.x + width, min.y + height);
+		s_bottom = max.y;
 		ImVec4 panel = c.panelRaised;
 		panel.w = 0.97f * alpha;
 		ui::glass(draw, min, max, panel, u * 0.9f, true);

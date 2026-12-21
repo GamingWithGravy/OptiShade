@@ -65,6 +65,16 @@
       "id": "patch:0008-optishade-neural-rendering-stays-the-players-choice.patch",
       "kind": "source",
       "summary": "Source patch components/nr-feeder/patches/0008-optishade-neural-rendering-stays-the-players-choice.patch: never writes [DlssNr] Enabled=true into the engine settings; neural rendering is on only when the player turns it on."
+    },
+    {
+      "id": "patch:0009-optishade-no-own-panel.patch",
+      "kind": "source",
+      "summary": "Source patch components/nr-feeder/patches/0009-optishade-no-own-panel.patch: the add-on's own in-game panel and its shortcut are gone; its settings are in the OptiShade menu."
+    },
+    {
+      "id": "patch:0010-optishade-view-windows-left-alone.patch",
+      "kind": "source",
+      "summary": "Source patch components/nr-feeder/patches/0010-optishade-view-windows-left-alone.patch: the feed leaves Microsoft Flight Simulator's extra views on other displays alone (their effects runtime, swap chain and reloads), staying on the game's own window."
     }
   ]
 }

@@ -103,7 +103,7 @@
       : `<p class="os-all-clear">${escapeHtml(t('Nothing waiting on you.'))}</p>`;
     return `
       <header class="os-head os-today-head"><div class="os-head-text"><p class="os-head-trail">${escapeHtml(t('Home'))}</p><h1>${greeting()}</h1><p class="os-head-note">${escapeHtml(summary)}</p></div>
-        <div class="page-actions os-head-actions"><button class="button coffee" data-action="open-support"><span aria-hidden="true">☕</span> ${escapeHtml(t('Buy me a coffee'))}</button></div></header>
+        <div class="page-actions os-head-actions"><button class="button discord" data-action="open-discord">${escapeHtml(t('OptiShade Discord'))}</button><button class="button coffee" data-action="open-support"><span aria-hidden="true">☕</span> ${escapeHtml(t('Buy me a coffee'))}</button></div></header>
       ${teamMessages(view.messages)}
       <div class="os-today">
         ${lead}
@@ -133,26 +133,32 @@
 
   /** @param {{pageIntro: Function, result: object|null, busy: boolean, error: string|null}} view */
   function support(view) {
-    const actions = `<button class="button secondary" data-action="tour-replay">${th('Take the tour')}</button><button class="button secondary" data-action="support-open-reports">${th('Open reports folder')}</button><button class="button secondary" data-action="support-send-logs">${th('Send logs')}</button><button class="button primary" data-action="support-run" ${view.busy ? 'disabled' : ''}>${view.busy ? th('Checking…') : view.result ? th('Check again') : th('Run Troubleshooter')}</button>`;
+    const actions = `<button class="button secondary" data-action="tour-replay">${th('Take the tour')}</button><button class="button secondary" data-action="support-send-logs">${th('Send logs')}</button><button class="button primary" data-action="support-run" ${view.busy ? 'disabled' : ''}>${view.busy ? th('Checking…') : view.result ? th('Check again') : th('Run Troubleshooter')}</button>`;
     let body;
     if (view.error) {
       body = `<div class="empty-state compact"><span>!</span><h3>${th('The Troubleshooter couldn\'t finish')}</h3><p>${escapeHtml(view.error)}</p></div>`;
     } else if (!view.result) {
-      body = `<section class="support-overview"><div class="support-status-art"><span>?</span></div><div><p class="os-kicker">${th('Troubleshooter')}</p><h3>${th('Check every game that has OptiShade')}</h3><p>${th('It checks OptiShade\'s files, other mods in each game folder, the effects your looks need and OptiShade\'s logs, then saves a report on this PC. Nothing is sent unless you choose to.')}</p></div></section>`;
+      body = `<section class="support-overview"><div class="support-status-art"><span>?</span></div><div><p class="os-kicker">${th('Troubleshooter')}</p><h3>${th('Check every game that has OptiShade')}</h3><p>${th('It checks OptiShade\'s files, other mods in each game folder, the effects your looks need and OptiShade\'s logs, and shows what it found here. Nothing is sent unless you press Send logs.')}</p></div></section>`;
     } else {
       const created = new Date(view.result.createdAt).toLocaleString();
       body = `<div class="section-heading"><div><h3>${th('Findings')}</h3><p>${escapeHtml(tn('Checked {date} · {count} game with OptiShade', 'Checked {date} · {count} games with OptiShade', view.result.games.length, { date: created }))}</p></div></div>
         <section class="finding-list">${view.result.findings.map(finding).join('')}</section>
-        <aside class="notice-card"><span class="notice-icon">✓</span><div><strong>${th('Report saved: {file}', { file: escapeHtml(view.result.file) })}</strong><p>${th('It\'s in OptiShade\'s reports folder. To get help, send that file privately. Your Windows user folder shows as {folder} in it.', { folder: '%USERPROFILE%' })}</p></div></aside>`;
+        <aside class="notice-card"><span class="notice-icon">✓</span><div><strong>${th('Need help with something here?')}</strong><p>${th('Press Send logs. It sends these findings together with your logs, so the OptiShade team sees everything at once.')}</p></div><button class="button primary" data-action="support-send-logs">${th('Send logs')}</button></aside>`;
     }
     return `${view.pageIntro(t('When something goes wrong'), t('Help'), t('Find and fix problems with OptiShade in your games.'), actions)}
       ${body}
+      <section class="suggestion-box">
+        <div><p class="os-kicker">${th('Suggestions')}</p><h3>${th('Got an idea for OptiShade?')}</h3><p>${th('Tell the OptiShade team what you\'d like to see. Only what you write and your OptiShade version are sent, no logs.')}</p></div>
+        <label class="logs-field"><span>${th('Your suggestion')}</span><textarea id="suggestionText" rows="4" maxlength="2000" placeholder="${th('What would make OptiShade better for you?')}"></textarea></label>
+        <p class="logs-warning" id="suggestionWarning" role="alert" hidden></p>
+        <div class="suggestion-actions"><button class="button primary" data-action="support-send-suggestion">${th('Send suggestion')}</button></div>
+      </section>
       <div class="support-grid">
         <article class="support-topic"><span class="topic-icon">▦</span><h3>${th('Game won\'t start')}</h3><p>${th('Uninstall OptiShade from that game in the Library and check the game starts. Then run the Troubleshooter.')}</p></article>
         <article class="support-topic"><span class="topic-icon">✧</span><h3>${th('Menu doesn\'t open')}</h3><p>${th('Press Insert in game. If something else uses Insert, press Ctrl+Shift+O. When the game starts, check the message at the top of the screen.')}</p></article>
         <article class="support-topic"><span class="topic-icon">◈</span><h3>${th('Effects missing')}</h3><p>${th('The FX files tab on Image Effects shows which effects your looks need and which are missing.')}</p></article>
       </div>
-      <div class="page-footer"><span>${th('Reports stay on this PC')}</span><span>${th('Nothing runs in the background · nothing is uploaded')}</span></div>`;
+      <div class="page-footer"><span>${th('Troubleshooter reports are saved on this PC')}</span><span>${th('Logs and suggestions are sent only when you press Send')}</span></div>`;
   }
 
   window.OptiShadeOverviewView = Object.freeze({ home, support });

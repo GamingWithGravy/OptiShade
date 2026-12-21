@@ -11,7 +11,7 @@ const { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } = require('ele
 const { createGameLibrary, findArt, playTarget } = require('@optishade/game-library');
 const { readSystemInfo, readHardware } = require('@optishade/system-info');
 const { planGame } = require('@optishade/fusion-planner');
-const { applyReceiptOwnership, gameProcesses, isGameRunning, runningImages, createStartWithout, readLastSession, startNotice, shortcuts } = require('@optishade/game-installer');
+const { applyReceiptOwnership, gameProcesses, isGameRunning, runningImages, createStartWithout, readLastSession, startNotice, shortcuts, toneMapper } = require('@optishade/game-installer');
 const i18n = require('@optishade/i18n');
 
 const { t } = i18n;
@@ -243,6 +243,17 @@ function registerLibraryHandlers({ dataDir, requireTrustedRenderer, readReceipt,
       // What Windows lists is kept in the play log, so a game that "is running" when it isn't can be understood.
       if (there.length) await playLog(`${game.name}: ${there.map((item) => `process ${item.pid}, ${item.kb} KB${item.ended ? ', ended' : ''}`).join('; ')}`);
       if (there.some((item) => !item.ended) && payload?.anyway !== true) return { ok: true, already: true };
+      // FS24 Native Tonemapper OptiShade installed: after a sim update its shaders are prepared again before the sim
+      // starts, as its author's tools do it. Without that it adapts them while the sim loads, which makes loading crawl.
+      if (game.exePath && /^flightsimulator2024\.exe$/i.test(path.basename(game.exePath))) {
+        const tone = await toneMapper.toneMapperState(path.dirname(game.exePath)).catch(() => null);
+        if (tone?.stale) {
+          if (!event.sender.isDestroyed()) event.sender.send('library:play-status', { title: t('Preparing FS24 Native Tonemapper\'s shaders'), text: t('The sim has been updated since they were prepared. This takes one to three minutes, then the sim starts.') });
+          const prepared = await toneMapper.prepareShaders({ exeDir: path.dirname(game.exePath) }).then(() => null, (error) => error.message);
+          await playLog(`${game.name}: FS24 Native Tonemapper shaders ${prepared ? `not prepared (${prepared})` : 'prepared for the updated sim'}`);
+          if (prepared && !event.sender.isDestroyed()) event.sender.send('library:play-status', { title: t('FS24 Native Tonemapper\'s shaders weren\'t prepared'), text: prepared });
+        }
+      }
       // What went wrong last time (a start with no picture, a lost graphics card, Smooth Motion) is said before
       // the next start, once, with what to do. Starting anyway is always one click.
       if (payload?.checked !== true && payload?.without !== true) {

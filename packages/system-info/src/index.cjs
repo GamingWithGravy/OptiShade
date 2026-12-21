@@ -9,6 +9,9 @@
 // memory), otherwise the card with the most video memory that isn't built into the CPU.
 
 const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
 const registry = require('@optishade/win-registry');
 
 const DISPLAY_CLASS = 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}';
@@ -121,6 +124,29 @@ function summariseGpus(gpus) {
   };
 }
 
+/**
+ * Windows keeps a display entry for every card that was ever installed. A card taken out can still be listed there and
+ * be taken for the one in the PC (an RTX 5060 Ti shown as the RTX 5050 it replaced). NVIDIA's own nvidia-smi lists only
+ * the cards that are there: an NVIDIA entry it doesn't list is dropped. Without its answer, or when it names none of
+ * them, the list stays as it is.
+ * @param {string} smi nvidia-smi's "name, pci.device_id" lines
+ */
+function presentNvidia(gpus, smi) {
+  const present = new Set([...String(smi || '').matchAll(/,\s*0x([0-9a-f]{4})10de\b/gi)].map((m) => m[1].toUpperCase()));
+  if (!present.size) return gpus;
+  const nvidia = gpus.filter((gpu) => gpu.vendor === 'nvidia');
+  if (!nvidia.some((gpu) => present.has(gpu.deviceId))) return gpus;
+  return gpus.filter((gpu) => gpu.vendor !== 'nvidia' || present.has(gpu.deviceId));
+}
+
+function runNvidiaSmi() {
+  const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'nvidia-smi.exe');
+  if (!fs.existsSync(exe)) return Promise.resolve('');
+  return new Promise((resolve) => {
+    execFile(exe, ['--query-gpu=name,pci.device_id', '--format=csv,noheader'], { timeout: 4000, windowsHide: true }, (error, stdout) => resolve(error ? '' : String(stdout || '')));
+  });
+}
+
 async function readGpus() {
   // Single-value queries: a full /s listing fails on protected subkeys.
   const tree = {};
@@ -128,7 +154,8 @@ async function readGpus() {
     const found = await registry.queryTree(DISPLAY_CLASS, { value }).catch(() => ({}));
     for (const [key, values] of Object.entries(found)) tree[key] = { ...(tree[key] || {}), ...values };
   }
-  return gpusFromRegistryTree(tree);
+  const gpus = gpusFromRegistryTree(tree);
+  return gpus.some((gpu) => gpu.vendor === 'nvidia') ? presentNvidia(gpus, await runNvidiaSmi()) : gpus;
 }
 
 async function readWindows() {
@@ -146,17 +173,33 @@ function hagsFrom(value) {
   return mode === 2 ? 'on' : mode === 1 ? 'off' : null;
 }
 
+// Resizable BAR in the system (BIOS and driver): 'on' when the card's BAR1 is larger than the old 256 MB window, 'off'
+// at 256 MB or less, null when nvidia-smi doesn't say. NVIDIA still picks per game whether a game uses it.
+function rebarFrom(text) {
+  const match = /BAR1 Memory Usage\s+Total\s*:\s*(\d+)\s*MiB/i.exec(String(text || ''));
+  return match ? (Number(match[1]) > 256 ? 'on' : 'off') : null;
+}
+
+function runNvidiaSmiMemory() {
+  const exe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'nvidia-smi.exe');
+  if (!fs.existsSync(exe)) return Promise.resolve('');
+  return new Promise((resolve) => {
+    execFile(exe, ['-q', '-d', 'MEMORY'], { timeout: 4000, windowsHide: true }, (error, stdout) => resolve(error ? '' : String(stdout || '')));
+  });
+}
+
 async function readSystemInfo() {
   return summariseGpus(await readGpus());
 }
 
 /** The full hardware check: graphics, processor, memory and Windows. */
 async function readHardware() {
-  const [graphics, cpuName, windows, hags] = await Promise.all([
+  const [graphics, cpuName, windows, hags, rebar] = await Promise.all([
     readSystemInfo(),
     registry.queryValue(CPU_KEY, 'ProcessorNameString').catch(() => null),
     readWindows(),
     registry.queryValue(GRAPHICS_DRIVERS_KEY, 'HwSchMode').then(hagsFrom, () => null),
+    runNvidiaSmiMemory().then(rebarFrom, () => null),
   ]);
   return {
     ...graphics,
@@ -164,8 +207,9 @@ async function readHardware() {
     memoryBytes: os.totalmem(),
     windows,
     hags,
+    rebar,
     checkedAt: new Date().toISOString(),
   };
 }
 
-module.exports = { readSystemInfo, readHardware, hagsFrom, readGpus, classifyGpu, gpusFromRegistryTree, summariseGpus, primaryGpu, capabilities, nvidiaDriverVersion };
+module.exports = { readSystemInfo, readHardware, presentNvidia, hagsFrom, rebarFrom, readGpus, classifyGpu, gpusFromRegistryTree, summariseGpus, primaryGpu, capabilities, nvidiaDriverVersion };

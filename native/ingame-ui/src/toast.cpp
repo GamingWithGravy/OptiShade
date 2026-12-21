@@ -1,5 +1,6 @@
 #include "toast.h"
 #include "widgets.h"
+#include "splash.h"
 
 #include <algorithm>
 #include <chrono>
@@ -16,6 +17,7 @@ namespace optishade::toast
 			std::string title;
 			std::string detail;
 			std::chrono::steady_clock::time_point shown;
+			bool top = false;   // at the top in the middle, where snapshot notices always were
 		};
 
 		constexpr float SECONDS = 3.5f;   // time on screen
@@ -26,10 +28,10 @@ namespace optishade::toast
 		std::deque<Entry> s_entries;
 	}
 
-	void show(Kind kind, std::string title, std::string detail)
+	void show(Kind kind, std::string title, std::string detail, bool top)
 	{
 		std::lock_guard<std::mutex> lock(s_lock);
-		s_entries.push_back({ kind, std::move(title), std::move(detail), std::chrono::steady_clock::now() });
+		s_entries.push_back({ kind, std::move(title), std::move(detail), std::chrono::steady_clock::now(), top });
 		while (s_entries.size() > MAX_SHOWN)
 			s_entries.pop_front();
 	}
@@ -59,6 +61,7 @@ namespace optishade::toast
 		const float width = std::min(u * 20.0f, display.x * 0.4f);
 		ImDrawList *draw = ImGui::GetForegroundDrawList();
 		float bottom = display.y - u * 1.5f;
+		float topEdge = splash::active() && splash::bottom() > 0.0f ? splash::bottom() + u * 0.6f : u * 1.5f;
 		const auto now = std::chrono::steady_clock::now();
 
 		// Newest at the bottom, older ones stacked above.
@@ -71,8 +74,9 @@ namespace optishade::toast
 			const ImVec2 titleSize = ImGui::CalcTextSize(it->title.c_str(), nullptr, false, wrap);
 			const ImVec2 detailSize = it->detail.empty() ? ImVec2(0, 0) : ImGui::CalcTextSize(it->detail.c_str(), nullptr, false, wrap);
 			const float height = u * 1.4f + titleSize.y + (it->detail.empty() ? 0.0f : detailSize.y + u * 0.25f);
-			const ImVec2 max(display.x - u * 1.5f + slide, bottom);
-			const ImVec2 min(max.x - width, max.y - height);
+			// Top notices: in the middle, newest at the top and sliding down into place.
+			const ImVec2 min = it->top ? ImVec2((display.x - width) * 0.5f, topEdge - slide) : ImVec2(display.x - u * 1.5f + slide - width, bottom - height);
+			const ImVec2 max(min.x + width, min.y + height);
 
 			ImVec4 panel = c.panelRaised;
 			panel.w = 0.97f * alpha;
@@ -90,7 +94,10 @@ namespace optishade::toast
 			if (!it->detail.empty())
 				draw->AddText(nullptr, 0.0f, ImVec2(at.x, at.y + titleSize.y + u * 0.25f), ImGui::ColorConvertFloat4ToU32(muted), it->detail.c_str(), nullptr, wrap);
 
-			bottom = min.y - u * 0.5f;
+			if (it->top)
+				topEdge = max.y + u * 0.5f;
+			else
+				bottom = min.y - u * 0.5f;
 		}
 	}
 }

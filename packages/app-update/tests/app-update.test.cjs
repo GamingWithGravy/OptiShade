@@ -9,7 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
-const { stageAppUpdate, applyAppUpdate, compareVersions, checkForAppUpdate } = require('../src/index.cjs');
+const { stageAppUpdate, applyAppUpdate, compareVersions, checkForAppUpdate, listEarlierVersions, unpackAppUpdate } = require('../src/index.cjs');
 
 const cleanup = path.join(__dirname, '..', '..', '..', 'delete when work is complete');
 const helper = path.join(cleanup, 'native-build', 'setup-starter', 'Release', 'OptiShade Cleanup.exe');
@@ -144,6 +144,15 @@ test('a file that can\'t be put in place undoes the whole update', { skip, timeo
   assert.ok(fs.existsSync(staged.planFile.replace(/\.txt$/, '.log')), 'the helper says why');
 });
 
+test('Setup installing the newest release: its update unpacks into a folder of its own, with its file list', { skip }, async () => {
+  const zip = zipOf('1.0.7', { 'OptiShade.exe': 'new', 'resources/app.asar': 'files' });
+  const root = await unpackAppUpdate({ zipPath: zip, into: path.join(dir('setup-newest'), 'files') });
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'install-manifest.json'), 'utf8'));
+  assert.equal(manifest.version, '1.0.7');
+  assert.equal(fs.readFileSync(path.join(root, 'resources', 'app.asar'), 'utf8'), 'files');
+  await assert.rejects(unpackAppUpdate({ zipPath: path.join(dir('setup-newest'), 'missing.zip'), into: path.join(dir('setup-newest'), 'files') }));
+});
+
 test('an older or damaged update is refused before anything changes', { skip }, async () => {
   const installDir = install('1.0.2', { 'OptiShade.exe': fs.readFileSync(whoami) });
   await assert.rejects(stageAppUpdate({ zipPath: zipOf('1.0.1', { 'OptiShade.exe': 'x' }), workDir: dir('work'), installDir, currentVersion: '1.0.2', pid: process.pid }), /older than/);
@@ -209,4 +218,25 @@ test('the update check takes a release whose only file is Setup', async () => {
   assert.equal(found.newer, true);
   assert.equal(found.latest.version, '9.9.9');
   assert.match(found.latest.url, /OptiShade-Setup-9\.9\.9\.exe$/);
+});
+
+test('earlier versions: only checked releases older than this one, newest first; the old app\'s releases never', async () => {
+  const source = { repository: 'https://github.com/GamingWithGravy/OptiShade', updateAsset: require('../src/source.json').updateAsset };
+  const sha = 'c'.repeat(64);
+  const setup = (version, extra = {}) => ({ tag_name: `v${version}`, published_at: '2026-12-01T00:00:00Z', assets: [{ name: `OptiShade-Setup-${version}.exe`, size: 10, digest: `sha256:${sha}`, browser_download_url: `https://github.com/GamingWithGravy/OptiShade/releases/download/v${version}/OptiShade-Setup-${version}.exe` }], ...extra });
+  const releases = [setup('1.0.150'), setup('1.0.148'), setup('1.0.149'), setup('1.0.122'), setup('1.0.130', { prerelease: true }),
+    { tag_name: 'legacy-0.x', assets: [{ name: '01-OptiShade-0.20.3.exe', size: 1, digest: `sha256:${sha}` }] },
+    { tag_name: 'v1.0.120', assets: [{ name: 'OptiShade-Setup-1.0.120.exe', size: 1, digest: null }] }];
+  let asked = null;
+  const { versions } = await listEarlierVersions({ currentVersion: '1.0.149', source, fetchImpl: async (url) => { asked = url; return { ok: true, status: 200, json: async () => releases }; } });
+  assert.match(asked, /\/releases\?per_page=50$/);
+  assert.deepEqual(versions.map((item) => item.version), ['1.0.148', '1.0.122']);
+  assert.equal(versions[0].sha256, sha);
+});
+
+test('going back: an older version is staged only when asked for', { skip }, async () => {
+  const installDir = install('1.0.2', { 'OptiShade.exe': fs.readFileSync(whoami) });
+  const staged = await stageAppUpdate({ zipPath: zipOf('1.0.1', { 'OptiShade.exe': 'older' }), workDir: dir('work'), installDir, currentVersion: '1.0.2', pid: exitedPid(), allowOlder: true });
+  assert.equal(staged.version, '1.0.1');
+  assert.ok(staged.changed >= 1);
 });

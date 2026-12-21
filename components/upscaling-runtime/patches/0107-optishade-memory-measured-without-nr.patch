@@ -1,0 +1,46 @@
+diff --git a/OptiScaler/misc/optishade_memory_guard.cpp b/OptiScaler/misc/optishade_memory_guard.cpp
+index 33f21ac9..47bce921 100644
+--- a/OptiScaler/misc/optishade_memory_guard.cpp
++++ b/OptiScaler/misc/optishade_memory_guard.cpp
+@@ -18,17 +18,21 @@ std::atomic<int> usedMb { -1 };
+ std::atomic<int> budgetMb { -1 };
+ std::atomic<bool> spent { false };
+ 
+-// The card the game has most of its memory on.
++int TestBudget();
++
++// The card the game has most of its memory on. Looked for once a second at first, then every ten seconds (measured
++// from the game's start, a long loading screen can come before the game puts anything on the card).
+ IDXGIAdapter3* Card()
+ {
+     static Microsoft::WRL::ComPtr<IDXGIAdapter3> card;
+     static int looked = 0;
+-    if (card != nullptr || looked++ >= 20)
++    if (card != nullptr || (++looked > 20 && looked % 10 != 0))
+         return card.Get();
+     Microsoft::WRL::ComPtr<IDXGIFactory4> factory;
+     if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory))))
+         return nullptr;
+-    UINT64 most = 64ull << 20;
++    // The test window has far less on the card than any game.
++    UINT64 most = TestBudget() > 0 ? 1ull << 20 : 64ull << 20;
+     Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
+     for (UINT i = 0; factory->EnumAdapters1(i, adapter.ReleaseAndGetAddressOf()) == S_OK; ++i)
+     {
+@@ -74,12 +78,14 @@ void OptiShadeMemory::GuardFrame()
+ 
+     auto* config = Config::Instance();
+     DXGI_QUERY_VIDEO_MEMORY_INFO info {};
+-    auto* card = config->DlssNrEnabled.value_or_default() ? Card() : nullptr;
++    // Measured with neural rendering off too, so the menu can tell the player when the game runs past its memory;
++    // only the model is ever made smaller, and only while neural rendering is on.
++    auto* card = Card();
+     const bool known =
+         card != nullptr && SUCCEEDED(card->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info));
+     usedMb = known ? static_cast<int>(info.CurrentUsage >> 20) : -1;
+     budgetMb = !known ? -1 : TestBudget() > 0 ? TestBudget() : static_cast<int>(info.Budget >> 20);
+-    if (!known || !config->DlssNrMemoryGuard.value_or_default())
++    if (!known || !config->DlssNrMemoryGuard.value_or_default() || !config->DlssNrEnabled.value_or_default())
+     {
+         control.Reset();
+     }

@@ -9,13 +9,18 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const { isGameRunning, readEffectsInventory } = require('@optishade/game-installer');
-const { collectReport, writeReport, createLogPackage, uploadLogPackage } = require('@optishade/troubleshooter-report');
+const winTar = require('@optishade/win-tar');
+const { collectReport, createLogPackage, uploadLogPackage } = require('@optishade/troubleshooter-report');
 const i18n = require('@optishade/i18n');
 
 const { t } = i18n;
 
 // OptiShade's Discord, where testers share their logs (opened only when the user asks).
-const DISCORD_URL = 'https://discord.gg/6hjR9cSsy7';
+const DISCORD_URL = 'https://discord.gg/xKRRYmZBvW';
+
+// A suggestion needs a few words to be useful, and stays short enough to read.
+const SUGGESTION_MIN_CHARS = 10;
+const SUGGESTION_MAX_CHARS = 2000;
 
 function registerSupportHandlers({ installer, library, reportsDir, libraryDir, launcherLogsDir = null, hardwareFile = null, requireTrustedRenderer }) {
   let running = null;
@@ -53,18 +58,18 @@ function registerSupportHandlers({ installer, library, reportsDir, libraryDir, l
     // One report at a time; a second click waits for the first.
     if (!running) {
       running = (async () => {
-        const report = await buildReport(english);
-        const file = await writeReport(reportsDir, report);
-        // In another language the window's findings are made again in it (the file keeps the English ones).
-        const shown = i18n.currentLanguage() === i18n.DEFAULT_LANGUAGE ? report : await buildReport({ t: i18n.t, tn: i18n.tn }).catch(() => report);
-        return { report: { createdAt: report.createdAt, file: path.basename(file), findings: shown.findings, games: shown.games.map((game) => ({ name: game.name, healthy: game.healthy, api: game.api })) } };
+        // Shown in the window only: no file is saved (people sent the text file instead of their logs). Send logs
+        // makes the report again and sends it with the logs.
+        const shown = await buildReport(i18n.currentLanguage() === i18n.DEFAULT_LANGUAGE ? english : { t: i18n.t, tn: i18n.tn });
+        return { report: { createdAt: shown.createdAt, findings: shown.findings, games: shown.games.map((game) => ({ name: game.name, healthy: game.healthy, api: game.api })) } };
       })().finally(() => { running = null; });
     }
     return running;
   });
 
-  // Send logs: a zip the user saves and shares themselves (nothing is uploaded).
+  // Save logs: a zip the user saves and shares themselves.
   handle('support:send-logs', async ({ description, includeDumps }) => {
+    if (String(description || '').trim().length < 20) throw new Error(t('Please describe the issue first: what you were doing and what went wrong. Without it, nobody can tell what to look for in your logs.'));
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', ' ').slice(0, 16);
     const picked = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow(), {
       title: t('Save your OptiShade logs'),
@@ -110,6 +115,7 @@ function registerSupportHandlers({ installer, library, reportsDir, libraryDir, l
   // Send logs straight to the OptiShade team, the user's choice in the window: no file to save.
   handle('support:send-direct', async ({ description, includeDumps }) => {
     if (uploading) throw new Error(t('Your logs are already being sent.'));
+    if (String(description || '').trim().length < 20) throw new Error(t('Please describe the issue first: what you were doing and what went wrong. Without it, nobody can tell what to look for in your logs.'));
     // Try again must never send an older zip when this one couldn't be made.
     lastPackage = null;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', ' ').slice(0, 16);
@@ -131,6 +137,34 @@ function registerSupportHandlers({ installer, library, reportsDir, libraryDir, l
     uploading = sendOne().finally(() => { uploading = null; });
     const result = await uploading;
     return { reportId: result.reportId, logs: { logs: made.logs, dumps: made.dumps, dumpsSkipped: made.dumpsSkipped, size: made.size } };
+  });
+
+  // A suggestion for the OptiShade team, sent on its own: the user's words and the OptiShade version, no logs.
+  let suggesting = null;
+  handle('support:send-suggestion', async ({ text }) => {
+    const words = String(text || '').trim();
+    if (words.length < SUGGESTION_MIN_CHARS) throw new Error(t('Please write a little more, so the team knows what you have in mind.'));
+    if (words.length > SUGGESTION_MAX_CHARS) throw new Error(t('Please keep your suggestion under {count} characters.', { count: SUGGESTION_MAX_CHARS }));
+    if (suggesting) throw new Error(t('Your suggestion is already being sent.'));
+    suggesting = (async () => {
+      const version = require('./build-mark.cjs').versionLabel();
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', ' ').slice(0, 16);
+      const stage = path.join(reportsDir, 'staging', `suggestion ${stamp}`);
+      const zip = path.join(outgoing, `OptiShade suggestion ${stamp}.zip`);
+      await fs.mkdir(stage, { recursive: true });
+      await fs.mkdir(outgoing, { recursive: true });
+      try {
+        await fs.writeFile(path.join(stage, 'Suggestion.txt'), `${version}\r\n${new Date().toISOString()}\r\n\r\n${words}\r\n`, 'utf8');
+        winTar.pack({ from: stage, zip });
+        const result = await uploadLogPackage({ file: zip, description: words, game: 'Suggestion', version });
+        return { reportId: result.reportId };
+      } finally {
+        await fs.rm(stage, { recursive: true, force: true });
+        await fs.rm(zip, { force: true });
+        await fs.rm(`${zip}.upload.json`, { force: true });
+      }
+    })().finally(() => { suggesting = null; });
+    return suggesting;
   });
 
   // Send the last logs again (after a failed send), or the zip the user saved. One send at a time.

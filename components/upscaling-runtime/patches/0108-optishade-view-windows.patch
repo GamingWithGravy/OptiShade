@@ -1,0 +1,25 @@
+diff --git a/OptiScaler/hooks/DxgiFactory_Hooks.cpp b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+index 1c10606b..f8618e36 100644
+--- a/OptiScaler/hooks/DxgiFactory_Hooks.cpp
++++ b/OptiScaler/hooks/DxgiFactory_Hooks.cpp
+@@ -60,6 +60,20 @@ bool OptiShadeSecondWindow(HWND hWnd, UINT width, UINT height)
+     if (hWnd == nullptr || hWnd == g_hiddenSwapchainWindow)
+         return false;
+     const HWND game = s_gameWindow;
++    // OptiShade: Microsoft Flight Simulator's extra views on other displays ("WINDOW 1" and so on, class AceApp) are
++    // never the game's own picture, whatever their size: left as they are here; the effects runtime puts the look on
++    // them alone.
++    {
++        wchar_t name[32] = L"", title[128] = L"";
++        if (game != nullptr && game != hWnd && IsWindow(game) && GetClassNameW(hWnd, name, 32) != 0 &&
++            wcscmp(name, L"AceApp") == 0 && GetWindowTextW(hWnd, title, 128) > 0 && wcsstr(title, L"WINDOW") != nullptr &&
++            wcsstr(title, L"Microsoft Flight Simulator") == nullptr)
++        {
++            LOG_WARN("A view of the game on another display ({:X}, {}x{}): left as it is, only the look goes there",
++                     (size_t) hWnd, width, height);
++            return true;
++        }
++    }
+     RECT was {};
+     // The game's window is the first that got a picture, while it is still shown. Which window is on top doesn't
+     // say: a pop-out opened a moment ago is, and taking it for the game's moved the menu and input onto it (each

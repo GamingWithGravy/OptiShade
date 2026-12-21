@@ -11,13 +11,19 @@ const path = require('node:path');
 
 const NAMES = Object.freeze(['menu', 'recovery', 'snapshot', 'lookSwap', 'neural', 'frameGen', 'fps', 'fpsCycle', 'navigation']);
 const ENTRY = Object.freeze({ menu: 'Menu', recovery: 'Recovery', snapshot: 'Snapshot', lookSwap: 'LookSwap', neural: 'Neural', frameGen: 'FrameGen', fps: 'Fps', fpsCycle: 'FpsCycle', navigation: 'Navigation' });
+// A joystick, throttle or controller button, set in game (the in-game Keys page): 65536 + device * 32 + button.
+const JOYSTICK_FIRST = 0x10000;
+const JOYSTICK_LAST = JOYSTICK_FIRST + 16 * 32 - 1;
+const isJoystickButton = (vk) => Number.isInteger(vk) && vk >= JOYSTICK_FIRST && vk <= JOYSTICK_LAST;
+
 const DEFAULTS = Object.freeze({ recovery: { vk: 0x4f, ctrl: true, shift: true, alt: false }, snapshot: null, lookSwap: null });
 // Keys that can't be a shortcut on their own: mouse buttons and the modifiers.
 const NOT_A_KEY = new Set([0x01, 0x02, 0x04, 0x05, 0x06, 0x10, 0x11, 0x12, 0x5b, 0x5c, 0xa0, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5]);
 
 function parseKey(text) {
   const parts = String(text || '').split(',').map((part) => Number.parseInt(part.trim(), 10));
-  if (!(parts[0] > 0 && parts[0] < 256)) return null;
+  if (!(parts[0] > 0 && parts[0] < 256) && !isJoystickButton(parts[0])) return null;
+  if (isJoystickButton(parts[0])) return { vk: parts[0], ctrl: false, shift: false, alt: false };
   return { vk: parts[0], ctrl: parts[1] === 1, shift: parts[2] === 1, alt: parts[3] === 1 };
 }
 
@@ -79,6 +85,7 @@ function checkShortcuts(keys) {
   for (const name of NAMES) {
     const key = keys[name];
     if (!key) continue;
+    if (isJoystickButton(key.vk)) continue;
     if (!Number.isInteger(key.vk) || key.vk < 1 || key.vk > 254 || NOT_A_KEY.has(key.vk)) problems.push(t("{shortcut}: that key can't be used.", { shortcut: ENTRY[name] }));
   }
   for (let i = 0; i < NAMES.length; i += 1) {

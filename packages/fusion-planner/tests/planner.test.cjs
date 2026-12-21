@@ -522,3 +522,17 @@ test("anti-cheat with its maker's own launch option (GTA V's -nobattleye): offli
   assert.equal(enhanced.offlineArg, null);
   assert.equal(planGame(game({ exePath: 'D:/GTAV/GTA5_Enhanced.exe', features, antiCheatKnown: enhanced }), RTX50, { offlineOnly: true }).status, 'blocked');
 });
+
+test('a colour grading mod in dxgi.dll (FS Studio Ozone): OptiShade loads beside it by itself, and it can still be set aside', () => {
+  const slots = [{ file: 'dxgi.dll', owner: 'grading-mod' }];
+  const plan = planGame(game({ loaders: { slots, companions: [] } }), RTX50);
+  assert.equal(plan.status, 'ready');
+  assert.equal(plan.loadBeside, true);
+  assert.equal(plan.loader.file, 'winmm.dll');
+  assert.deepEqual(plan.setAsideOffer, ['dxgi.dll']);
+  assert.ok(plan.notes.some((note) => /colour grading mod \(dxgi\.dll\) stays where it is/.test(note)));
+  const aside = planGame(game({ loaders: { slots, companions: [] } }), RTX50, { setAside: true });
+  assert.equal(aside.status, 'ready');
+  assert.deepEqual(aside.setAside, ['dxgi.dll']);
+  assert.equal(aside.loader.file, 'dxgi.dll');
+});

@@ -127,8 +127,19 @@
     },
 
     installing: () => {
-      const { done, total } = state.progress;
+      const { done, total, phase, version } = state.progress;
       const percent = total ? Math.round((done / total) * 100) : 0;
+      // A newer OptiShade than this Setup's is released: it is downloaded first, then installed.
+      if (phase === 'download') {
+        const mb = (bytes) => escapeHtml(Math.round(bytes / 1048576));
+        return `
+      <p class="kicker">${th('Installing')}</p>
+      <h1>${th('Getting the newest OptiShade ({version})…', { version: escapeHtml(version) })}</h1>
+      <div class="grow centred">
+        <div class="bar"><span data-width="${percent}"></span></div>
+        <p class="note gap-top">${th('{done} of {total} MB downloaded', { done: mb(done), total: mb(total) })}</p>
+      </div>`;
+      }
       return `
       <p class="kicker">${th('Installing')}</p>
       <h1>${th('Installing OptiShade…')}</h1>

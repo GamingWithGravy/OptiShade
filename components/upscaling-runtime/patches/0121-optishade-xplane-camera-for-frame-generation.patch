@@ -1,0 +1,136 @@
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+index 40ec4f22..7cb8f144 100644
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -672,6 +672,7 @@ class Config
+     CustomOptional<bool> XPlaneDepth { false };     // OptiShade: X-Plane 12's own depth and camera (misc/optishade_xplane.h)
+     CustomOptional<bool> XPlaneFeed { false };      // OptiShade: and use them
+     CustomOptional<bool> XPlaneJitter { false };    // OptiShade: X-Plane's own jitter for DLAA (stage 3)
++    CustomOptional<bool> XPlaneFgCamera { true };   // OptiShade: frame generation told X-Plane's own camera with its depth
+     CustomOptional<int> XPlaneJitterSign { 1 };     // OptiShade: the sign DLSS is given it with
+     CustomOptional<bool> XPlaneFsr { false };       // OptiShade: X-Plane's FSR step watched (stage 4, only looks)
+     std::optional<bool> DxgiSpoofingNextStart;       // OptiShade: the menu's choice, saved for the next start only
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index a8e79d22..a4574855 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -72,6 +72,7 @@ bool Config::Reload(std::filesystem::path iniPath)
+             XPlaneDepth.set_from_config(readBool("XPlane", "Depth"));
+             XPlaneFeed.set_from_config(readBool("XPlane", "Feed"));
+             XPlaneJitter.set_from_config(readBool("XPlane", "Jitter"));
++            XPlaneFgCamera.set_from_config(readBool("XPlane", "FgCamera"));
+             XPlaneJitterSign.set_from_config(readInt("XPlane", "JitterSign"));
+             XPlaneFsr.set_from_config(readBool("XPlane", "Fsr"));
+             FGDebugView.set_from_config(readBool("FrameGen", "DebugView"));
+@@ -1017,6 +1018,7 @@ bool Config::SaveIni(std::filesystem::path destination)
+         {
+             ini.SetValue("XPlane", "Feed", GetBoolValue(Instance()->XPlaneFeed.value_for_config()).c_str());
+             ini.SetValue("XPlane", "Jitter", GetBoolValue(Instance()->XPlaneJitter.value_for_config()).c_str());
++            ini.SetValue("XPlane", "FgCamera", GetBoolValue(Instance()->XPlaneFgCamera.value_for_config()).c_str());
+             ini.SetValue("XPlane", "Fsr", GetBoolValue(Instance()->XPlaneFsr.value_for_config()).c_str());
+         }
+         ini.SetValue("FrameGen", "VulkanPresent",
+diff --git a/OptiScaler/misc/optishade_xplane.h b/OptiScaler/misc/optishade_xplane.h
+index 19a41f45..07aa8086 100644
+--- a/OptiScaler/misc/optishade_xplane.h
++++ b/OptiScaler/misc/optishade_xplane.h
+@@ -42,6 +42,11 @@ bool Inputs(ID3D12GraphicsCommandList* commands, bool inverted, ID3D12Resource**
+ void Upscaler(ID3D12GraphicsCommandList* commands, NVSDK_NGX_Parameter* parameters, bool inverted);
+ // DLAA is wanted here: the neural feed must run DLSS on X-Plane's picture (it can't pass the picture straight through).
+ bool JitterWanted();
++// X-Plane's own camera of the frame whose depth and motion were given last, for frame generation: where it is and which
++// way it looks (in X-Plane's world, metres), its vertical field of view (radians), width over height and nearest
++// distance. False: not wanted, or not known.
++bool FrameCamera(float position[3], float up[3], float right[3], float forward[3], float& vFov, float& aspect,
++                 float& nearMetres);
+ // The neural feed's DLSS really ran on this frame (not passed through): only then is X-Plane's picture shifted.
+ void DlssEvaluated();
+ } // namespace OptiShadeXPlane
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index 818984cc..5172762f 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -2240,6 +2240,30 @@ std::string OptiShadeXPlane::JitterText()
+     return jitterText;
+ }
+ 
++bool OptiShadeXPlane::FrameCamera(float position[3], float up[3], float right[3], float forward[3], float& vFov,
++                                  float& aspect, float& nearMetres)
++{
++    std::scoped_lock guard(lock);
++    if (!currentValid || !Config::Instance()->XPlaneFgCamera.value_or_default())
++        return false;
++    const auto& v = current.now.view; // world to eye; its rows are the eye's axes in the world
++    const auto& p = current.now.projection;
++    if (p[0] == 0.0f || p[5] == 0.0f)
++        return false;
++    for (int i = 0; i < 3; ++i)
++    {
++        right[i] = float(v.r[0 * 3 + i]);
++        up[i] = float(v.r[1 * 3 + i]);
++        forward[i] = float(-v.r[2 * 3 + i]); // the eye looks down its -z
++        position[i] = float(-(v.r[0 * 3 + i] * v.t[0] + v.r[1 * 3 + i] * v.t[1] + v.r[2 * 3 + i] * v.t[2]));
++    }
++    vFov = 2.0f * std::atan(1.0f / p[5]);
++    aspect = p[5] / p[0];
++    // X-Plane's reversed depth is the nearest distance over the distance (see Distance): that distance is projection 14.
++    nearMetres = std::abs(p[14]) > 1e-4f ? std::abs(p[14]) : 0.05f;
++    return true;
++}
++
+ bool OptiShadeXPlane::Inputs(ID3D12GraphicsCommandList* commands, bool inverted, ID3D12Resource** depth,
+                              ID3D12Resource** motion, uint32_t& width, uint32_t& height, bool& jumped)
+ {
+diff --git a/OptiScaler/misc/optishade_vulkan_inputs.cpp b/OptiScaler/misc/optishade_vulkan_inputs.cpp
+index 23c8e40d..3dcd6959 100644
+--- a/OptiScaler/misc/optishade_vulkan_inputs.cpp
++++ b/OptiScaler/misc/optishade_vulkan_inputs.cpp
+@@ -111,6 +111,26 @@ void OptiShadeVulkanInputs::Tag(ID3D12Device* device, ID3D12CommandQueue* queue,
+                      OptiShadeXPlane::Inputs(fg->GetUICommandList(), true, &ownDepth, &ownMotion, ownWidth, ownHeight,
+                                              jumped);
+     fg->SetReset(own && jumped ? 1 : 0);
++    // OptiShade: with X-Plane's depth, frame generation is told X-Plane's own camera too, not a stand-in one (no place,
++    // a 60 degree view); without it, nothing (as before).
++    {
++        float position[3] {}, up[3] {}, right[3] {}, forward[3] {}, vFov = 0.0f, aspect = 0.0f, nearMetres = 0.0f;
++        if (own && OptiShadeXPlane::FrameCamera(position, up, right, forward, vFov, aspect, nearMetres))
++        {
++            fg->SetCameraData(position, up, right, forward);
++            fg->SetCameraValues(nearMetres, 100000.0f, vFov, aspect);
++            static bool told = false;
++            if (!told)
++            {
++                told = true;
++                LOG_WARN("Frame generation is given X-Plane's camera: {:.1f} degrees high, {:.3f} wide for 1 high, "
++                         "nearest {:.3f} m",
++                         vFov * 57.29578f, aspect, nearMetres);
++            }
++        }
++        else
++            fg->SetCameraData(position, up, right, forward);
++    }
+     fg->SetInterpolationRect(width, height);
+ 
+     if (!fg->IsActive() || fg->IsPaused())
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index 9672cf0f..b0833682 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -185,6 +185,8 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         return put(out, capacity, OptiShadeXPlane::FeedText());
+     if (k == "xp.jitter")
+         return put(out, capacity, config->XPlaneJitter.value_or_default() ? "1" : "0");
++    if (k == "xp.fgCamera")
++        return put(out, capacity, config->XPlaneFgCamera.value_or_default() ? "1" : "0");
+     if (k == "xp.dlaa")
+         return put(out, capacity, OptiShadeXPlane::JitterText());
+     if (k == "xp.fsr") // stage 4: from the next start, as it watches X-Plane making its pipelines
+@@ -450,6 +452,8 @@ int __cdecl controlSet(const char* key, const char* value)
+         config->XPlaneFeed = i != 0;
+     else if (k == "xp.jitter")
+         config->XPlaneJitter = i != 0;
++    else if (k == "xp.fgCamera")
++        config->XPlaneFgCamera = i != 0;
+     else if (k == "xp.fsr")
+         config->XPlaneFsr = i != 0;
+     // OptiShade: from the next start, as the game asks about its graphics card when it starts.

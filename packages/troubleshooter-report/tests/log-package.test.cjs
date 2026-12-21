@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
@@ -89,4 +90,26 @@ test("NVIDIA's GPU crash summary is read out of a game dump, even one too big to
   assert.match(fs.readFileSync(path.join(out, 'Report.txt'), 'utf8'), /NVIDIA GPU crash summaries[\s\S]*Game\.exe\.77\.dmp[\s\S]*Error_DMA_PageFault/);
   assert.ok(fs.existsSync(path.join(out, 'Crash dumps', 'GPU crash summary - Game.exe.77.dmp.json.txt')));
   assert.equal(fs.existsSync(path.join(out, 'Crash dumps', 'Game.exe.77.dmp')), false, 'dumps not ticked: the dump itself stays on the PC');
+});
+
+test('traffic liveries: each sim settings file\'s Community folder, the base package, the tool\'s settings and newest log', async () => {
+  const { trafficLiveries } = require('../src/log-package.cjs');
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'optishade-fsltl-'));
+  const appData = path.join(base, 'Roaming');
+  const localAppData = path.join(base, 'Local');
+  const packages = path.join(base, 'Packages2024');
+  fs.mkdirSync(path.join(packages, 'Community', 'fsltl-traffic-base'), { recursive: true });
+  fs.mkdirSync(path.join(appData, 'Microsoft Flight Simulator 2024'), { recursive: true });
+  fs.writeFileSync(path.join(appData, 'Microsoft Flight Simulator 2024', 'UserCfg.opt'), `InstalledPackagesPath "${packages}"\n`);
+  fs.mkdirSync(path.join(appData, 'Microsoft Flight Simulator'), { recursive: true });
+  fs.writeFileSync(path.join(appData, 'Microsoft Flight Simulator', 'UserCfg.opt'), 'InstalledPackagesPath "X:\\\\Nowhere"\n');
+  fs.mkdirSync(path.join(appData, 'fsltl-trafic-injector', 'Logs'), { recursive: true });
+  fs.writeFileSync(path.join(appData, 'fsltl-trafic-injector', 'fsltl-trafficinjector-config.json'), '{"a":1}');
+  fs.writeFileSync(path.join(appData, 'fsltl-trafic-injector', 'Logs', 'log-1.txt'), 'injected 12 aircraft');
+  const found = await trafficLiveries({ APPDATA: appData, LOCALAPPDATA: localAppData });
+  assert.match(found.summary, /MSFS 2024 \(Steam\)/);
+  assert.match(found.summary, /fsltl-traffic-base: a folder in Community/);
+  assert.match(found.summary, /more than one Flight Simulator settings file/);
+  assert.deepEqual(found.files.map((file) => file.name).sort(), ['fsltl-trafficinjector-config.json', 'log-1.txt']);
+  assert.equal(await trafficLiveries({ APPDATA: path.join(base, 'none'), LOCALAPPDATA: path.join(base, 'none') }), null);
 });

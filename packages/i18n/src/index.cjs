@@ -19,6 +19,7 @@ const LANGUAGES = Object.freeze([
   { code: 'fr', name: 'Français', english: 'French' },
   { code: 'es', name: 'Español', english: 'Spanish' },
   { code: 'pt-BR', name: 'Português (Brasil)', english: 'Portuguese (Brazil)' },
+  { code: 'pt-PT', name: 'Português (Portugal)', english: 'Portuguese (Portugal)' },
   { code: 'it', name: 'Italiano', english: 'Italian' },
   { code: 'pl', name: 'Polski', english: 'Polish' },
   { code: 'nl', name: 'Nederlands', english: 'Dutch' },

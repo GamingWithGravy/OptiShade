@@ -1,0 +1,1086 @@
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+index 74e71f16..d8194431 100644
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -673,6 +673,7 @@ class Config
+     CustomOptional<bool> XPlaneFeed { false };      // OptiShade: and use them
+     CustomOptional<bool> XPlaneJitter { false };    // OptiShade: X-Plane's own jitter for DLAA (stage 3)
+     CustomOptional<int> XPlaneJitterSign { 1 };     // OptiShade: the sign DLSS is given it with
++    CustomOptional<bool> XPlaneFsr { false };       // OptiShade: X-Plane's FSR step watched (stage 4, only looks)
+     CustomOptional<bool> FGUseMutexForSwapchain { true };
+     CustomOptional<bool> FGMakeMVCopy { true };
+     CustomOptional<bool> FGMakeDepthCopy { true };
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index 94e452bb..dc57877b 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -73,6 +73,7 @@ bool Config::Reload(std::filesystem::path iniPath)
+             XPlaneFeed.set_from_config(readBool("XPlane", "Feed"));
+             XPlaneJitter.set_from_config(readBool("XPlane", "Jitter"));
+             XPlaneJitterSign.set_from_config(readInt("XPlane", "JitterSign"));
++            XPlaneFsr.set_from_config(readBool("XPlane", "Fsr"));
+             FGDebugView.set_from_config(readBool("FrameGen", "DebugView"));
+ 
+             if (auto FGInputString = readString("FrameGen", "FGInput"); FGInputString.has_value())
+@@ -1016,6 +1017,7 @@ bool Config::SaveIni(std::filesystem::path destination)
+         {
+             ini.SetValue("XPlane", "Feed", GetBoolValue(Instance()->XPlaneFeed.value_for_config()).c_str());
+             ini.SetValue("XPlane", "Jitter", GetBoolValue(Instance()->XPlaneJitter.value_for_config()).c_str());
++            ini.SetValue("XPlane", "Fsr", GetBoolValue(Instance()->XPlaneFsr.value_for_config()).c_str());
+         }
+         ini.SetValue("FrameGen", "VulkanPresent",
+                      GetBoolValue(Instance()->FGVulkanPresent.value_for_config()).c_str());
+diff --git a/OptiScaler/OptiScaler.vcxproj b/OptiScaler/OptiScaler.vcxproj
+index a114e47e..2b8e004b 100644
+--- a/OptiScaler/OptiScaler.vcxproj
++++ b/OptiScaler/OptiScaler.vcxproj
+@@ -496,6 +496,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClInclude Include="misc\optishade_view.h" />
+     <ClInclude Include="misc\optishade_dred.h" />
+     <ClInclude Include="misc\optishade_xplane.h" />
++    <ClInclude Include="misc\optishade_xplane_fsr.h" />
+     <ClInclude Include="misc\optishade_xplane_camera.h" />
+     <ClInclude Include="misc\optishade_xplane_motion.h" />
+     <ClInclude Include="misc\optishade_unwrap.h" />
+@@ -766,6 +767,7 @@ copy NUL "$(SolutionDir)x64\Release\a\!! EXTRACT ALL FILES TO GAME FOLDER !!" /Y
+     <ClCompile Include="misc\optishade_view.cpp" />
+     <ClCompile Include="misc\optishade_dred.cpp" />
+     <ClCompile Include="misc\optishade_xplane.cpp" />
++    <ClCompile Include="misc\optishade_xplane_fsr.cpp" />
+     <ClCompile Include="misc\optishade_xplane_camera.cpp" />
+     <ClCompile Include="misc\optishade_memory_guard.cpp" />
+     <ClCompile Include="misc\optishade_paths.cpp" />
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index 5f70f175..877b0aa1 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -1,5 +1,6 @@
+ #include "pch.h"
+ #include "optishade_xplane.h"
++#include "optishade_xplane_fsr.h"
+ #include "optishade_xplane_camera.h"
+ #include "optishade_xplane_motion.h"
+ 
+@@ -1397,6 +1398,9 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateImage(VkDevice d, const VkImageCreateInfo*
+     else
+         result = Original<V>::CreateImage(d, info, a, out);
+ 
++    if (result == VK_SUCCESS && d == device)
++        OptiShadeXPlaneFsr::ImageMade(*out, *info);
++
+     if (result == VK_SUCCESS && d == device && IsDepth(info->format))
+     {
+         std::scoped_lock guard(lock);
+@@ -1457,6 +1461,8 @@ VKAPI_ATTR void VKAPI_CALL DestroyImage(VkDevice d, VkImage image, const VkAlloc
+             }
+         }
+     }
++    if (d == device)
++        OptiShadeXPlaneFsr::ImageGone(image);
+     Original<V>::DestroyImage(d, image, a);
+ }
+ 
+@@ -1465,6 +1471,8 @@ VKAPI_ATTR VkResult VKAPI_CALL CreateImageView(VkDevice d, const VkImageViewCrea
+                                                const VkAllocationCallbacks* a, VkImageView* out)
+ {
+     const auto result = Original<V>::CreateImageView(d, info, a, out);
++    if (result == VK_SUCCESS && d == device)
++        OptiShadeXPlaneFsr::ViewMade(*out, info->image);
+     if (result == VK_SUCCESS && d == device && IsDepth(info->format))
+     {
+         std::scoped_lock guard(lock);
+@@ -1480,6 +1488,7 @@ VKAPI_ATTR void VKAPI_CALL DestroyImageView(VkDevice d, VkImageView view, const
+     {
+         std::scoped_lock guard(lock);
+         views.erase(view);
++        OptiShadeXPlaneFsr::ViewGone(view);
+     }
+     Original<V>::DestroyImageView(d, view, a);
+ }
+@@ -1635,6 +1644,7 @@ VKAPI_ATTR void VKAPI_CALL CmdBeginRenderPass(VkCommandBuffer commands, const Vk
+         std::scoped_lock guard(lock);
+         Began(commands, info);
+     }
++    OptiShadeXPlaneFsr::PassBegins(commands);
+     Original<V>::CmdBeginRenderPass(commands, info, contents);
+ }
+ 
+@@ -1646,6 +1656,7 @@ VKAPI_ATTR void VKAPI_CALL CmdBeginRenderPass2(VkCommandBuffer commands, const V
+         std::scoped_lock guard(lock);
+         Began(commands, info);
+     }
++    OptiShadeXPlaneFsr::PassBegins(commands);
+     Original<V>::CmdBeginRenderPass2(commands, info, contents);
+ }
+ 
+@@ -1703,6 +1714,7 @@ VKAPI_ATTR void VKAPI_CALL CmdBeginRendering(VkCommandBuffer commands, const VkR
+         if (!list.empty())
+             open[commands] = std::move(list);
+     }
++    OptiShadeXPlaneFsr::PassBegins(commands);
+     Original<V>::CmdBeginRendering(commands, info);
+ }
+ 
+@@ -1723,6 +1735,7 @@ VKAPI_ATTR VkResult VKAPI_CALL BeginCommandBuffer(VkCommandBuffer commands, cons
+         open.erase(commands);
+         recordings.erase(commands);
+     }
++    OptiShadeXPlaneFsr::Recording(commands);
+     return Original<V>::BeginCommandBuffer(commands, info);
+ }
+ 
+@@ -1812,6 +1825,7 @@ template <int V> VKAPI_ATTR void VKAPI_CALL DestroyPipeline(VkDevice d, VkPipeli
+         std::scoped_lock guard(lock);
+         fixedViewport.erase(pipeline);
+     }
++    OptiShadeXPlaneFsr::PipelineGone(pipeline);
+     Original<V>::DestroyPipeline(d, pipeline, a);
+ }
+ 
+@@ -1832,6 +1846,7 @@ VKAPI_ATTR void VKAPI_CALL CmdBindPipeline(VkCommandBuffer commands, VkPipelineB
+                 jitterRefused = true;
+         }
+     }
++    OptiShadeXPlaneFsr::PipelineBound(commands, point, pipeline);
+     Original<V>::CmdBindPipeline(commands, point, pipeline);
+ }
+ 
+@@ -1923,6 +1938,9 @@ void OptiShadeXPlane::DeviceCreated(VkPhysicalDevice physical, VkDevice created)
+     }
+     physicalDevice = physical;
+     device = created;
++    OptiShadeXPlaneFsr::DeviceCreated(created);
++    if (OptiShadeXPlaneFsr::Wanted())
++        Log("X-Plane's FSR step, stage 4 (experimental): it only looks. Its sizes and place in the frame are logged.");
+     Log("X-Plane's depth and camera, stage 1 (experimental): it only looks. Watching X-Plane's graphics device.");
+ }
+ 
+@@ -1937,6 +1955,11 @@ PFN_vkVoidFunction OptiShadeXPlane::Wrap(VkDevice from, const char* name, PFN_vk
+                : from == device       ? Find<3>("vkCmdSetViewportWithCount", original)
+                                       : original;
+     const bool khr = plain.ends_with("KHR");
++    // Stage 4 wraps functions of its own (never ones wrapped here).
++    if (OptiShadeXPlaneFsr::Wanted() && (from == VK_NULL_HANDLE || from == device))
++        if (auto wrapped = OptiShadeXPlaneFsr::Wrap((from == VK_NULL_HANDLE ? 0 : 2) + (khr ? 1 : 0), plain, original);
++            wrapped != original)
++            return wrapped;
+     if (khr)
+     {
+         plain.remove_suffix(3);
+@@ -1978,6 +2001,16 @@ void OptiShadeXPlane::Present()
+     char reading[512];
+     if (OptiShadeXPlaneMotion::Reading(reading, sizeof(reading)))
+         Log("Motion in %s", reading);
++    if (OptiShadeXPlaneFsr::Wanted())
++    {
++        uint32_t depthWidth = 0, depthHeight = 0;
++        if (auto live = images.find(liveImage); liveImage != VK_NULL_HANDLE && live != images.end())
++        {
++            depthWidth = live->second.width;
++            depthHeight = live->second.height;
++        }
++        OptiShadeXPlaneFsr::Present(depthWidth, depthHeight, [](const char* line) { Log("%s", line); });
++    }
+     ++frame;
+     while (!oldLives.empty() && oldLives.front().first + 300 < frame)
+     {
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index 022b7ed3..de35e471 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -5,6 +5,7 @@
+ #include "optishade_menu_host.h"
+ 
+ #include <misc/optishade_xplane.h>
++#include <misc/optishade_xplane_fsr.h>
+ 
+ #include <Config.h>
+ #include <misc/FrameLimit.h>
+@@ -185,6 +186,10 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         return put(out, capacity, config->XPlaneJitter.value_or_default() ? "1" : "0");
+     if (k == "xp.dlaa")
+         return put(out, capacity, OptiShadeXPlane::JitterText());
++    if (k == "xp.fsr") // stage 4: from the next start, as it watches X-Plane making its pipelines
++        return put(out, capacity, config->XPlaneFsr.value_or_default() ? "1" : "0");
++    if (k == "xp.fsrSeen")
++        return put(out, capacity, OptiShadeXPlaneFsr::Text());
+     if (k == "nr.pictures")
+         return put(out, capacity, std::to_string(OptiShadeNeuralStatus::pictures.load()));
+     if (k == "nr.coolModel")
+@@ -435,6 +440,8 @@ int __cdecl controlSet(const char* key, const char* value)
+         config->XPlaneFeed = i != 0;
+     else if (k == "xp.jitter")
+         config->XPlaneJitter = i != 0;
++    else if (k == "xp.fsr")
++        config->XPlaneFsr = i != 0;
+     else if (k == "nr.enabled")
+         config->DlssNrEnabled = i != 0;
+     else if (k == "nr.style")
+diff --git a/OptiScaler/misc/optishade_xplane_fsr.h b/OptiScaler/misc/optishade_xplane_fsr.h
+new file mode 100644
+index 00000000..09c731f3
+--- /dev/null
++++ b/OptiScaler/misc/optishade_xplane_fsr.h
+@@ -0,0 +1,40 @@
++#pragma once
++
++// OptiShade: X-Plane 12's FSR step, watched (stage 4, [XPlane] Fsr in Fusion.ini, off unless chosen).
++//
++// X-Plane upscales its scene with FSR 1: compute steps with a sampler, a sampled 2D array, an RGBA16F storage 2D array
++// and an 80-byte block, 64 threads a group. They are recognised by that shape (their SPIR-V and descriptor layout), never
++// by file hashes. This only looks: it logs each FSR step's sizes and formats, the command buffer it is recorded in and
++// what X-Plane records after it there, so the step can later be done by DLSS. Nothing is changed or added to the frame.
++
++#include <vulkan/vulkan.h>
++
++#include <string>
++#include <string_view>
++
++namespace OptiShadeXPlaneFsr
++{
++// Chosen ([XPlane] Fsr), and X-Plane's own depth is being watched.
++bool Wanted();
++
++// The game's device.
++void DeviceCreated(VkDevice device);
++// Its wrapper of a function X-Plane asks for, or the original. kind: 0 instance, 1 instance KHR, 2 device, 3 device KHR.
++PFN_vkVoidFunction Wrap(int kind, std::string_view name, PFN_vkVoidFunction original);
++
++// From OptiShade's X-Plane wrappers, which already wrap these.
++void ImageMade(VkImage image, const VkImageCreateInfo& info);
++void ImageGone(VkImage image);
++void ViewMade(VkImageView view, VkImage image);
++void ViewGone(VkImageView view);
++void PipelineGone(VkPipeline pipeline);
++void PipelineBound(VkCommandBuffer commands, VkPipelineBindPoint point, VkPipeline pipeline);
++void PassBegins(VkCommandBuffer commands);
++void Recording(VkCommandBuffer commands);
++
++// Once per game frame, with the size of X-Plane's scene depth (0 when not known). say: OptiShade's X-Plane log.
++void Present(uint32_t depthWidth, uint32_t depthHeight, void (*say)(const char*));
++
++// For the menu.
++std::string Text();
++} // namespace OptiShadeXPlaneFsr
+diff --git a/OptiScaler/misc/optishade_xplane_fsr.cpp b/OptiScaler/misc/optishade_xplane_fsr.cpp
+new file mode 100644
+index 00000000..5a0bf6ec
+--- /dev/null
++++ b/OptiScaler/misc/optishade_xplane_fsr.cpp
+@@ -0,0 +1,816 @@
++#include "pch.h"
++#include "optishade_xplane_fsr.h"
++
++#include <Config.h>
++#include <Util.h>
++
++#include <algorithm>
++#include <atomic>
++#include <cstdio>
++#include <mutex>
++#include <unordered_map>
++#include <unordered_set>
++#include <vector>
++
++// OptiShade: see optishade_xplane_fsr.h. Only looks.
++
++namespace
++{
++std::mutex lock;
++VkDevice device = VK_NULL_HANDLE;
++std::atomic<bool> found { false }; // an FSR step's pipeline exists: until then the command wrappers do nothing
++std::atomic<bool> anySets { false };
++std::atomic<bool> anyTemplates { false };
++
++struct ImageInfo
++{
++    VkFormat format;
++    uint32_t width, height, layers;
++};
++std::unordered_map<VkImage, ImageInfo> images;
++std::unordered_map<VkImageView, VkImage> views;
++
++std::unordered_set<VkShaderModule> shapedModules;        // SPIR-V with the FSR step's shape
++std::unordered_set<VkDescriptorSetLayout> shapedLayouts; // descriptor layouts with its four bindings
++std::unordered_set<VkPipelineLayout> shapedPipelineLayouts;
++std::unordered_set<VkPipeline> fsrPipelines;
++struct SetViews
++{
++    VkImageView input = VK_NULL_HANDLE, output = VK_NULL_HANDLE;
++};
++std::unordered_map<VkDescriptorSet, SetViews> sets;
++struct TemplateEntries
++{
++    size_t inputOffset = SIZE_MAX, outputOffset = SIZE_MAX;
++};
++std::unordered_map<VkDescriptorUpdateTemplate, TemplateEntries> templates;
++std::unordered_map<VkCommandBuffer, bool> secondary;
++
++struct Step
++{
++    ImageInfo in {}, out {};
++    bool inKnown = false, outKnown = false;
++    uint32_t groupsX = 0, groupsY = 0, groupsZ = 0;
++    // Recorded after it in the same command buffer.
++    uint32_t fsrAfter = 0, computeAfter = 0, passesAfter = 0, copiesAfter = 0;
++};
++struct Commands
++{
++    bool fsrBound = false;
++    VkDescriptorSet set0 = VK_NULL_HANDLE;
++    SetViews pushed;
++    std::vector<Step> steps;
++};
++std::unordered_map<VkCommandBuffer, Commands> commands;
++
++struct Ended
++{
++    bool secondary;
++    std::vector<Step> steps;
++};
++std::vector<Ended> ended; // since the last present
++uint64_t frames = 0, framesWith = 0, tablesSaid = 0, lastSaid = 0, notBound = 0, pushes = 0;
++std::string text = "Not seen yet";
++
++// ---- SPIR-V shape ----
++
++bool HasFsrShape(const uint32_t* code, size_t bytes)
++{
++    if (code == nullptr || bytes < 20 || code[0] != 0x07230203)
++        return false;
++    const size_t count = bytes / 4;
++    bool compute = false, size64 = false;
++    std::unordered_map<uint32_t, uint32_t> binding, set, varType, varClass;
++    struct Type
++    {
++        uint32_t op = 0;
++        std::vector<uint32_t> a; // operands after the result id
++    };
++    std::unordered_map<uint32_t, Type> types;
++    for (size_t i = 5; i < count;)
++    {
++        const uint32_t op = code[i] & 0xffff, n = code[i] >> 16;
++        if (n == 0 || i + n > count)
++            return false;
++        const uint32_t* a = code + i + 1;
++        switch (op)
++        {
++        case 15: // EntryPoint
++            compute = compute || (n > 2 && a[0] == 5);
++            break;
++        case 16: // ExecutionMode LocalSize
++            if (n >= 6 && a[1] == 17 && a[2] == 64 && a[3] == 1 && a[4] == 1)
++                size64 = true;
++            break;
++        case 71: // Decorate
++            if (n >= 4 && a[1] == 33)
++                binding[a[0]] = a[2];
++            if (n >= 4 && a[1] == 34)
++                set[a[0]] = a[2];
++            break;
++        case 21: // Int, Vector, Image, Sampler, Struct, Pointer
++        case 23:
++        case 25:
++        case 26:
++        case 30:
++        case 32:
++            if (n >= 2)
++                types[a[0]] = { op, std::vector<uint32_t>(a + 1, a + n - 1) };
++            break;
++        case 59: // Variable
++            if (n >= 4)
++            {
++                varType[a[1]] = a[0];
++                varClass[a[1]] = a[2];
++            }
++            break;
++        default:
++            break;
++        }
++        i += n;
++    }
++    if (!compute || !size64)
++        return false;
++    auto pointee = [&](uint32_t var) -> const Type* {
++        auto p = types.find(varType[var]);
++        if (p == types.end() || p->second.op != 32 || p->second.a.size() < 2)
++            return nullptr;
++        auto t = types.find(p->second.a[1]);
++        return t == types.end() ? nullptr : &t->second;
++    };
++    bool sampler = false, input = false, output = false, block = false;
++    for (const auto& [var, b] : binding)
++    {
++        if (!set.contains(var) || set[var] != 0 || !varType.contains(var))
++            continue;
++        const Type* t = pointee(var);
++        if (t == nullptr)
++            continue;
++        if (b == 0)
++            sampler = t->op == 26;
++        else if (b == 1) // Image: sampled type, dim, depth, arrayed, ms, sampled, format
++            input = t->op == 25 && t->a.size() >= 7 && t->a[1] == 1 && t->a[3] == 1 && t->a[5] == 1;
++        else if (b == 2)
++            output = t->op == 25 && t->a.size() >= 7 && t->a[1] == 1 && t->a[3] == 1 && t->a[5] == 2;
++        else if (b == 3 && varClass[var] == 2 && t->op == 30 && t->a.size() == 5)
++        {
++            bool ok = true;
++            for (uint32_t m : t->a)
++            {
++                auto v = types.find(m);
++                ok = ok && v != types.end() && v->second.op == 23 && v->second.a.size() >= 2 && v->second.a[1] == 4;
++            }
++            block = ok;
++        }
++    }
++    return sampler && input && output && block;
++}
++
++const char* FormatName(VkFormat f)
++{
++    switch (f)
++    {
++    case VK_FORMAT_R16G16B16A16_SFLOAT:
++        return "RGBA16F";
++    case VK_FORMAT_R8G8B8A8_UNORM:
++        return "RGBA8";
++    case VK_FORMAT_R8G8B8A8_SRGB:
++        return "RGBA8 sRGB";
++    case VK_FORMAT_B8G8R8A8_UNORM:
++        return "BGRA8";
++    case VK_FORMAT_B8G8R8A8_SRGB:
++        return "BGRA8 sRGB";
++    case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
++        return "RGB10A2";
++    case VK_FORMAT_B10G11R11_UFLOAT_PACK32:
++        return "R11G11B10F";
++    case VK_FORMAT_R32G32B32A32_SFLOAT:
++        return "RGBA32F";
++    default:
++        return nullptr;
++    }
++}
++
++std::string Describe(const ImageInfo& i, bool known)
++{
++    if (!known)
++        return "unknown";
++    char out[96];
++    if (const char* name = FormatName(i.format))
++        snprintf(out, sizeof(out), "%ux%u %s, %u layer%s", i.width, i.height, name, i.layers, i.layers == 1 ? "" : "s");
++    else
++        snprintf(out, sizeof(out), "%ux%u format %d, %u layer%s", i.width, i.height, (int) i.format, i.layers,
++                 i.layers == 1 ? "" : "s");
++    return out;
++}
++
++bool Lookup(VkImageView view, ImageInfo& out)
++{
++    auto v = views.find(view);
++    if (v == views.end())
++        return false;
++    auto i = images.find(v->second);
++    if (i == images.end())
++        return false;
++    out = i->second;
++    return true;
++}
++
++bool IsUpscale(const Step& s)
++{
++    return s.inKnown && s.outKnown && (s.out.width > s.in.width || s.out.height > s.in.height);
++}
++
++void Written(SetViews& to, uint32_t binding, const VkDescriptorImageInfo* image)
++{
++    if (image == nullptr)
++        return;
++    if (binding == 1)
++        to.input = image->imageView;
++    else if (binding == 2)
++        to.output = image->imageView;
++}
++
++void Counted(VkCommandBuffer c, bool compute)
++{
++    auto it = commands.find(c);
++    if (it == commands.end())
++        return;
++    for (auto& s : it->second.steps)
++        ++(compute ? s.computeAfter : s.copiesAfter);
++}
++
++// ---- wrappers ----
++
++template <int V> struct Original
++{
++    static inline PFN_vkCreateShaderModule CreateShaderModule = nullptr;
++    static inline PFN_vkDestroyShaderModule DestroyShaderModule = nullptr;
++    static inline PFN_vkCreateDescriptorSetLayout CreateDescriptorSetLayout = nullptr;
++    static inline PFN_vkCreatePipelineLayout CreatePipelineLayout = nullptr;
++    static inline PFN_vkCreateComputePipelines CreateComputePipelines = nullptr;
++    static inline PFN_vkAllocateDescriptorSets AllocateDescriptorSets = nullptr;
++    static inline PFN_vkUpdateDescriptorSets UpdateDescriptorSets = nullptr;
++    static inline PFN_vkCreateDescriptorUpdateTemplate CreateDescriptorUpdateTemplate = nullptr;
++    static inline PFN_vkUpdateDescriptorSetWithTemplate UpdateDescriptorSetWithTemplate = nullptr;
++    static inline PFN_vkAllocateCommandBuffers AllocateCommandBuffers = nullptr;
++    static inline PFN_vkCmdBindDescriptorSets CmdBindDescriptorSets = nullptr;
++    static inline PFN_vkCmdPushDescriptorSetKHR CmdPushDescriptorSet = nullptr;
++    static inline PFN_vkCmdDispatch CmdDispatch = nullptr;
++    static inline PFN_vkCmdDispatchIndirect CmdDispatchIndirect = nullptr;
++    static inline PFN_vkCmdCopyImage CmdCopyImage = nullptr;
++    static inline PFN_vkCmdBlitImage CmdBlitImage = nullptr;
++    static inline PFN_vkEndCommandBuffer EndCommandBuffer = nullptr;
++};
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreateShaderModule(VkDevice d, const VkShaderModuleCreateInfo* info,
++                                                  const VkAllocationCallbacks* a, VkShaderModule* out)
++{
++    const auto result = Original<V>::CreateShaderModule(d, info, a, out);
++    if (result == VK_SUCCESS && d == device && info != nullptr && HasFsrShape(info->pCode, info->codeSize))
++    {
++        std::scoped_lock guard(lock);
++        shapedModules.insert(*out);
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL DestroyShaderModule(VkDevice d, VkShaderModule module, const VkAllocationCallbacks* a)
++{
++    if (d == device)
++    {
++        std::scoped_lock guard(lock);
++        shapedModules.erase(module);
++    }
++    Original<V>::DestroyShaderModule(d, module, a);
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreateDescriptorSetLayout(VkDevice d, const VkDescriptorSetLayoutCreateInfo* info,
++                                                         const VkAllocationCallbacks* a, VkDescriptorSetLayout* out)
++{
++    const auto result = Original<V>::CreateDescriptorSetLayout(d, info, a, out);
++    if (result == VK_SUCCESS && d == device && info != nullptr && info->bindingCount == 4 && info->pBindings != nullptr)
++    {
++        bool seen[4] {};
++        for (uint32_t i = 0; i < 4; ++i)
++        {
++            const auto& b = info->pBindings[i];
++            const bool type = (b.binding == 0 && b.descriptorType == VK_DESCRIPTOR_TYPE_SAMPLER) ||
++                              (b.binding == 1 && b.descriptorType == VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE) ||
++                              (b.binding == 2 && b.descriptorType == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE) ||
++                              (b.binding == 3 && (b.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
++                                                  b.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC));
++            if (b.binding < 4 && type && (b.stageFlags & VK_SHADER_STAGE_COMPUTE_BIT))
++                seen[b.binding] = true;
++        }
++        if (seen[0] && seen[1] && seen[2] && seen[3])
++        {
++            std::scoped_lock guard(lock);
++            shapedLayouts.insert(*out);
++        }
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreatePipelineLayout(VkDevice d, const VkPipelineLayoutCreateInfo* info,
++                                                    const VkAllocationCallbacks* a, VkPipelineLayout* out)
++{
++    const auto result = Original<V>::CreatePipelineLayout(d, info, a, out);
++    if (result == VK_SUCCESS && d == device && info != nullptr && info->setLayoutCount > 0 &&
++        info->pSetLayouts != nullptr)
++    {
++        std::scoped_lock guard(lock);
++        if (shapedLayouts.contains(info->pSetLayouts[0]))
++            shapedPipelineLayouts.insert(*out);
++        else
++            shapedPipelineLayouts.erase(*out); // a handle used again
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreateComputePipelines(VkDevice d, VkPipelineCache cache, uint32_t count,
++                                                      const VkComputePipelineCreateInfo* infos,
++                                                      const VkAllocationCallbacks* a, VkPipeline* out)
++{
++    const auto result = Original<V>::CreateComputePipelines(d, cache, count, infos, a, out);
++    if ((result == VK_SUCCESS || result == VK_PIPELINE_COMPILE_REQUIRED) && d == device && infos != nullptr)
++    {
++        std::scoped_lock guard(lock);
++        for (uint32_t i = 0; i < count; ++i)
++        {
++            if (out[i] == VK_NULL_HANDLE)
++                continue;
++            bool shaped = shapedModules.contains(infos[i].stage.module);
++            if (!shaped && infos[i].stage.module == VK_NULL_HANDLE)
++            {
++                // The SPIR-V given in place of a module.
++                for (auto* next = (const VkBaseInStructure*) infos[i].stage.pNext; next != nullptr; next = next->pNext)
++                    if (next->sType == VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO)
++                    {
++                        auto* m = (const VkShaderModuleCreateInfo*) next;
++                        shaped = HasFsrShape(m->pCode, m->codeSize);
++                    }
++            }
++            if (shaped && shapedPipelineLayouts.contains(infos[i].layout))
++            {
++                fsrPipelines.insert(out[i]);
++                found = true;
++            }
++            else
++                fsrPipelines.erase(out[i]);
++        }
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL AllocateDescriptorSets(VkDevice d, const VkDescriptorSetAllocateInfo* info,
++                                                      VkDescriptorSet* out)
++{
++    const auto result = Original<V>::AllocateDescriptorSets(d, info, out);
++    if (result == VK_SUCCESS && d == device && info != nullptr && info->pSetLayouts != nullptr)
++    {
++        std::scoped_lock guard(lock);
++        for (uint32_t i = 0; i < info->descriptorSetCount; ++i)
++            if (shapedLayouts.contains(info->pSetLayouts[i]))
++            {
++                sets[out[i]] = {};
++                anySets = true;
++            }
++            else
++                sets.erase(out[i]); // a handle used again for something else
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL UpdateDescriptorSets(VkDevice d, uint32_t writeCount, const VkWriteDescriptorSet* writes,
++                                                uint32_t copyCount, const VkCopyDescriptorSet* copies)
++{
++    if (anySets && d == device && writes != nullptr)
++    {
++        std::scoped_lock guard(lock);
++        for (uint32_t i = 0; i < writeCount; ++i)
++            if (auto s = sets.find(writes[i].dstSet); s != sets.end() && writes[i].descriptorCount > 0)
++                Written(s->second, writes[i].dstBinding, writes[i].pImageInfo);
++    }
++    Original<V>::UpdateDescriptorSets(d, writeCount, writes, copyCount, copies);
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreateDescriptorUpdateTemplate(VkDevice d,
++                                                              const VkDescriptorUpdateTemplateCreateInfo* info,
++                                                              const VkAllocationCallbacks* a,
++                                                              VkDescriptorUpdateTemplate* out)
++{
++    const auto result = Original<V>::CreateDescriptorUpdateTemplate(d, info, a, out);
++    if (result == VK_SUCCESS && d == device && info != nullptr &&
++        info->templateType == VK_DESCRIPTOR_UPDATE_TEMPLATE_TYPE_DESCRIPTOR_SET)
++    {
++        std::scoped_lock guard(lock);
++        if (shapedLayouts.contains(info->descriptorSetLayout))
++        {
++            TemplateEntries t;
++            for (uint32_t i = 0; i < info->descriptorUpdateEntryCount; ++i)
++            {
++                const auto& e = info->pDescriptorUpdateEntries[i];
++                if (e.dstBinding == 1 && e.dstArrayElement == 0)
++                    t.inputOffset = e.offset;
++                if (e.dstBinding == 2 && e.dstArrayElement == 0)
++                    t.outputOffset = e.offset;
++            }
++            templates[*out] = t;
++            anyTemplates = true;
++        }
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL UpdateDescriptorSetWithTemplate(VkDevice d, VkDescriptorSet set,
++                                                           VkDescriptorUpdateTemplate update, const void* data)
++{
++    if (anyTemplates && d == device && data != nullptr)
++    {
++        std::scoped_lock guard(lock);
++        auto t = templates.find(update);
++        auto s = sets.find(set);
++        if (t != templates.end() && s != sets.end())
++        {
++            const auto* bytes = static_cast<const uint8_t*>(data);
++            if (t->second.inputOffset != SIZE_MAX)
++                Written(s->second, 1, (const VkDescriptorImageInfo*) (bytes + t->second.inputOffset));
++            if (t->second.outputOffset != SIZE_MAX)
++                Written(s->second, 2, (const VkDescriptorImageInfo*) (bytes + t->second.outputOffset));
++        }
++    }
++    Original<V>::UpdateDescriptorSetWithTemplate(d, set, update, data);
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL AllocateCommandBuffers(VkDevice d, const VkCommandBufferAllocateInfo* info,
++                                                      VkCommandBuffer* out)
++{
++    const auto result = Original<V>::AllocateCommandBuffers(d, info, out);
++    if (result == VK_SUCCESS && d == device && info != nullptr)
++    {
++        std::scoped_lock guard(lock);
++        for (uint32_t i = 0; i < info->commandBufferCount; ++i)
++            secondary[out[i]] = info->level == VK_COMMAND_BUFFER_LEVEL_SECONDARY;
++    }
++    return result;
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdBindDescriptorSets(VkCommandBuffer c, VkPipelineBindPoint point, VkPipelineLayout layout,
++                                                 uint32_t first, uint32_t count, const VkDescriptorSet* list,
++                                                 uint32_t dynamicCount, const uint32_t* dynamicOffsets)
++{
++    if (found && point == VK_PIPELINE_BIND_POINT_COMPUTE && first == 0 && count > 0 && list != nullptr)
++    {
++        std::scoped_lock guard(lock);
++        commands[c].set0 = list[0];
++    }
++    Original<V>::CmdBindDescriptorSets(c, point, layout, first, count, list, dynamicCount, dynamicOffsets);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdPushDescriptorSet(VkCommandBuffer c, VkPipelineBindPoint point, VkPipelineLayout layout,
++                                                uint32_t set, uint32_t count, const VkWriteDescriptorSet* writes)
++{
++    if (found && point == VK_PIPELINE_BIND_POINT_COMPUTE && set == 0 && writes != nullptr)
++    {
++        std::scoped_lock guard(lock);
++        if (shapedPipelineLayouts.contains(layout))
++        {
++            ++pushes;
++            auto& state = commands[c];
++            state.set0 = VK_NULL_HANDLE;
++            for (uint32_t i = 0; i < count; ++i)
++                Written(state.pushed, writes[i].dstBinding, writes[i].pImageInfo);
++        }
++    }
++    Original<V>::CmdPushDescriptorSet(c, point, layout, set, count, writes);
++}
++
++template <int V> VKAPI_ATTR void VKAPI_CALL CmdDispatch(VkCommandBuffer c, uint32_t x, uint32_t y, uint32_t z)
++{
++    if (found)
++    {
++        std::scoped_lock guard(lock);
++        if (auto it = commands.find(c); it != commands.end())
++        {
++            auto& state = it->second;
++            if (state.fsrBound)
++            {
++                Step step;
++                step.groupsX = x;
++                step.groupsY = y;
++                step.groupsZ = z;
++                SetViews bound = state.pushed;
++                if (state.set0 != VK_NULL_HANDLE)
++                {
++                    if (auto s = sets.find(state.set0); s != sets.end())
++                        bound = s->second;
++                    else
++                        ++notBound;
++                }
++                step.inKnown = Lookup(bound.input, step.in);
++                step.outKnown = Lookup(bound.output, step.out);
++                for (auto& s : state.steps)
++                    ++s.fsrAfter;
++                if (state.steps.size() < 16)
++                    state.steps.push_back(step);
++            }
++            else
++                Counted(c, true);
++        }
++    }
++    Original<V>::CmdDispatch(c, x, y, z);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdDispatchIndirect(VkCommandBuffer c, VkBuffer buffer, VkDeviceSize offset)
++{
++    if (found)
++    {
++        std::scoped_lock guard(lock);
++        Counted(c, true);
++    }
++    Original<V>::CmdDispatchIndirect(c, buffer, offset);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdCopyImage(VkCommandBuffer c, VkImage from, VkImageLayout fromLayout, VkImage to,
++                                        VkImageLayout toLayout, uint32_t count, const VkImageCopy* regions)
++{
++    if (found)
++    {
++        std::scoped_lock guard(lock);
++        Counted(c, false);
++    }
++    Original<V>::CmdCopyImage(c, from, fromLayout, to, toLayout, count, regions);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdBlitImage(VkCommandBuffer c, VkImage from, VkImageLayout fromLayout, VkImage to,
++                                        VkImageLayout toLayout, uint32_t count, const VkImageBlit* regions,
++                                        VkFilter filter)
++{
++    if (found)
++    {
++        std::scoped_lock guard(lock);
++        Counted(c, false);
++    }
++    Original<V>::CmdBlitImage(c, from, fromLayout, to, toLayout, count, regions, filter);
++}
++
++template <int V> VKAPI_ATTR VkResult VKAPI_CALL EndCommandBuffer(VkCommandBuffer c)
++{
++    if (found)
++    {
++        std::scoped_lock guard(lock);
++        if (auto it = commands.find(c); it != commands.end())
++        {
++            if (!it->second.steps.empty() && ended.size() < 64)
++            {
++                auto level = secondary.find(c);
++                ended.push_back({ level != secondary.end() && level->second, std::move(it->second.steps) });
++            }
++            commands.erase(it);
++        }
++    }
++    return Original<V>::EndCommandBuffer(c);
++}
++
++template <int V> PFN_vkVoidFunction Find(std::string_view name, PFN_vkVoidFunction original)
++{
++#define OPTISHADE_WRAP_AS(asked, function)                                                                             \
++    if (name == asked)                                                                                                 \
++    {                                                                                                                  \
++        Original<V>::function = (decltype(Original<V>::function)) original;                                            \
++        return (PFN_vkVoidFunction) function<V>;                                                                       \
++    }
++#define OPTISHADE_WRAP(function) OPTISHADE_WRAP_AS("vk" #function, function)
++    OPTISHADE_WRAP(CreateShaderModule)
++    OPTISHADE_WRAP(DestroyShaderModule)
++    OPTISHADE_WRAP(CreateDescriptorSetLayout)
++    OPTISHADE_WRAP(CreatePipelineLayout)
++    OPTISHADE_WRAP(CreateComputePipelines)
++    OPTISHADE_WRAP(AllocateDescriptorSets)
++    OPTISHADE_WRAP(UpdateDescriptorSets)
++    OPTISHADE_WRAP(CreateDescriptorUpdateTemplate)
++    OPTISHADE_WRAP(UpdateDescriptorSetWithTemplate)
++    OPTISHADE_WRAP(AllocateCommandBuffers)
++    OPTISHADE_WRAP(CmdBindDescriptorSets)
++    OPTISHADE_WRAP_AS("vkCmdPushDescriptorSet", CmdPushDescriptorSet)
++    OPTISHADE_WRAP(CmdDispatch)
++    OPTISHADE_WRAP(CmdDispatchIndirect)
++    OPTISHADE_WRAP(CmdCopyImage)
++    OPTISHADE_WRAP(CmdBlitImage)
++    OPTISHADE_WRAP(EndCommandBuffer)
++#undef OPTISHADE_WRAP
++#undef OPTISHADE_WRAP_AS
++    return original;
++}
++} // namespace
++
++bool OptiShadeXPlaneFsr::Wanted()
++{
++    static const bool wanted = Config::Instance()->XPlaneFsr.value_or_default() &&
++                               Config::Instance()->XPlaneDepth.value_or_default() &&
++                               _wcsicmp(Util::ExePath().filename().c_str(), L"X-Plane.exe") == 0;
++    return wanted;
++}
++
++void OptiShadeXPlaneFsr::DeviceCreated(VkDevice d)
++{
++    if (!Wanted())
++        return;
++    std::scoped_lock guard(lock);
++    device = d;
++}
++
++PFN_vkVoidFunction OptiShadeXPlaneFsr::Wrap(int kind, std::string_view name, PFN_vkVoidFunction original)
++{
++    if (!Wanted() || original == nullptr)
++        return original;
++    // The KHR names that are the same functions as these; other KHR names are left alone.
++    if (name == "vkCreateDescriptorUpdateTemplateKHR" || name == "vkUpdateDescriptorSetWithTemplateKHR" ||
++        name == "vkCmdPushDescriptorSetKHR")
++        name.remove_suffix(3);
++    else if (name.ends_with("KHR"))
++        return original;
++    switch (kind)
++    {
++    case 0:
++        return Find<0>(name, original);
++    case 1:
++        return Find<1>(name, original);
++    case 2:
++        return Find<2>(name, original);
++    case 3:
++        return Find<3>(name, original);
++    default:
++        return original;
++    }
++}
++
++void OptiShadeXPlaneFsr::ImageMade(VkImage image, const VkImageCreateInfo& info)
++{
++    if (!Wanted() || !(info.usage & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT)))
++        return;
++    std::scoped_lock guard(lock);
++    images[image] = { info.format, info.extent.width, info.extent.height, info.arrayLayers };
++}
++
++void OptiShadeXPlaneFsr::ImageGone(VkImage image)
++{
++    if (!Wanted())
++        return;
++    std::scoped_lock guard(lock);
++    images.erase(image);
++}
++
++void OptiShadeXPlaneFsr::ViewMade(VkImageView view, VkImage image)
++{
++    if (!Wanted())
++        return;
++    std::scoped_lock guard(lock);
++    if (images.contains(image))
++        views[view] = image;
++    else
++        views.erase(view);
++}
++
++void OptiShadeXPlaneFsr::ViewGone(VkImageView view)
++{
++    if (!Wanted())
++        return;
++    std::scoped_lock guard(lock);
++    views.erase(view);
++}
++
++void OptiShadeXPlaneFsr::PipelineGone(VkPipeline pipeline)
++{
++    if (!Wanted())
++        return;
++    std::scoped_lock guard(lock);
++    fsrPipelines.erase(pipeline);
++}
++
++void OptiShadeXPlaneFsr::PipelineBound(VkCommandBuffer c, VkPipelineBindPoint point, VkPipeline pipeline)
++{
++    if (!found || point != VK_PIPELINE_BIND_POINT_COMPUTE)
++        return;
++    std::scoped_lock guard(lock);
++    commands[c].fsrBound = fsrPipelines.contains(pipeline);
++}
++
++void OptiShadeXPlaneFsr::PassBegins(VkCommandBuffer c)
++{
++    if (!found)
++        return;
++    std::scoped_lock guard(lock);
++    if (auto it = commands.find(c); it != commands.end())
++        for (auto& s : it->second.steps)
++            ++s.passesAfter;
++}
++
++void OptiShadeXPlaneFsr::Recording(VkCommandBuffer c)
++{
++    if (!found)
++        return;
++    std::scoped_lock guard(lock);
++    commands[c] = {};
++}
++
++void OptiShadeXPlaneFsr::Present(uint32_t depthWidth, uint32_t depthHeight, void (*say)(const char*))
++{
++    if (!Wanted() || say == nullptr)
++        return;
++    std::vector<Ended> frame;
++    size_t pipelines = 0;
++    {
++        std::scoped_lock guard(lock);
++        frame.swap(ended);
++        pipelines = fsrPipelines.size();
++    }
++    ++frames;
++    char line[640];
++    const auto tick = GetTickCount64();
++    if (frame.empty())
++    {
++        if (tick - lastSaid > 15000)
++        {
++            lastSaid = tick;
++            snprintf(line, sizeof(line),
++                     "FSR step: %zu pipeline%s with its shape, none run in the last frames (FSR may be off in "
++                     "X-Plane: Settings > Graphics > Rendering resolution).",
++                     pipelines, pipelines == 1 ? "" : "s");
++            say(line);
++            std::scoped_lock guard(lock);
++            text = pipelines ? "FSR off in X-Plane (no FSR step in the last frames)"
++                             : "Not seen: X-Plane made no FSR step";
++        }
++        return;
++    }
++    ++framesWith;
++    // The menu's line: the upscaling step of this frame.
++    for (const auto& buffer : frame)
++        for (const auto& s : buffer.steps)
++            if (IsUpscale(s))
++            {
++                const double scale = 100.0 * s.in.width / std::max(1u, s.out.width);
++                const bool alone = s.computeAfter == 0 && s.passesAfter == 0 && s.copiesAfter == 0;
++                snprintf(line, sizeof(line), "%ux%u to %ux%u (%.0f%%), %s", s.in.width, s.in.height, s.out.width,
++                         s.out.height, scale,
++                         alone && s.fsrAfter == 0 ? "last in its command buffer"
++                         : alone                  ? "followed only by FSR sharpening in its command buffer"
++                                                  : "followed by other work in its command buffer");
++                std::scoped_lock guard(lock);
++                text = line;
++            }
++    const bool table = tablesSaid < 3;
++    if (!table && tick - lastSaid < 15000)
++        return;
++    lastSaid = tick;
++    if (table)
++        ++tablesSaid;
++    snprintf(line, sizeof(line),
++             "FSR steps in game frame %llu (%llu of %llu frames had them; %llu sets not followed, %llu pushed):", frames,
++             framesWith, frames, notBound, pushes);
++    say(line);
++    int number = 0;
++    for (const auto& buffer : frame)
++        for (const auto& s : buffer.steps)
++        {
++            const bool depthMatches =
++                depthWidth != 0 && s.inKnown && depthWidth == s.in.width && depthHeight == s.in.height;
++            snprintf(line, sizeof(line),
++                     "  %d. %s: %s -> %s, groups %ux%ux%u, %s command buffer; after it there: %u FSR, %u other compute, "
++                     "%u render passes, %u copies; scene depth %ux%u (%s)",
++                     ++number,
++                     !s.inKnown || !s.outKnown ? "sizes not known"
++                     : IsUpscale(s)            ? "upscale"
++                                               : "same size (sharpening)",
++                     Describe(s.in, s.inKnown).c_str(), Describe(s.out, s.outKnown).c_str(), s.groupsX, s.groupsY,
++                     s.groupsZ, buffer.secondary ? "secondary" : "primary", s.fsrAfter, s.computeAfter, s.passesAfter,
++                     s.copiesAfter, depthWidth, depthHeight,
++                     depthWidth == 0 ? "not known yet" : depthMatches ? "the input's size" : "not the input's size");
++            say(line);
++        }
++}
++
++std::string OptiShadeXPlaneFsr::Text()
++{
++    if (!Wanted())
++        return "Off";
++    std::scoped_lock guard(lock);
++    return text;
++}

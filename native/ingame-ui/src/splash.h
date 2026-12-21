@@ -22,4 +22,6 @@ namespace optishade::splash
 
 	// True while the card is on screen.
 	bool active();
+	// Where the card ends on screen while it shows (0 when it doesn't), so notices at the top go under it.
+	float bottom();
 }

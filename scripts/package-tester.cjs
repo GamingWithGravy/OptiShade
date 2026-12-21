@@ -29,7 +29,10 @@ const { checkFolder } = require('./check-unannounced.cjs');
 const projectRoot = path.resolve(__dirname, '..');
 const cleanupRoot = path.join(projectRoot, 'delete when work is complete');
 const runtimesSource = path.join(cleanupRoot, 'runtime-builds');
-const outRoot = path.join(cleanupRoot, process.argv.includes('--live') ? 'live-build' : 'tester-build');
+// --live --with-vr: the public VR fallback, an experimental portable copy with the headset view, kept apart from the
+// normal release (its own folder, "VR" in every file name).
+const VR_LIVE = process.argv.includes('--live') && process.argv.includes('--with-vr');
+const outRoot = path.join(cleanupRoot, VR_LIVE ? 'live-build-vr' : process.argv.includes('--live') ? 'live-build' : 'tester-build');
 const outDir = path.join(outRoot, 'OptiShade');
 const appDir = path.join(outDir, 'resources', 'app');
 const version = require(path.join(projectRoot, 'apps', 'launcher', 'package.json')).version;
@@ -44,7 +47,7 @@ const LIVE = process.argv.includes('--live');
 // VR is out of OptiShade for now: no build has the headset view, and the launcher warns against VR.
 // --with-vr: a private tester build that has it again (never with --live).
 const WITH_VR = process.argv.includes('--with-vr');
-if (LIVE && WITH_VR) throw new Error('The live release has no VR: --live and --with-vr do not go together.');
+// The normal live release has no VR. --live --with-vr makes the separate VR fallback (see VR_LIVE).
 const BUILD_ID = crypto.randomBytes(4).toString('hex').toUpperCase();
 // A value for the launcher's stylesheet, new with every build.
 const SEAL = `0.${String(crypto.randomInt(1e9)).padStart(9, '0')}${String(crypto.randomInt(1e3)).padStart(3, '0')}`;
@@ -57,6 +60,7 @@ const RUNTIME_FILES = [
   'ingame-ui/64/OptiShade.addon64',
   'ingame-ui/64/OptiShadeMenu.dll',
   'ingame-ui/32/OptiShade.addon32',
+  'ingame-ui/OptiShade_HDR10.fx',
   'nr-feeder/OptiShadeNeuralFeed.addon64',
   'nr-feeder/DLSS5_Feed.fx',
   'xplane/win.xpl',
@@ -291,6 +295,7 @@ function readMe() {
       ? ['Updates: OptiShade looks for a newer version when it opens (Updates page; a switch in Settings turns it off).', 'Something wrong? Open Help > Run Troubleshooter: it checks your installs and saves a report on your PC.', '']
       : ['Testing: follow the checklist you were sent. Open Help > Run Troubleshooter after each game and', 'send the report file to the OptiShade team privately.', '']),
     ...(WITH_VR ? [] : ["Not for VR yet: OptiShade is made for playing on a monitor. Using it with a VR headset isn't supported", 'for now and can cause problems, so play VR without it.', '']),
+    ...(VR_LIVE ? ['VR fallback (experimental): this copy has the headset view, for players who use OptiShade in VR. It is', "tested less than the normal release. Run OptiShade.exe from this folder; it doesn't update itself, so download", 'the normal release again once VR is part of it.', ''] : []),
     'Removing OptiShade: Start menu > Uninstall OptiShade 1.0 (or Settings in OptiShade). It removes',
     'OptiShade from every game first and puts back what it replaced. If you ran it without installing,',
     'run "OptiShade.exe --uninstall" from this folder, then delete the folder.',
@@ -305,7 +310,7 @@ function zip() {
   const named = checkFolder(outDir);
   if (named.length) throw new Error(`Not packaged: a name that isn't announced is in ${named.slice(0, 5).join(', ')}`);
   step('Zip');
-  const file = path.join(outRoot, `OptiShade-${LIVE ? '' : 'tester-'}${version}.zip`);
+  const file = path.join(outRoot, `OptiShade-${LIVE ? '' : 'tester-'}${version}${VR_LIVE ? '-VR-portable' : ''}.zip`);
   fs.rmSync(file, { force: true });
   // Windows' own tar writes zip files (named in full: other tar tools on PATH don't).
   const tar = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
@@ -333,7 +338,7 @@ function singleInstaller(zipFile) {
   const payload = fs.readFileSync(zipFile);
   const size = Buffer.alloc(8);
   size.writeBigUInt64LE(BigInt(payload.length));
-  const file = path.join(outRoot, `OptiShade Setup ${version}.exe`);
+  const file = path.join(outRoot, `OptiShade Setup ${version}${VR_LIVE ? ' VR' : ''}.exe`);
   fs.writeFileSync(file, Buffer.concat([stub, Buffer.from('OPTISHD1', 'latin1'), size, crypto.createHash('sha256').update(payload).digest(), payload]));
   console.log(`   ${file} (${(fs.statSync(file).size / 1024 / 1024).toFixed(1)} MB)`);
   return file;

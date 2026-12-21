@@ -5,6 +5,7 @@
 #include "widgets.h"
 #include "i18n.h"
 #include "benchmark.h"
+#include "perf_test.h"
 #include "host.h"
 
 #include <algorithm>
@@ -258,15 +259,22 @@ namespace optishade
 			static const struct { const char *name; float scale; } LEVELS[] = {
 				{ TR_MARK("Full"), 1.0f }, { TR_MARK("Quality (75%)"), 0.75f }, { TR_MARK("Balanced (67%)"), 0.67f }, { TR_MARK("Performance (50%)"), 0.5f } };
 			ui::card("##nrscale", tr("Performance"), tr("Neural rendering is the heaviest part of the frame on most cards"), [&] {
-				ui::setting_row(tr("Model resolution"), tr("The game's picture stays at full resolution. Lower is faster, with less fine detail from the model."), [&] {
+				// Automatic (a Fusion Engine that has it): about 2560x1440 for a larger picture, full size for a smaller one.
+				const std::string automatic = link.get("nr.scaleAuto");
+				ui::setting_row(tr("Model resolution"), automatic.empty() ? tr("The game's picture stays at full resolution. Lower is faster, with less fine detail from the model.")
+					: tr("The game's picture stays at full resolution. Lower is faster, with less fine detail from the model. Automatic works at about 2560x1440 on a larger picture, like a 4K game without an upscaler."), [&] {
 					const char *shown = tr("Custom");
 					for (const auto &l : LEVELS)
 						if (close_to(l.scale, scale))
 							shown = tr(l.name);
+					if (automatic == "1")
+						shown = tr("Automatic");
 					if (ImGui::BeginCombo("##nrscalepick", shown))
 					{
+						if (!automatic.empty() && ImGui::Selectable(with_id(tr("Automatic"), "auto").c_str(), automatic == "1"))
+							link.set("nr.scaleAuto", 1);
 						for (int i = 0; i < static_cast<int>(std::size(LEVELS)); ++i)
-							if (ImGui::Selectable(with_id(tr(LEVELS[i].name), i).c_str(), close_to(LEVELS[i].scale, scale)))
+							if (ImGui::Selectable(with_id(tr(LEVELS[i].name), i).c_str(), automatic != "1" && close_to(LEVELS[i].scale, scale)))
 							{
 								link.set("nr.scale", LEVELS[i].scale);
 							}
@@ -302,6 +310,16 @@ namespace optishade
 						ImGui::EndCombo();
 					}
 				});
+				// Balanced is what OptiShade sets until the player picks a level or keeps a Best settings result.
+				if (percent == 75)
+					ui::note(tr("Set for you: Balanced holds your card at three quarters of its power limit while neural rendering runs, for less heat and noise. Pick another level here, or run Best settings for this PC on the Performance page."));
+				// Over the limit with the model already small: the rest is the game and frame generation, which this can't hold back.
+				{
+					const int power = link.get_int("nr.coolPower", -1), wanted = link.get_int("nr.coolWanted", -1);
+					const float model = link.get_float("nr.coolModel", 1.0f);
+					if (percent > 0 && s.enabled && power > 0 && wanted > 0 && power > wanted * 1.05f && model <= 0.68f)
+						ui::note(format(tr("%d W now, over the %d W limit, with the model already small: the rest is the game itself and frame generation. A frame rate lock (Performance), DLAA off or lower game settings bring it down further."), power, wanted).c_str());
+				}
 				const int card = link.get_int("nr.coolCard");
 				if (percent > 0 && s.enabled && card > 0)
 				{
@@ -395,8 +413,11 @@ namespace optishade
 					}
 				}
 				const std::string smoothing = link.get("nr.feedSmoothing");
-				if (smoothing == "0" || smoothing == "1")
-					ui::setting_row(tr("DLSS anti-aliasing first"), tr("This game has no DLSS. On smooths the picture before the model but uses a lot more power. Off is cooler and sharper."), [&] {
+				// X-Plane has its own DLAA (Performance page), which does this properly: here the switch is shown only
+				// while it is on, so it can be turned off (both on ran DLSS over the whole picture for nothing).
+				const bool xplane = link.get_bool("xp.enabled");
+				if ((smoothing == "0" && !xplane) || smoothing == "1")
+					ui::setting_row(tr("DLSS anti-aliasing first"), xplane ? format(tr("Runs DLSS over the whole picture on every frame, which uses a lot of power. In %s use DLAA on the Performance page instead, and turn this off."), "X-Plane").c_str() : tr("This game has no DLSS. On smooths the picture before the model but uses a lot more power. Off is cooler and sharper."), [&] {
 						bool on = smoothing == "1";
 						if (ui::switch_pill("##nrfeedsmooth", &on))
 						{
@@ -498,6 +519,45 @@ namespace optishade
 			});
 		}
 
+		// The model's result as it is put back over the game's picture: how much of its colour and detail is kept,
+		// and how far it may brighten highlights.
+		void draw_fine_tuning(const FusionLink &link)
+		{
+			// In every game where neural rendering runs: colour kept, detail kept and the highlight guard work on every route
+			// (players asked for the colour one in games with their own DLSS too). Highlight protection is the feed's own.
+			const bool feed = link.get("nr.feedLoaded") == "1";
+			if (link.get("nr.enabled").empty())
+				return;
+			ui::card("##nrfine", tr("Fine-tuning"), tr("How the model's picture is put back over the game's"), [&] {
+				ui::setting_row(tr("Colour kept"), tr("How much of the model's colour change is kept. Lower keeps the game's own colours."), [&] {
+					float v = link.get_float("nr.colourKept", 1.0f);
+					if (ui::track("##nrcolourkept", &v, 0.0f, 2.0f, "%.2f"))
+						link.set("nr.colourKept", v);
+				});
+				ImGui::Separator();
+				ui::setting_row(tr("Detail kept"), tr("How much of the model's detail and lighting is kept."), [&] {
+					float v = link.get_float("nr.detailKept", 1.0f);
+					if (ui::track("##nrdetailkept", &v, 0.0f, 2.0f, "%.2f"))
+						link.set("nr.detailKept", v);
+				});
+				ImGui::Separator();
+				ui::setting_row(tr("Highlight guard"), tr("How many times brighter the model may make a part of the picture. Lower stops glowing lights and skies."), [&] {
+					float v = link.get_float("nr.highlightGuard", 2.0f);
+					if (ui::track("##nrguard", &v, 1.0f, 8.0f, "%.1fx"))
+						link.set("nr.highlightGuard", v);
+				});
+				if (feed && link.get("nr.hdr") != "0" && link.get_int("nr.brightnessMode") == 3)
+				{
+					ImGui::Separator();
+					ui::setting_row(tr("Highlight protection"), tr("With automatic HDR brightness: how much the brightest parts are left out when the fit is measured."), [&] {
+						float v = link.get_float("nr.highlightProtection", 0.0f);
+						if (ui::track("##nrprotect", &v, 0.0f, 100.0f, "%.0f%%"))
+							link.set("nr.highlightProtection", v);
+					});
+				}
+			});
+		}
+
 		void draw_quality(const FusionLink &link, const NeuralState &s)
 		{
 			ui::card("##nrquality", tr("Quality and speed"), nullptr, [&] {
@@ -529,6 +589,10 @@ namespace optishade
 						link.set("nr.beforeUpscale", v);
 					}
 				});
+				// GlassFix redraws the cockpit screens after DLSS: with the model on the lower resolution picture before
+				// it, cockpit screens can show marks that the outside view doesn't.
+				if (s.beforeUpscale && GetModuleHandleW(L"glass-cockpit-dlss-fix.addon64") != nullptr)
+					ui::note(tr("With GlassFix in this game, Before upscaling can leave marks on cockpit screens. If you see any, turn Before upscaling off."));
 			});
 		}
 	}
@@ -600,10 +664,13 @@ namespace optishade
 
 	void draw_best_settings(Menu &menu, Host &host)
 	{
-		// Only where Fusion Engine runs neural rendering.
+		// Neural rendering's own benchmark where Fusion Engine runs it; otherwise frame generation and the frame rate lock.
 		const FusionLink *link = host.fusion();
-		if (!link || link->get("nr.enabled").empty())
+		if (!link || link->get("nr.enabled").empty() || !link->get_bool("nr.enabled"))
+		{
+			draw_best_without_neural(menu, host);
 			return;
+		}
 		const NeuralState state = read(*link);
 		ImGui::BeginDisabled(!state.enabled);
 		draw_best(menu, host, *link, state);
@@ -655,7 +722,7 @@ namespace optishade
 			ui::card("##neural", "DLSS 5", tr("Neural rendering"), [&] {
 				const bool installed = fusion_engine_loaded(menu.settings);
 				ui::status_row(ui::Icon::neural, "Fusion Engine", fusion_state(menu.settings), ui::Tone::neutral);
-				ui::note(installed && smooth_motion_on() ? tr("Turn Smooth Motion off for this game in the NVIDIA App, then start the game again.") : installed ? tr("Fusion Engine hasn't started in this game, so neural rendering isn't available. Check the game's graphics API in the launcher.")
+				ui::note(installed && smooth_motion_on() ? tr("Turn off Smooth Motion, RTX HDR and RTX Dynamic Vibrance for this game in the NVIDIA App (any of them stops OptiShade's frame generation and neural rendering here), then start the game again.") : installed ? tr("Fusion Engine hasn't started in this game, so neural rendering isn't available. Check the game's graphics API in the launcher.")
 				                   : tr("Neural rendering needs Fusion Engine. Add it to this game in the launcher."));
 			});
 			return;
@@ -671,6 +738,7 @@ namespace optishade
 		draw_resolution(*link);
 		draw_compare(*link);
 		draw_brightness(*link);
+		draw_fine_tuning(*link);
 		draw_quality(*link, state);
 		ImGui::EndDisabled();
 	}

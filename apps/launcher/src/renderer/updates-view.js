@@ -14,7 +14,9 @@
 
   function summaryCard(data) {
     const found = data.found;
-    const total = found?.count || 0;
+    // Components on this PC with a newer version count too (Update all takes them).
+    const componentCount = (data.components?.store || []).filter((item) => item.state === 'update').length;
+    const total = (found?.count || 0) + componentCount;
     const title = data.busy ? t('Checking…') : total ? tn('{count} update ready', '{count} updates ready', total) : t('Nothing to update');
     let text = t('OptiShade, your games\' components and their add-ons are all up to date.');
     if (total) {
@@ -22,9 +24,17 @@
       if (found.app && games) text = tn('OptiShade itself and {count} game. You see exactly what changes first.', 'OptiShade itself and {count} games. You see exactly what changes first.', games);
       else if (found.app) text = t('OptiShade itself. You see exactly what changes first.');
       else if (games) text = tn('{count} game. You see exactly what changes first.', '{count} games. You see exactly what changes first.', games);
+      else if (componentCount) text = tn('{count} component on this PC.', '{count} components on this PC.', componentCount);
       else text = `. ${t('You see exactly what changes first.')}`;
     }
-    const actions = `${found?.games?.length ? `<button class="button update-now" data-action="updates-all" ${data.busy ? 'disabled' : ''}>${th('Update all games')}</button>` : ''}<button class="button secondary" data-action="updates-check" ${data.busy ? 'disabled' : ''}>${th('Check for updates')}</button>`;
+    // Update all: OptiShade itself and the components on this PC (games get their own review with Update all games).
+    const appState = data.status?.app;
+    const appReady = Boolean(appState && !appState.blocked && (appState.staged || (appState.lastCheck?.newer && appState.lastCheck.latest)));
+    const componentsReady = (data.components?.store || []).filter((item) => item.state === 'update').length;
+    const everything = appReady || componentsReady
+      ? `<button class="button update-now" data-action="updates-everything" ${data.busy ? 'disabled' : ''}>${th('Update all')}</button>`
+      : '';
+    const actions = `${everything}${found?.games?.length ? `<button class="button ${everything ? 'secondary' : 'update-now'}" data-action="updates-all" ${data.busy ? 'disabled' : ''}>${th('Update all games')}</button>` : ''}<button class="button secondary" data-action="updates-check" ${data.busy ? 'disabled' : ''}>${th('Check for updates')}</button>`;
     return `<article class="surface-card update-summary ${total ? 'has-updates' : ''}"><div><h3>${escapeHtml(title)}</h3><p>${escapeHtml(text)}</p></div><div class="update-card-actions">${actions}</div></article>`;
   }
 
@@ -50,7 +60,7 @@
     } else if (check?.problem) {
       text = escapeHtml(check.problem);
     }
-    const fileButton = `<button class="button secondary" data-action="updates-pick-file">${th('Install an update file…')}</button>`;
+    const fileButton = `<button class="button secondary" data-action="updates-pick-file">${th('Install an update file…')}</button><button class="button secondary" data-action="updates-earlier">${th('Earlier versions…')}</button><button class="button secondary" data-action="updates-notes">${th('What\u2019s new')}</button>`;
     const blocked = appState.blocked ? `<p class="addon-reason">${escapeHtml(appState.blocked)}</p>` : '';
     return `<article class="surface-card update-card">
         <div class="surface-head"><div><h3>OptiShade</h3><p>${text}</p></div>${state}</div>${blocked}

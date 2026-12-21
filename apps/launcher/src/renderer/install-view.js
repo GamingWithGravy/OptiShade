@@ -45,6 +45,8 @@
     else if (data.optimfgAvailable) rows.push(row(data.optimfgChosen, t('OptiMFG frame generation'), data.optimfgChosen ? (data.optimfgNative ? t('Your card\'s own Multi Frame Generation, changed from the menu without pausing the game. Follows the game\'s setting until you change it.') : data.optimfgFollows ? t('Follows the game\'s frame generation until you change it in the menu.') : t('Off until you turn it on in the menu.')) : data.optimfgNative ? t('Left out. Your card has Multi Frame Generation built in, so the game\'s own still works.') : data.optimfgExperimental ? t('Left out because it\'s experimental in this game. Add it under Customise.') : leftOut));
     if (data.glassFixAvailable) rows.push(row(data.glassFixChosen, t('GlassFix by IFreemz'), data.glassFixProblem || (data.glassFixChosen ? t('Sharper cockpit screens.') : leftOut)));
     if (data.atmosphereAvailable) rows.push(row(data.atmosphereChosen, t('AtmosphereMod by tomwhoca'), data.atmosphereProblem || (data.atmosphereChosen ? t('Adds several minutes to the install.') : t('Left out. Add it under Customise.'))));
+    if (data.toneMapperAvailable && (data.toneMapperChosen || data.toneMapperProblem || data.toneMapperInstalled)) rows.push(row(data.toneMapperChosen, 'FS24 Native Tonemapper by Lupo', data.toneMapperProblem || (data.toneMapperChosen ? t('Its shaders are prepared from your sim during the install (one to three minutes).') : t('Removed with this update. Your settings and presets stay.'))));
+    if ((data.dlssSwaps || []).length) rows.push(row(data.dlssBackChosen, t('The game\'s own DLSS files back'), data.dlssBackChosen ? t('Another tool swapped {files}. They\'re set aside and the game\'s own go back; removing OptiShade puts them back as they were.', { files: data.dlssSwaps.join(', ') }) : t('Left as they are. Two tools managing the same DLSS files can leave versions that don\'t match.')));
     if ((data.ownAddons || []).length) rows.push(row(true, t('Your add-ons'), t('{addons}. Only add ones you trust.', { addons: data.ownAddons.join(', ') })));
     return `<ul class="feature-status install-included">${rows.join('')}</ul>`;
   }
@@ -95,7 +97,7 @@
       ? tick('id="installImageEffects"', data.imageEffects, t('Image Effects'), t('Looks, effect packs and the Look editor. Ticking a look turns this on. Leave it off if you only want DLSS 5 and upscaling.'))
       : '';
     const xplane = data.xplaneAvailable
-      ? tick('id="installXplane"', data.xplaneChosen, t('X-Plane depth and motion (experimental)'), t('Experimental. Adds a small plugin to X-Plane\'s {folder} folder. It only reads the camera and aircraft position, and lets Fusion Engine see X-Plane\'s depth. Off until you turn it on in the menu (Performance), then neural rendering and frame generation use X-Plane\'s real depth and motion.', { folder: 'Resources/plugins' }))
+      ? tick('id="installXplane"', data.xplaneChosen, t('X-Plane depth and motion'), t('Adds a small plugin to X-Plane\'s {folder} folder. It only reads the camera and the aircraft\'s position, and lets Fusion Engine read X-Plane\'s depth, so neural rendering and frame generation use X-Plane\'s real depth and motion. The menu\'s Performance page can turn that off, and has DLAA (experimental).', { folder: 'Resources/plugins' }))
       : '';
     const glassFix = data.glassFixAvailable
       ? tick(`id="installGlassFix" ${data.glassFixNeedsEffects ? 'disabled' : ''}`, data.glassFixChosen, t('GlassFix by IFreemz'),
@@ -104,6 +106,15 @@
     const atmosphere = data.atmosphereAvailable
       ? tick(`id="installAtmosphere" ${data.atmosphereNeedsEffects ? 'disabled' : ''}`, data.atmosphereChosen, t('AtmosphereMod by tomwhoca'),
         data.atmosphereNeedsEffects ? t('AtmosphereMod needs Image Effects. Tick Image Effects to add it.') : t('Realistic haze, sky and cloud lighting. OptiShade downloads it, builds its shaders from your copy of the sim (takes several minutes) and sets up its EFB app.'))
+      : '';
+    // FS24 Native Tonemapper: named as its author asks, with its licence, before it is installed.
+    const toneMapper = data.toneMapperAvailable
+      ? `${tick('id="installToneMapper"', data.toneMapperWanted, 'FS24 Native Tonemapper by Lupo',
+        data.toneMapperOwn && !data.toneMapperWanted ? t('Installed with its own installer, and OptiShade runs it as it is. Tick this to let OptiShade update it and prepare its shaders after each sim update.') : t('Replaces the sim\'s tone mapping, controlled from its app in the EFB tablet. OptiShade downloads the author\'s official release unchanged, installs it and prepares its shaders from your sim. Free, and not part of OptiShade: you get its licence from its author.'))}<p class="install-footnote"><button class="text-action" data-action="tonemapper-licence">${th('Read its licence')}</button></p>`
+      : '';
+    // DLSS files another tool swapped (DLSS Swapper): set aside, with the game's own copies back.
+    const dlssBack = (data.dlssSwaps || []).length
+      ? tick('id="installDlssBack"', data.dlssBackChosen, t('Put the game\'s own DLSS files back'), t('Another tool (DLSS Swapper) swapped {files}. Its files and backups are set aside, like another mod\'s files, and the game\'s own go back in their place. Removing OptiShade puts everything back as it was. Pick DLSS versions on the Driver settings page instead.', { files: data.dlssSwaps.join(', ') }))
       : '';
     const ownAddons = (data.ownAddonOptions || []).filter((item) => data.installed || item.wanted).map((item) => tick(`data-install-addon="${escapeHtml(item.file)}"`, item.wanted, t('Your add-on: {file}', { file: item.file }), data.imageEffects ? t('Added by you. Runs in game with Image Effects.') : t('On hold until Image Effects is in this game.'))).join('');
     const packs = (data.packOptions || []).length ? `<div class="install-packs"><strong>${th('Effect packs')}</strong><small>${th('Downloaded once from their authors into your effects library, shared by every game with OptiShade. Packs you already have aren\'t downloaded again.')}</small><div class="install-pack-quick"><button class="text-action" data-action="install-packs-needed" data-id="${escapeHtml(data.gameId)}" data-choice="${escapeHtml(data.effectsChoice || '')}">${th('Only what the looks need')}</button><button class="text-action" data-action="install-packs-all" data-id="${escapeHtml(data.gameId)}" data-choice="${escapeHtml(data.effectsChoice || '')}">${th('All packs')}</button></div><div class="install-pack-grid">${data.packOptions.map((pack) => {
@@ -131,6 +142,10 @@
     let atmoText = '';
     if (data.atmosphereProblem) atmoText = t('Couldn\'t be set up, so it\'s left out. {problem}', { problem: data.atmosphereProblem });
     else if (data.atmosphereChosen) atmoText = sentences(t('Version {version}, the author\'s official release, checked. Its shaders are built during the install (several minutes).', { version: data.atmosphereVersion }), data.atmosphereEfb ? t('EFB app: {app}', { app: data.atmosphereEfb }) : t('Your Community folder wasn\'t found, so the EFB app is left out.'));
+    let toneText = '';
+    if (data.toneMapperProblem) toneText = t('Couldn\'t be set up, so it\'s left out. {problem}', { problem: data.toneMapperProblem });
+    else if (data.toneMapperChosen) toneText = sentences(t('Version {version}, the author\'s official release, checked. Its shaders are prepared during the install (one to three minutes).', { version: data.toneMapperVersion }), data.toneMapperEfb ? t('EFB app: {app}', { app: data.toneMapperEfb }) : t('Your Community folder wasn\'t found, so the EFB app is left out.'));
+    const toneRow = toneText ? `<div class="plan-summary-row ${data.toneMapperProblem ? 'is-problem' : ''}"><span>FS24 Native Tonemapper</span><strong>${escapeHtml(toneText)}</strong></div>` : '';
     const atmoRow = atmoText ? `<div class="plan-summary-row ${data.atmosphereProblem ? 'is-problem' : ''}"><span>AtmosphereMod</span><strong>${escapeHtml(atmoText)}</strong></div>` : '';
     let cockpitText = '';
     if (data.glassFixProblem) cockpitText = t('Couldn\'t be set up, so it\'s left out. {problem}', { problem: data.glassFixProblem });
@@ -159,15 +174,17 @@
         <button class="text-action" data-action="install-customise" aria-expanded="${customise}">${customise ? th('Hide the choices') : th('Customise…')}</button>
       </div>
       <div class="install-custom" ${customise ? '' : 'hidden'}>
-        <div class="plan-summary">${effectsRow}${feedRow}${mfgRow}${cockpitRow}${atmoRow}</div>
-        ${imageEffects}${looks}${dlss5}${optimfg}${nvidia}${upscalers}${xplane}${glassFix}${atmosphere}${ownAddons}${packs}
+        <div class="plan-summary">${effectsRow}${feedRow}${mfgRow}${cockpitRow}${atmoRow}${toneRow}</div>
+        ${imageEffects}${looks}${dlss5}${optimfg}${nvidia}${upscalers}${xplane}${glassFix}${atmosphere}${toneMapper}${dlssBack}${ownAddons}${packs}
       </div>
       <details class="file-panel install-files"><summary>${thn('Every file in {folder} ({count} change)', 'Every file in {folder} ({count} changes)', changes, { folder: `<code>${escapeHtml(data.exeDir)}</code>` })}</summary><p class="install-footnote">${data.mode === 'full' ? th('Loads as {loader}, with Fusion Engine. Nothing outside this list changes, and OptiShade keeps a record so Uninstall removes exactly these files.', { loader: escapeHtml(data.loader) }) : th('Loads as {loader}, with Image Effects only. Nothing outside this list changes, and OptiShade keeps a record so Uninstall removes exactly these files.', { loader: escapeHtml(data.loader) })}</p><ul class="install-file-list">${fileRows(data.actions)}</ul></details>`;
     const blocked = data.running || data.needsAdmin || data.cannotWrite || data.conflicts.length > 0 || (changes === 0 && !data.packsToDownload && !choicesChanged(data));
+    // Nothing would change: the button says so, rather than looking broken.
+    const upToDate = !data.running && !data.needsAdmin && !data.cannotWrite && data.conflicts.length === 0 && changes === 0 && !data.packsToDownload && !choicesChanged(data);
     const actions = `<button class="button secondary" data-action="close-modal">${th('Cancel')}</button>
       ${data.needsAdmin ? `<button class="button primary" data-action="restart-admin">${th('Restart as administrator')}</button>` : ''}
       ${data.installed && data.setAsideOffer?.length ? `<button class="button secondary" data-action="install-set-aside" data-id="${escapeHtml(data.gameId)}" title="${th('Moved aside while OptiShade is installed, and put back when you remove OptiShade')}">${th('Set aside {files}', { files: escapeHtml(data.setAsideOffer.join(', ')) })}</button>` : ''}
-      <button class="button primary" data-action="install-apply" data-id="${escapeHtml(data.gameId)}" data-fingerprint="${escapeHtml(data.fingerprint)}" data-choice="${escapeHtml(data.effectsChoice || '')}" ${blocked ? 'disabled' : ''}>${data.installed ? th('Update OptiShade') : th('Install OptiShade')}</button>`;
+      <button class="button primary" data-action="install-apply" data-id="${escapeHtml(data.gameId)}" data-fingerprint="${escapeHtml(data.fingerprint)}" data-choice="${escapeHtml(data.effectsChoice || '')}" ${blocked ? 'disabled' : ''}>${data.installed && upToDate ? th('Up to date') : data.installed ? th('Update OptiShade') : th('Install OptiShade')}</button>`;
     return { body, actions };
   }
 
@@ -288,9 +305,9 @@
     return { body, actions };
   }
 
-  function uninstall(gameName, gameId, { nvidia = false } = {}) {
+  function uninstall(gameName, gameId, { nvidia = false, smoothMotion = false } = {}) {
     const body = `
-      ${nvidia ? `<label class="install-option"><input type="checkbox" id="uninstallNvidia" checked><span><strong>${th('Put back this game\'s NVIDIA settings')}</strong><small>${th('The ones you changed on the Driver settings page. Windows may ask for permission.')}</small></span></label>` : ''}
+      ${nvidia ? `<label class="install-option"><input type="checkbox" id="uninstallNvidia" checked><span><strong>${smoothMotion ? th('Turn NVIDIA Smooth Motion back on for this game') : th('Put back this game\'s NVIDIA settings')}</strong><small>${smoothMotion ? th('It was on before OptiShade turned it off for this game. Any other settings you changed on the Driver settings page go back too. Windows may ask for permission.') : th('The ones you changed on the Driver settings page. Windows may ask for permission.')}</small></span></label>` : ''}
       <label class="install-option"><input type="checkbox" id="uninstallKeepSettings"><span><strong>${th('Keep settings')}</strong><small>${th('Keeps OptiShade\'s settings so a later install picks up where you left off.')}</small></span></label>
       <p class="install-footnote">${th('Your saved looks stay. OptiShade files that changed since install are left in place and listed afterwards. Nothing that isn\'t OptiShade\'s is touched.')}</p>`;
     const actions = `<button class="button secondary" data-action="close-modal">${th('Cancel')}</button><button class="button primary" data-action="install-uninstall" data-id="${escapeHtml(gameId)}">${th('Remove from {game}', { game: escapeHtml(gameName) })}</button>`;

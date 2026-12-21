@@ -12,7 +12,7 @@ const fsSync = require('node:fs');
 const path = require('node:path');
 const { ipcMain, shell, dialog, BrowserWindow } = require('electron');
 const winTar = require('@optishade/win-tar');
-const { effectFinder, addonUpdates, atmosphere: atmosphereMod, shortcuts, dlss5File, effectsLibrary, nvidiaRuntime, ownDlssFiles, neuralModel, dlssVersions, upscalerLibraries, dlssgCompat, effectPackList, DEFAULT_EFFECT_PACKS, buildFileSet, ensureCockpitAddon, ensureFramegenRuntime, isGameRunning, includedLooks, looksForGame, installedLookIds, ownAddons, createUpdateCheck, readEffectsInventory, rolesInPlace, fetchedOrInGame, framegenVersionOf, FRAMEGEN_RELEASES, COCKPIT_ADDON_FILE, otherFrameMaker, framesByFusion } = require('@optishade/game-installer');
+const { effectFinder, addonUpdates, atmosphere: atmosphereMod, toneMapper: toneMapperMod, dlssSwaps: dlssSwapsMod, shortcuts, dlss5File, effectsLibrary, nvidiaRuntime, ownDlssFiles, neuralModel, dlssVersions, upscalerLibraries, dlssgCompat, effectPackList, DEFAULT_EFFECT_PACKS, buildFileSet, ensureCockpitAddon, ensureFramegenRuntime, isGameRunning, includedLooks, looksForGame, installedLookIds, ownAddons, createUpdateCheck, readEffectsInventory, rolesInPlace, fetchedOrInGame, framegenVersionOf, FRAMEGEN_RELEASES, COCKPIT_ADDON_FILE, otherFrameMaker, framesByFusion } = require('@optishade/game-installer');
 const { t, tn } = require('@optishade/i18n');
 
 // Marks text written into a table; it is translated where it's sent, with t().
@@ -37,7 +37,23 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
   const dlss5Dir = path.join(fetchedRuntimesDir, '..');
   // The effects library every game reads its effect packs from (downloaded once).
   const libraryDir = path.join(fetchedRuntimesDir, '..', 'Effects Library');
-  const releasesFor = (id) => (updateStateFile ? addonUpdates.releasesFor(id, updateStateFile) : Promise.resolve(undefined));
+  // The add-ons' newest checked releases. When one is about to go into a game and GitHub hasn't been asked lately (it is
+  // asked on opening only once an add-on is in a game), it's asked now, so a first install gets the newest release
+  // rather than the one pinned when this OptiShade was made.
+  let addonCheck = null;
+  const ADDON_RECHECK_MS = 3 * 60 * 60 * 1000;
+  async function freshAddonState() {
+    if (!updateStateFile) return;
+    const state = await addonUpdates.readUpdateState(updateStateFile).catch(() => null);
+    if (state?.checkedAt && Date.now() - Date.parse(state.checkedAt) < ADDON_RECHECK_MS) return;
+    addonCheck ||= addonUpdates.checkAddonUpdates({ stateFile: updateStateFile }).catch(() => null).finally(() => { addonCheck = null; });
+    await addonCheck;
+  }
+  const releasesFor = async (id) => {
+    if (!updateStateFile) return undefined;
+    await freshAddonState();
+    return addonUpdates.releasesFor(id, updateStateFile);
+  };
   // Add-on files the user brought, for any game.
   const ownAddonsDir = path.join(fetchedRuntimesDir, '..', 'Add-ons');
   const { getPlannedGame, planWithChoices } = library;
@@ -78,7 +94,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     return true;
   }
 
-  async function review({ gameId, optimfg: requestedMfg, glassFix, atmosphere, dlss5, nvidia, upscalers, setAside, loadBeside, startLook: requestedStart, oldLooks, effectsChoice, offlineOnly, effectPacks: requestedPacks, includedLooks: requestedLooks, imageEffects: requestedEffects, ownAddons: requestedAddons, xplane }) {
+  async function review({ gameId, optimfg: requestedMfg, glassFix, atmosphere, toneMapper: toneMapperAsked, dlssBack, dlss5, nvidia, upscalers, setAside, loadBeside, startLook: requestedStart, oldLooks, effectsChoice, offlineOnly, effectPacks: requestedPacks, includedLooks: requestedLooks, imageEffects: requestedEffects, ownAddons: requestedAddons, xplane }) {
     const choice = ['alongside', 'set-aside', 'remove-first'].includes(effectsChoice) ? effectsChoice : undefined;
     const game = await planWithChoices(String(gameId), { effectsChoice: choice, offlineOnly: offlineOnly === true, setAside: setAside === true, loadBeside: loadBeside === true });
     if (!game) throw new Error(t('Game not found. Rescan the library and try again.'));
@@ -103,7 +119,8 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     const inGame = (role) => { const file = receipt?.files.find((item) => item.role === role); return file ? path.join(exeDir, ...file.path.split(/[\\/]/)) : null; };
     const want = (asked, name, installed, first) => (typeof asked === 'boolean' ? asked : typeof wanted[name] === 'boolean' ? wanted[name] : receipt ? installed : first);
     const mfgDetail = game.plan.components.optimfg?.detail;
-    const optimfg = want(requestedMfg, 'optimfg', had('optimfg') || had('dlssg-compat') || framesByFusion(receipt), game.plan.components.optimfg?.state === 'available' && !['route:xemfg-vulkan', 'route:xemfg-dx11', 'route:xemfg-feed', 'route:dlss-mfg-vulkan'].includes(mfgDetail));
+    // OptiMFG is ticked for a new install wherever it can run (unticked, players forgot it), on every route.
+    const optimfg = want(requestedMfg, 'optimfg', had('optimfg') || had('dlssg-compat') || framesByFusion(receipt), game.plan.components.optimfg?.state === 'available');
     const wantsEffects = requestedEffects !== false && ((Array.isArray(requestedLooks) && requestedLooks.length > 0) || (Array.isArray(requestedPacks) && requestedPacks.length > 0));
     const imageEffects = imageEffectsFor(game, requestedEffects, receipt, wantsEffects);
     const wantedLooks = await includedLooksFor(game, requestedLooks || (Array.isArray(wanted.includedLooks) ? wanted.includedLooks : undefined), receipt);
@@ -203,6 +220,27 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
       }
     }
     const useAtmosphere = atmospherePossible && wantAtmosphere && Boolean(atmo.release);
+    // FS24 Native Tonemapper by Lupo (Microsoft Flight Simulator 2024), under its author's permission: the
+    // official release is fetched and checked at review; it is installed and its shaders prepared once OptiShade's own
+    // files are in. A copy its own installer put there stays as it is unless it's ticked here.
+    const toneMapperPossible = /^flightsimulator2024\.exe$/i.test(path.basename(game.exePath)) && game.plan.mode === 'full';
+    const toneState = toneMapperPossible ? await toneMapperMod.toneMapperState(exeDir) : { present: false, byOptiShade: false };
+    const wantToneMapper = toneMapperPossible && want(toneMapperAsked, 'toneMapper', toneState.byOptiShade, false);
+    const tone = { release: null, problem: null, community: null };
+    if (wantToneMapper) {
+      try {
+        tone.release = await toneMapperMod.ensureToneMapperRelease({ fetchedRuntimesDir, releases: await releasesFor('toneMapper') });
+        tone.community = await atmosphereMod.communityFolder(exeDir);
+        const blockers = await toneMapperMod.toneMapperBlockers(exeDir);
+        if (blockers.length) tone.problem = blockers.join(' ');
+      } catch (error) {
+        tone.problem = error.message;
+      }
+    }
+    const useToneMapper = wantToneMapper && Boolean(tone.release) && !tone.problem;
+    // The effects runtime stays for it, also with Image Effects off (add-ons only).
+    if (useToneMapper && !game.plan.toneMapper) game.plan.toneMapper = { file: toneMapperMod.TONE_MAPPER_ADDON, version: tone.release.version };
+    const toneChoice = toneMapperPossible ? { toneMapper: wantToneMapper } : {};
     // The user's own DLSS 5 file, in Fusion Engine games, when they've added one.
     const keptDlss5 = game.plan.mode === 'full' ? await dlss5File.readDlss5File(dlss5Dir) : null;
     // Once added it goes in by default; the review's tick can leave it out.
@@ -240,9 +278,10 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     const upscalersNeeded = useMfg && /^route:xemfg/.test(mfgDetail || '');
     const wantUpscalers = want(upscalers, 'upscalers', had('upscaler-library'), true);
     const upscalerFiles = game.plan.mode === 'full' && (wantUpscalers || upscalersNeeded) ? upscalerLibraries.upscalerLibraryFiles(fetchedRuntimesDir) : null;
-    // X-Plane 12's own depth and camera: its own choice, never on by itself. Saved only where it was asked for.
+    // X-Plane 12's own depth and camera: ticked by itself, also when an older install is updated (its features rest on
+    // it), unless the player unticked it (that choice is saved).
     const xplanePossible = game.plan.components.xplane?.state === 'available';
-    const wantXplane = xplanePossible && want(xplane, 'xplane', had('xplane-camera'), false);
+    const wantXplane = xplanePossible && want(xplane, 'xplane', true, true);
     const xplaneChoice = xplanePossible && (typeof xplane === 'boolean' ? xplane || typeof wanted.xplane === 'boolean' : typeof wanted.xplane === 'boolean') ? { xplane: wantXplane } : {};
     // The headset view comes with OptiMFG: VR isn't a part of its own to add (nor a choice that is saved apart).
     const headsetPossible = game.plan.components.headset?.state === 'available';
@@ -256,11 +295,27 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     const wantedAddons = keptAddons.filter((item) => askedAddons.some((name) => String(name).toLowerCase() === item.file.toLowerCase())).map((item) => item.file);
     const gameAddons = imageEffects ? keptAddons.filter((item) => wantedAddons.includes(item.file)) : [];
     const atmosphereData = atmosphereMod.atmosphereDataDir();
-    const atmosphereSpec = useAtmosphere ? { addonPath: atmo.release.addon, dataDir: atmosphereData, tunables: path.join(atmosphereData, 'tunables.ini') } : null;
+    // The RenoDX HDR mod puts its own root parameters in register space 50 too; with it in the game, AtmosphereMod moves
+    // to 51, as its author's installer does with --renodx.
+    const renodx = useAtmosphere && (gameAddons.some((item) => /renodx/i.test(item.file)) || (await fsp.readdir(exeDir).catch(() => [])).some((name) => /^renodx.*\.addon64$/i.test(name)));
+    const atmosphereSpec = useAtmosphere ? { addonPath: atmo.release.addon, dataDir: atmosphereData, tunables: path.join(atmosphereData, 'tunables.ini'), registerSpace: renodx ? 51 : 50 } : null;
     const files = buildFileSet(game.plan, { runtimesDir, fetchedPacksDir, framegenPath: mfg.path, cockpitAddonPath: cockpit.path, atmosphere: atmosphereSpec, dlss5Path: keptDlss5?.path || null, neural: neuralSpec, upscalerFiles, fetchedRuntimesDir, effectsLibraryDir: libraryDir, ownAddons: gameAddons, nvidiaDir: nvidiaRuntime.nvidiaFolder(fetchedRuntimesDir), nvidiaOwn: dlssFiles, components: { neuralFeed: useNeuralFeed && useDlss5, nvidia: useNvidia, nvidiaStreamline: !foreignStreamline, dlss5: useDlss5, optimfg: useMfg, imageEffects, effectPacks: chosenPacks, includedLooks: chosenLooks, startLook, activeFile: startLook ? null : backOn, glassFix: useCockpit, atmosphere: useAtmosphere, xplane: wantXplane, headset: wantHeadset } });
     // AtmosphereMod that can't be downloaded now stays as the game has it.
     if (atmo.problem && had('atmosphere-mod')) files.push(...receipt.files.filter((file) => file.role === 'atmosphere-mod').map((file) => ({ ...file, carried: true })));
-    const preview = await installer.preview({ gameKey: game.installKey, exeDir, files, setAside: game.plan.setAside || [] });
+    // DLSS files another tool swapped (DLSS Swapper): with the user's agreement (ticked by default), the swapped file and
+    // its backup are set aside, to be put back when OptiShade is removed, and the game's own file goes back in its place
+    // as part of the install. One OptiShade puts there itself is never touched; ones put back earlier stay.
+    const dlssSwaps = (await dlssSwapsMod.findSwappedDlss(exeDir).catch(() => [])).filter((swap) => !files.some((file) => file.path.toLowerCase() === swap.path.toLowerCase()));
+    const wantDlssBack = dlssSwaps.length > 0 && (typeof dlssBack === 'boolean' ? dlssBack : true);
+    if (wantDlssBack) files.push(...(await dlssSwapsMod.originalsToRestore(exeDir, dlssSwaps, path.join(fetchedRuntimesDir, 'dlss-originals'))));
+    for (const file of receipt?.files || []) {
+      if (file.role === dlssSwapsMod.DLSS_ORIGINAL_ROLE && !files.some((item) => item.path.toLowerCase() === file.path.toLowerCase())) files.push({ ...file, carried: true });
+    }
+    const setAsideAll = [...(game.plan.setAside || []), ...(wantDlssBack ? dlssSwaps.flatMap((swap) => [swap.path, swap.backup]) : [])];
+    // Looks the user asks for by name (Add, or ticked in the review): a deleted copy comes back, and a copy of their own
+    // under the same name is backed up so the included look can go in.
+    const restoreLooks = Array.isArray(requestedLooks) ? includedLooks().filter((look) => chosenLooks.includes(look.id)).map((look) => `OptiShade/Looks/${look.file}`) : [];
+    const preview = await installer.preview({ gameKey: game.installKey, exeDir, files, setAside: setAsideAll, restoreLooks });
     // Parts the game has already aren't downloaded again.
     const inPlace = rolesInPlace(files, preview.actions);
     const access = await installer.canWrite(exeDir);
@@ -309,7 +364,10 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
       upscalers: Boolean(upscalerFiles),
       upscalersOptional: game.plan.mode === 'full',
       upscalersNeeded,
-      setAside: game.plan.setAside || [],
+      setAside: setAsideAll,
+      restoreLooks,
+      dlssSwaps: dlssSwaps.map((swap) => swap.path),
+      dlssBackChosen: wantDlssBack,
       // Another mod's loader kept, with OptiShade loading through the next free file.
       loadBeside: Boolean(game.plan.loadBeside),
       // Installed beside another mod's loader or effects runtime: the user can set it aside with this update.
@@ -317,8 +375,8 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
       needsAdmin: access.answer === 'needs-admin',
       cannotWrite: access.answer === 'no' ? access.reason : null,
       packsToDownload: packsNeeded.length,
-      choicesDiffer: Boolean(receipt) && JSON.stringify([receipt.wanted ? { ...receipt.wanted, activeFile: undefined, headset: undefined } : null]) !== JSON.stringify([{ optimfg: Boolean(optimfg), imageEffects, glassFix: wantCockpit, atmosphere: wantAtmosphere, neural: wantDlss5, nvidia: wantNvidia, upscalers: wantUpscalers, effectPacks: packs, includedLooks: wantedLooks, ...(wantedAddons.length || wanted.ownAddons ? { ownAddons: wantedAddons } : {}), ...xplaneChoice, ...headsetChoice }]),
-      wanted: { optimfg: Boolean(optimfg), imageEffects, glassFix: wantCockpit, atmosphere: wantAtmosphere, neural: wantDlss5, nvidia: wantNvidia, upscalers: wantUpscalers, effectPacks: packs, includedLooks: wantedLooks, ...(wantedAddons.length || wanted.ownAddons ? { ownAddons: wantedAddons } : {}), ...xplaneChoice, ...headsetChoice, ...(activeFile ? { activeFile } : {}) },
+      choicesDiffer: Boolean(receipt) && JSON.stringify([receipt.wanted ? { ...receipt.wanted, activeFile: undefined, headset: undefined } : null]) !== JSON.stringify([{ optimfg: Boolean(optimfg), imageEffects, glassFix: wantCockpit, atmosphere: wantAtmosphere, neural: wantDlss5, nvidia: wantNvidia, upscalers: wantUpscalers, effectPacks: packs, includedLooks: wantedLooks, ...(wantedAddons.length || wanted.ownAddons ? { ownAddons: wantedAddons } : {}), ...xplaneChoice, ...headsetChoice, ...toneChoice }]),
+      wanted: { optimfg: Boolean(optimfg), imageEffects, glassFix: wantCockpit, atmosphere: wantAtmosphere, neural: wantDlss5, nvidia: wantNvidia, upscalers: wantUpscalers, effectPacks: packs, includedLooks: wantedLooks, ...(wantedAddons.length || wanted.ownAddons ? { ownAddons: wantedAddons } : {}), ...xplaneChoice, ...headsetChoice, ...toneChoice, ...(activeFile ? { activeFile } : {}) },
       upscalersLabel: upscalerLibraries.UPSCALER_LIBRARIES.label,
       upscalersDownload: Boolean(upscalerFiles) && !inPlace.has('upscaler-library') && !(await upscalerLibraries.hasUpscalerLibraries(fetchedRuntimesDir)),
       nvidiaAvailable: nvidiaPossible,
@@ -340,7 +398,17 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
       dlss5DownloadMb: neuralSpec ? Math.round((nrModel.archive?.bytes || 0) / (1024 * 1024)) : 0,
       atmosphereAvailable: game.plan.components.atmosphere?.state === 'available',
       atmosphereNeedsEffects: game.plan.components.atmosphere?.state === 'available' && !imageEffects,
+      atmosphereSpace: atmosphereSpec?.registerSpace || null,
       atmosphereChosen: useAtmosphere,
+      toneMapperAvailable: toneMapperPossible,
+      toneMapperWanted: wantToneMapper,
+      toneMapperChosen: useToneMapper,
+      toneMapperInstalled: Boolean(toneState.byOptiShade),
+      toneMapperOwn: Boolean(toneState.present && !toneState.byOptiShade),
+      toneMapperVersion: tone.release?.version || null,
+      toneMapperProblem: tone.problem,
+      toneMapperEfb: useToneMapper && tone.community ? path.join(tone.community, 'fs24-native-tonemapper') : null,
+      toneMapperLicence: toneMapperMod.TONE_MAPPER_LICENCE_URL,
       atmosphereVersion: atmo.release?.version || null,
       atmosphereProblem: atmo.problem,
       atmosphereEfb: useAtmosphere && atmo.community ? path.join(atmo.community, 'atmospheremod-weather') : null,
@@ -410,12 +478,17 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     const pak = await atmosphereMod.findShaderPack(fresh.review.exeDir);
     const pakStat = await fsp.stat(pak);
     const stampFile = path.join(dataDir, 'optishade-compiled.json');
-    const stamp = { version: release.version, pak: path.basename(pak), size: pakStat.size, modified: pakStat.mtimeMs };
+    const registerSpace = fresh.review.atmosphereSpace || 50;
+    const stamp = { version: release.version, pak: path.basename(pak), size: pakStat.size, modified: pakStat.mtimeMs, registerSpace };
     const previous = await fsp.readFile(stampFile, 'utf8').then(JSON.parse).catch(() => null);
-    if (previous && JSON.stringify(previous) === JSON.stringify(stamp) && fsSync.existsSync(path.join(dataDir, 'tunables.ini'))) {
+    // The author's own installer uses the same folder: when it has run since OptiShade built the shaders, they're its
+    // version's, not this add-on's, so they're built again.
+    const authorRan = await fsp.stat(path.join(dataDir, 'install.json')).then((stat) => stat.mtimeMs).catch(() => 0);
+    const builtAt = await fsp.stat(stampFile).then((stat) => stat.mtimeMs).catch(() => 0);
+    if (previous && JSON.stringify(previous) === JSON.stringify(stamp) && authorRan <= builtAt && fsSync.existsSync(path.join(dataDir, 'tunables.ini'))) {
       onStep('shaders', 'done', t('Already compiled for this sim version'));
     } else {
-      await atmosphereMod.compileAtmosphereShaders({ release, simDir: fresh.review.exeDir, dataDir, onStep });
+      await atmosphereMod.compileAtmosphereShaders({ release, simDir: fresh.review.exeDir, dataDir, registerSpace, onStep });
       await fsp.writeFile(stampFile, `${JSON.stringify(stamp, null, 2)}\n`);
     }
     const efb = await atmosphereMod.setUpEfbApp({ release, simDir: fresh.review.exeDir, onStep });
@@ -490,7 +563,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
       ...(before?.files || []).filter((file) => failedRoles.has(file.role)).map((file) => ({ ...file, carried: true })),
     ];
     let files = fileList();
-    const put = () => installer.install({ gameKey: fresh.game.installKey, gameName: fresh.game.name, exeDir: fresh.review.exeDir, exeName: path.basename(fresh.game.exePath), files, plan: fresh.game.plan, choices: choicesOf(fresh.review), setAside: fresh.review.setAside });
+    const put = () => installer.install({ gameKey: fresh.game.installKey, gameName: fresh.game.name, exeDir: fresh.review.exeDir, exeName: path.basename(fresh.game.exePath), files, plan: fresh.game.plan, choices: choicesOf(fresh.review), setAside: fresh.review.setAside, restoreLooks: fresh.review.restoreLooks || [] });
     let result = await put();
     // Antivirus can take one part while it is being put in place. The rest goes in without it: what the game had stays.
     if (result.status === 'rolled-back' && OPTIONAL_PARTS[result.failedRole] && !failedRoles.has(result.failedRole)) {
@@ -508,6 +581,25 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     if (library.fillNeuralAtStart) await library.fillNeuralAtStart(fresh.review.exeDir).catch(() => {});
     if (result.vanished?.length) warnings.push(t('Your antivirus removed {files}. Allow it in your antivirus quarantine (with Microsoft Defender: Windows Security > Protection history), then press Update for this game.', { files: result.vanished.map((name) => path.posix.basename(name)).join(', ') }));
     if (before?.files.some((file) => file.role === 'atmosphere-mod') && !files.some((file) => file.role === 'atmosphere-mod')) await dropEfbApp(fresh.game.id);
+    // FS24 Native Tonemapper: in with its shaders prepared once OptiShade's files are in, or out when it was unticked.
+    const toneStep = (id, state, detail) => send(`tonemapper-${id}`, state, detail);
+    if (fresh.review.toneMapperChosen) {
+      try {
+        const release = await toneMapperMod.ensureToneMapperRelease({ fetchedRuntimesDir, releases: await releasesFor('toneMapper'), onStep: toneStep });
+        // Installed, but its shaders not prepared (the sim was just updated, say): it is in the game, and Play
+        // prepares them before the sim starts.
+        await toneMapperMod.installToneMapper({ release, exeDir: fresh.review.exeDir, community: await atmosphereMod.communityFolder(fresh.review.exeDir), onStep: toneStep }).catch(async (error) => {
+          if (!(await toneMapperMod.toneMapperState(fresh.review.exeDir).catch(() => null))?.byOptiShade) throw error;
+          toneStep('prepare', 'skipped', error.message);
+          warnings.push(t('{part} is installed, but its shaders couldn\'t be prepared yet: {error} Press Play in OptiShade and they are prepared before the sim starts.', { part: toneMapperMod.TONE_MAPPER_NAME, error: error.message }));
+        });
+      } catch (error) {
+        toneStep('install', 'skipped', error.message);
+        warnings.push(t('{part} couldn\'t be installed: {error}', { part: toneMapperMod.TONE_MAPPER_NAME, error: error.message }));
+      }
+    } else if (fresh.review.toneMapperInstalled && !fresh.review.toneMapperWanted) {
+      await toneMapperMod.removeToneMapper({ exeDir: fresh.review.exeDir }).catch((error) => warnings.push(t('{part} couldn\'t be removed: {error}', { part: toneMapperMod.TONE_MAPPER_NAME, error: error.message })));
+    }
     send('files', 'done', tn('{count} files', '{count} files', fresh.files.length));
     const startName = includedLooks().find((look) => look.id === fresh.review.startLook)?.displayName || null;
     return { result: { status: result.status, changed: result.changed, warnings, first: !before, startLook: startName, parts: { looks: fresh.review.imageEffects, neural: fresh.review.dlss5Chosen, optimfg: fresh.review.optimfgChosen, optimfgFollows: fresh.review.optimfgFollows, upscaling: fresh.game.plan.components.upscaling?.state === 'available' } } };
@@ -772,6 +864,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
       const running = receipt.exeName && (await isGameRunning(path.join(receipt.exeDir, receipt.exeName)));
       const result = running ? { status: 'failed', error: t('It\'s running. Close it and try again.') } : await installer.uninstall({ gameKey: receipt.gameKey, keepSettings: Boolean(keepSettings) });
       const ok = !['failed', 'unavailable'].includes(result.status);
+      if (ok) await toneMapperMod.removeToneMapper({ exeDir: receipt.exeDir, keepSettings: true }).catch(() => null);
       results.push({ name: receipt.gameName, ok, error: ok ? null : result.error, needsAdmin: Boolean(result.needsAdmin), kept: (result.kept || []).map((item) => item.path), restored: result.restored || [] });
     }
     send('files', 'done', t('{done} of {total}', { done: results.filter((item) => item.ok).length, total: results.length }));
@@ -781,14 +874,15 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     return { results, driver, library: planned };
   }));
 
-  // AtmosphereMod's EFB app goes with the last game that has AtmosphereMod. Its data folder
-  // (your tunables.ini and presets) stays.
+  // AtmosphereMod's EFB app and the shaders OptiShade built go with the last game that has AtmosphereMod. Your
+  // tunables.ini and presets stay.
   async function dropEfbApp(gameId) {
     const others = gameId !== null && (await library.getPlanned())?.games.some((item) => item.id !== gameId && item.installed?.atmosphere);
     if (others) return;
     const record = await fsp.readFile(efbRecordFile, 'utf8').then(JSON.parse).catch(() => null);
     await atmosphereMod.removeEfbApp(record);
     await fsp.rm(efbRecordFile, { force: true });
+    await atmosphereMod.removeAtmosphereBuild().catch(() => null);
   }
 
   // Offline only by a swapped anti-cheat launcher: still OptiShade's copy of the game's current EXE? Read when the
@@ -846,6 +940,9 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     const hadAtmosphere = Boolean(game.installed?.atmosphere);
     const result = await installer.uninstall({ gameKey: game.installKey, keepSettings: Boolean(keepSettings) });
     if (['failed', 'unavailable'].includes(result.status)) throw Object.assign(new Error(result.error), { needsAdmin: result.needsAdmin });
+    // FS24 Native Tonemapper OptiShade installed goes with it (its settings and presets stay); one its own installer put
+    // there is left alone.
+    await toneMapperMod.removeToneMapper({ exeDir: path.dirname(game.exePath), keepSettings: true }).catch(() => null);
     if (hadAtmosphere) await dropEfbApp(game.id);
     const driver = nvidiaBack && nvidia ? await nvidia.restore([game.exePath]).then(() => null, (error) => error.message) : null;
     return { result: { driver, status: result.status, removed: result.removed?.length || 0, kept: result.kept || [], restored: result.restored || [], notPutBack: (result.notPutBack || []).map((item) => item.path) }, library: await library.refresh() };

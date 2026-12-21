@@ -29,6 +29,8 @@ const { ensureFramegenRuntime, framegenVersionOf, FRAMEGEN_RELEASES } = require(
 const otherFrameMaker = require('./other-frame-maker.cjs');
 const { ensureCockpitAddon, COCKPIT_ADDON_FILE, COCKPIT_ATTRIBUTION } = require('./cockpit-addon.cjs');
 const atmosphere = require('./atmosphere.cjs');
+const toneMapper = require('./tone-mapper.cjs');
+const dlssSwaps = require('./dlss-swaps.cjs');
 const addonUpdates = require('./addon-updates.cjs');
 const shortcuts = require('./shortcuts.cjs');
 const dlss5File = require('./dlss5-file.cjs');
@@ -52,4 +54,4 @@ const { gameProcesses, isGameRunning } = require('./game-process.cjs');
 const effectFinder = require('./effect-finder.cjs');
 const { applyReceiptOwnership, framesByFusion, hasFrameGeneration } = require('./ownership.cjs');
 
-module.exports = { runningImages: require('./game-process.cjs').runningImages, otherFrameMaker, createStartWithout, createComponentStore, readHeadsetLog, readLastSession, startNotice, rolesInPlace, fetchedOrInGame, FRAMEGEN_RELEASES, COCKPIT_ADDON_FILE, steadyFs, buildFileSet, createInstaller, effectFinder, gameProcesses, isGameRunning, applyReceiptOwnership, framesByFusion, hasFrameGeneration, includedLooks, looksForGame, installedLookIds, ownAddons, createUpdateCheck, createNvidiaSettings, readEffectsInventory, ensureFetchedPacks, ensureFramegenRuntime, framegenVersionOf, ensureCockpitAddon, COCKPIT_ATTRIBUTION, atmosphere, addonUpdates, shortcuts, dlss5File, effectsLibrary, nvidiaRuntime, ownDlssFiles, neuralModel, dlssVersions, upscalerLibraries, dlssgCompat, effectPackList, DEFAULT_EFFECT_PACKS, COMPONENTS_DIR, OPTISHADE_DIR };
+module.exports = { runningImages: require('./game-process.cjs').runningImages, otherFrameMaker, createStartWithout, createComponentStore, readHeadsetLog, readLastSession, startNotice, rolesInPlace, fetchedOrInGame, FRAMEGEN_RELEASES, COCKPIT_ADDON_FILE, steadyFs, buildFileSet, createInstaller, effectFinder, gameProcesses, isGameRunning, applyReceiptOwnership, framesByFusion, hasFrameGeneration, includedLooks, looksForGame, installedLookIds, ownAddons, createUpdateCheck, createNvidiaSettings, readEffectsInventory, ensureFetchedPacks, ensureFramegenRuntime, framegenVersionOf, ensureCockpitAddon, COCKPIT_ATTRIBUTION, atmosphere, toneMapper, dlssSwaps, addonUpdates, shortcuts, dlss5File, effectsLibrary, nvidiaRuntime, ownDlssFiles, neuralModel, dlssVersions, upscalerLibraries, dlssgCompat, effectPackList, DEFAULT_EFFECT_PACKS, COMPONENTS_DIR, OPTISHADE_DIR };

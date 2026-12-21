@@ -57,4 +57,9 @@ for (const [arch, bits] of [['x64', 64], ['Win32', 32]]) {
   }
   for (const line of warnings.slice(0, 15)) console.log(`    ${line.trim()}`);
 }
+// OptiShade's own effect for looks in HDR10, installed with Image Effects.
+const hdrSteps = path.join(cleanupRoot, 'runtime-builds', 'ingame-ui', 'OptiShade_HDR10.fx');
+fs.copyFileSync(path.join(sourceDir, 'shaders', 'OptiShade_HDR10.fx'), hdrSteps);
+// Dated now, as the menu files are (a copy keeps the source file's own date).
+fs.utimesSync(hdrSteps, new Date(), new Date());
 fs.writeFileSync(path.join(cleanupRoot, 'test-results', 'ingame-ui-build.json'), `${JSON.stringify({ builtAt: new Date().toISOString(), results }, null, 2)}\n`);

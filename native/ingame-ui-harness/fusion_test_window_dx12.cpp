@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <utility>
+#include <string>
 
 #pragma comment(lib, "dxgi.lib")
 #pragma comment(lib, "user32.lib")
@@ -219,6 +220,59 @@ int main(int argc, char **argv)
 			return 2;
 		device->CreateRenderTargetView(texture, nullptr, heavy);
 	}
+	// OPTISHADE_TEST_SECOND=1: a second, smaller window with a picture of its own, made through the same factory (a
+	// sim's view or instrument window on another display); saved too, as <picture>-second.bmp.
+	HWND second = nullptr;
+	IDXGISwapChain3 *secondChain = nullptr;
+	ID3D12Resource *secondBuffers[2] = {};
+	D3D12_CPU_DESCRIPTOR_HANDLE secondTargets[2] = {};
+	ID3D12CommandAllocator *secondAllocator = nullptr;
+	ID3D12GraphicsCommandList *secondList = nullptr;
+	if (GetEnvironmentVariableA("OPTISHADE_TEST_SECOND", nullptr, 0) > 0)
+	{
+		RECT area = { 0, 0, 640, 400 };
+		AdjustWindowRect(&area, WS_OVERLAPPEDWINDOW, FALSE);
+		char title[64] = "OptiShade Fusion Engine test: second window";
+		GetEnvironmentVariableA("OPTISHADE_TEST_SECOND_TITLE", title, sizeof(title));
+		// OPTISHADE_TEST_SECOND_CLASS=AceApp: the class Flight Simulator gives all its windows. With a title holding
+		// WINDOW it is one of its views on another display; with another title, a pop-out panel.
+		char kind[32] = "STATIC";
+		if (GetEnvironmentVariableA("OPTISHADE_TEST_SECOND_CLASS", kind, sizeof(kind)) > 0)
+		{
+			WNDCLASSA own = {};
+			own.lpfnWndProc = DefWindowProcA;
+			own.hInstance = GetModuleHandleW(nullptr);
+			own.lpszClassName = kind;
+			RegisterClassA(&own);
+		}
+		second = CreateWindowA(kind, title, WS_OVERLAPPEDWINDOW | WS_VISIBLE, 40, 40, area.right - area.left, area.bottom - area.top, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+		DXGI_SWAP_CHAIN_DESC1 sd2 = sd;
+		sd2.Width = 640;
+		sd2.Height = 400;
+		sd2.BufferCount = 2;
+		sd2.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+		IDXGISwapChain1 *made = nullptr;
+		if (ok(factory->CreateSwapChainForHwnd(queue, second, &sd2, nullptr, nullptr, &made), "second CreateSwapChainForHwnd") && SUCCEEDED(made->QueryInterface(IID_PPV_ARGS(&secondChain))))
+		{
+			ID3D12DescriptorHeap *secondHeap = nullptr;
+			D3D12_DESCRIPTOR_HEAP_DESC secondHeapDesc = { D3D12_DESCRIPTOR_HEAP_TYPE_RTV, 2, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, 0 };
+			device->CreateDescriptorHeap(&secondHeapDesc, IID_PPV_ARGS(&secondHeap));
+			for (UINT i = 0; i < 2; ++i)
+			{
+				secondChain->GetBuffer(i, IID_PPV_ARGS(&secondBuffers[i]));
+				secondTargets[i] = secondHeap->GetCPUDescriptorHandleForHeapStart();
+				secondTargets[i].ptr += static_cast<SIZE_T>(i) * step;
+				device->CreateRenderTargetView(secondBuffers[i], nullptr, secondTargets[i]);
+			}
+			device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&secondAllocator));
+			device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, secondAllocator, nullptr, IID_PPV_ARGS(&secondList));
+			secondList->Close();
+			std::printf("second window made\n");
+		}
+	}
+	// Over the game's window, so the saved picture is its own.
+	if (second)
+		SetWindowPos(second, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
 	int frame = 0;
 	MSG msg = {};
 	const ULONGLONG start = GetTickCount64();
@@ -302,8 +356,35 @@ int main(int argc, char **argv)
 		}
 		queue->Signal(fence, ++fenceValue);
 		done[index] = fenceValue;
+		if (secondChain)
+		{
+			// Simple and slow: the GPU finishes the last one first.
+			fence->SetEventOnCompletion(fenceValue, event);
+			WaitForSingleObject(event, 2000);
+			const UINT at = secondChain->GetCurrentBackBufferIndex();
+			secondAllocator->Reset();
+			secondList->Reset(secondAllocator, nullptr);
+			D3D12_RESOURCE_BARRIER b2 = {};
+			b2.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+			b2.Transition = { secondBuffers[at], D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET };
+			secondList->ResourceBarrier(1, &b2);
+			const float other[4] = { 0.25f, 0.4f, 0.3f, 1.0f };
+			secondList->ClearRenderTargetView(secondTargets[at], other, 0, nullptr);
+			std::swap(b2.Transition.StateBefore, b2.Transition.StateAfter);
+			secondList->ResourceBarrier(1, &b2);
+			secondList->Close();
+			ID3D12CommandList *secondLists[] = { secondList };
+			queue->ExecuteCommandLists(1, secondLists);
+			secondChain->Present(0, 0);
+			queue->Signal(fence, ++fenceValue);
+			done[index] = fenceValue;
+		}
 		if (++frame == frameLimit - 5 && argc > 3)
+		{
 			save_screen(window, argv[3]);
+			if (second)
+				save_screen(second, (std::string(argv[3]) + "-second.bmp").c_str());
+		}
 		if (frame == frameLimit)
 		{
 			std::printf("%d frames in %.1f s\n", frame, static_cast<double>(GetTickCount64() - start) / 1000.0);

@@ -119,7 +119,12 @@ function createNvidiaSettings({ helperPath, recordFile, tempDir, run = (args) =>
   async function read(exe) {
     const answer = check(await run(['read', exe]));
     const record = (await records())[keyOf(exe)] || null;
-    return { profile: answer.profile, driver: answer.driver ? `${Math.floor(answer.driver / 100)}.${String(answer.driver % 100).padStart(2, '0')}` : null, choices: choicesFrom(answer.values), values: answer.values, changed: record ? { at: record.at, keys: Object.keys(record.before) } : null };
+    const choices = choicesFrom(answer.values);
+    // Smooth Motion as the game gets it (its own setting, or the one for every game) and not kept out by OptiShade;
+    // and whether OptiShade is what turned it off here (put back on removal).
+    const smoothMotionOn = Boolean(answer.values?.smoothMotion?.known && answer.values.smoothMotion.value !== 0 && choices.smoothMotion !== 'blocked');
+    const smoothMotionOffByOptiShade = Boolean(record && record.before.smoothMotionApis !== undefined && choices.smoothMotion === 'blocked');
+    return { profile: answer.profile, driver: answer.driver ? `${Math.floor(answer.driver / 100)}.${String(answer.driver % 100).padStart(2, '0')}` : null, choices, values: answer.values, smoothMotionOn, smoothMotionOffByOptiShade, changed: record ? { at: record.at, keys: Object.keys(record.before) } : null };
   }
 
   /** Saves the user's choices for one game and checks them with a fresh read. */

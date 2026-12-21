@@ -132,7 +132,7 @@ function registerUpdatesHandlers({ updateStateFile, dataRoot, settings, language
     // A new language: saved, then every window loads again in it (the launcher's page does that itself).
     if (typeof change.language === 'string' && language && change.language !== language.current()) await language.change(change.language);
     const before = await settings.read();
-    const next = await settings.write({ checkUpdates: change.checkUpdates, neuralAtStart: change.neuralAtStart });
+    const next = await settings.write({ checkUpdates: change.checkUpdates, neuralAtStart: change.neuralAtStart, componentsAfterUpdate: change.componentsAfterUpdate });
     // "Start with neural rendering on" changed here: every game OptiShade is in takes it (a running one is left alone).
     let skipped = [];
     if (typeof change.neuralAtStart === 'boolean' && change.neuralAtStart !== before.neuralAtStart && library?.setNeuralAtStart) {
@@ -168,6 +168,62 @@ function registerUpdatesHandlers({ updateStateFile, dataRoot, settings, language
     const zipPath = /\.exe$/i.test(picked.filePaths[0]) ? await appUpdate.zipFromSetup(picked.filePaths[0], path.join(workDir, 'downloads', 'picked-update.zip')) : picked.filePaths[0];
     staged = await appUpdate.stageAppUpdate({ zipPath, workDir: path.join(workDir, 'staging'), installDir, currentVersion: app.getVersion(), pid: process.pid });
     return { staged: summary(staged) };
+  });
+
+  // Going back to an earlier version: the releases on OptiShade's GitHub older than this one (only versions made the
+  // same way as this one; the old app's releases never show). The renderer only names a version from this list.
+  let earlier = null;
+  handle('updates:earlier-versions', async () => {
+    earlier = await appUpdate.listEarlierVersions({ currentVersion: app.getVersion() });
+    return { versions: earlier.versions.map((item) => ({ version: item.version, published: item.published, size: item.size, notes: item.notes.slice(0, 600) })), blocked: await canUpdate() };
+  });
+  handle('updates:go-back', async ({ version }, event) => {
+    const blocked = await canUpdate();
+    if (blocked) throw new Error(blocked);
+    const chosen = typeof version === 'string' ? (earlier?.versions || []).find((item) => item.version === version) : null;
+    if (!chosen) throw new Error(t('That version is no longer on the list. Look again.'));
+    const zipPath = await appUpdate.downloadAppUpdate({
+      latest: chosen,
+      dir: path.join(workDir, 'downloads'),
+      onBytes: (got, total) => { if (!event.sender.isDestroyed()) event.sender.send('updates:progress', { got, total }); },
+    });
+    staged = await appUpdate.stageAppUpdate({ zipPath, workDir: path.join(workDir, 'staging'), installDir, currentVersion: app.getVersion(), pid: process.pid, allowOlder: true });
+    // An earlier version looks for updates when it opens and would put the newest straight back: that's turned off
+    // (Settings turns it on again), so it stays on the version picked.
+    await settings.write({ checkUpdates: false });
+    return { staged: summary(staged) };
+  });
+
+  // Patch notes: what changed in this version (from the public changelog, see scripts/make-patch-notes.cjs). They show
+  // by themselves when OptiShade has updated itself to this version, until the user ticks "Don't show again until the
+  // next update"; they can be opened from Updates at any time.
+  handle('notes:current', async () => {
+    const all = require('./patch-notes.json').versions || [];
+    const version = app.getVersion();
+    const notes = all.find((item) => item.version === version) || null;
+    const saved = await settings.read();
+    // The first start of a newer version, however it was installed (a self-update, or Setup over the old one). Setup
+    // records the version it replaced (or its own, installing fresh), and every start records its own; none recorded
+    // means an update by a version before 1.0.149, whose updater recorded nothing (1.0.148 to 1.0.149, say).
+    let updated = false;
+    if (saved.lastVersion) updated = appUpdate.compareVersions(version, saved.lastVersion) > 0;
+    else {
+      const installed = await readInstall(installDir).catch(() => null);
+      updated = !installed || installed.version === version;
+    }
+    const hidden = saved.notesHiddenFor === version;
+    // Once, by itself, at that first start (marked when the window has shown them); Updates > What's new any time.
+    const show = Boolean(notes) && updated && !hidden && saved.notesShownFor !== version;
+    if (!show && saved.lastVersion !== version) await settings.write({ lastVersion: version });
+    return { version, notes, show, hidden };
+  });
+  handle('notes:shown', async () => {
+    await settings.write({ lastVersion: app.getVersion(), notesShownFor: app.getVersion() });
+    return {};
+  });
+  handle('notes:hide', async ({ hide }) => {
+    await settings.write({ notesHiddenFor: hide === true ? app.getVersion() : '' });
+    return {};
   });
 
   // Hands the swap to the helper and closes OptiShade; the helper opens it again.

@@ -88,3 +88,15 @@ test('benchmark at the next start: asked for with a goal, kept apart from the re
   assert.equal(await readBenchmarkAtStart(dir), null);
   assert.doesNotMatch(fs.readFileSync(path.join(dir, 'OptiShade', 'OptiShadePrefs.ini')).subarray(2).toString('utf16le'), /RunAtStart/);
 });
+
+test('shortcuts: a joystick button set in game is read, kept when saving and never refused', async () => {
+  const dir = game({ prefs: '[Keys]\r\nSnapshot=65541,0,0,0\r\nNeural=65568,0,0,0\r\n' });
+  const { keys } = await readShortcuts(dir);
+  assert.deepEqual(keys.snapshot, key(65541));
+  assert.deepEqual(keys.neural, key(65568));
+  assert.deepEqual(checkShortcuts(keys), []);
+  await writeShortcuts(dir, keys);
+  const again = await readShortcuts(dir);
+  assert.deepEqual(again.keys.snapshot, key(65541));
+  assert.deepEqual(again.keys.neural, key(65568));
+});

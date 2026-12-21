@@ -10,6 +10,9 @@ const os = require('node:os');
 const path = require('node:path');
 const i18n = require('@optishade/i18n');
 
+// Marks text for translation where it's written; it is translated with t() where it's shown.
+const N_ = (text) => text;
+
 // A saved report is for whoever helps: English unless the caller asks for another language.
 const ENGLISH = i18n.createTranslator(i18n.DEFAULT_LANGUAGE);
 
@@ -45,7 +48,7 @@ const ERROR_LINE = /\] \[E\] |\|\s*ERROR\s*\||\berror\b|\bfailed\b|\bexception\b
 // Lines logged as errors that aren't ones: the effects runtime's SteamVR dashboard with another VR runtime (Virtual
 // Desktop), NVIDIA's DLSS query in a game that has none, the FSR 4 model hook on a card that doesn't run FSR 4, and the
 // neural feed trying one way of sharing a picture before the other that works.
-const IGNORED_ERROR = /NR compatibility: equivalent|NGX feature requirements: (feature 18|SuperSampling)|present result: 87A0001|ignored when delivered via a <meta>|DEBUG\s*\||, middle error [\d.]+%|Check done: \d+ pictures copied, \d+ left out, 0 failed|Failed to create VR dashboard overlay because SteamVR is not loaded|FSR4ModelSelection::Hook Couldn't hook model selection|path failed at .*trying the other direction/i;
+const IGNORED_ERROR = /NR compatibility: equivalent|NGX feature requirements: (feature 18|SuperSampling)|present result: 87A0001|ignored when delivered via a <meta>|DEBUG\s*\||, middle error [\d.]+%|Check done: \d+ pictures copied, \d+ left out, 0 failed|Failed to create VR dashboard overlay because SteamVR is not loaded|FSR4ModelSelection::Hook Couldn't hook model selection|path failed at .*trying the other direction|IDirectInput8\w*::CreateDevice failed/i;
 // The game's own Streamline messages, which Fusion Engine copies into its log: the game's, not OptiShade's.
 const GAME_STREAMLINE = /streamlineLogCallback/i;
 // Fusion Engine's own line when NVIDIA's driver frame generation is on for the game.
@@ -61,6 +64,34 @@ const FG_DX11 = /sl\.dlss_g is not supported on D3D11/i;
 const DX11_BRIDGE_FAILING = /Can't process Dx11 textures/i;
 // Streamline's own warning when the game has more graphics memory than Windows lets it have; and its numbers.
 const OVER_BUDGET = /Exceeded VRAM budget|more than allowed by the VRAM budget/i;
+// The game's DLSS refusing frame after frame (before 1.0.149 the picture could go dark: no fallback).
+const DLSS_FAILURE = /_EvaluateFeature result: BAD0000[0-9A-F]/i;
+// The menu's five-minute graphics memory line: the last one says how far it has climbed and over how long.
+const MEMORY_OVER_TIME = /Graphics memory over time: (\d+) MB \(([+-]\d+) MB since the first\), budget (\d+) MB, neural rendering (on|off), (\d+) min in/;
+function memoryGrowthOf(lines) {
+  let last = null;
+  for (const line of lines) {
+    const match = MEMORY_OVER_TIME.exec(line);
+    if (match) last = { used: Number(match[1]), grew: Number(match[2]), budget: Number(match[3]), neural: match[4] === 'on', minutes: Number(match[5]) };
+  }
+  return last;
+}
+// The game's picture is HDR (HDR10 or scRGB): from the neural feed, the tone mapper's diagnostics or the effects runtime.
+const HDR_OUTPUT = /swapchain colour space: PQ BT\.2020|colour space HDR10 PQ|texture does not support sRGB sampling \(back buffer format is not RGBA8\)/i;
+// VSync forced on for the game in NVIDIA's driver (Streamline reports it against the game's own setting).
+const VSYNC_FORCED = /DRS VSync mode=0x[0-9a-f]+ \(Force ON\)/i;
+// The game's VSync at half the refresh rate while frame generation runs.
+const VSYNC_HALF = /VSync interval 2 not supported with FG/i;
+// Programs that put themselves into the game (the effects runtime names their files as they load).
+const HOOKS = [
+  { id: 'nahimic', name: 'Nahimic', match: /A-Volute|Nahimic/i },
+  { id: 'rtss', name: 'RivaTuner Statistics Server (RTSS)', match: /RTSSHooks64|RTSSHooks\.dll/i },
+  { id: 'obs', name: 'OBS Studio', match: /graphics-hook(64|32)\.dll/i },
+  { id: 'discord', name: 'Discord overlay', match: /DiscordHook(64)?\.dll/i },
+  { id: 'overwolf', name: 'Overwolf', match: /ow-graphics|OWClient|overwolf/i },
+];
+// Fusion Engine's own line (1.0.149+): once each time the game goes over, at most once a minute.
+const OWN_OVER_BUDGET = /Graphics memory over the game's limit: (\d+) MB of (\d+) MB/;
 const OVER_BUDGET_MB = /Allocated ([\d.]+)MB which is more than allowed by the VRAM budget ([\d.]+)MB/i;
 
 async function logTail(file) {
@@ -97,6 +128,12 @@ function errorLines(lines) {
 // A log last written before this install says nothing about it: it is kept in the report, not judged.
 // Many warnings: the game was over its memory budget for minutes, not a moment while loading. The worst numbers seen.
 function overBudgetOf(lines) {
+  const own = lines.map((line) => OWN_OVER_BUDGET.exec(line)).filter(Boolean);
+  if (own.length >= 3) {
+    let worst = null;
+    for (const m of own) if (!worst || Number(m[1]) - Number(m[2]) > worst.used - worst.budget) worst = { used: Number(m[1]), budget: Number(m[2]) };
+    return { count: own.length, worst, own: true };
+  }
   const over = lines.filter((line) => OVER_BUDGET.test(line));
   if (over.length < 20) return null;
   let worst = null;
@@ -131,7 +168,7 @@ async function readLogs(exeDir, installedAt = null) {
     const gpuCrash = !before && /^gpu crash\.log$/i.test(name)
       ? { reason: tail.lines.find((line) => /graphics device was lost/i.test(line)) || '', first: tail.lines.find((line) => /^Not finished:/.test(line)) || '', fault: tail.lines.find((line) => /memory fault at/i.test(line)) || '' }
       : null;
-    logs.push({ name, size: tail.size, gpuCrash, streamlineCrash: crashes.length ? { count: crashes.length, at: crashes[0][1], dump: crashes[0][2] } : null, errors: errors.slice(-20), gameMessages: gameMessages.slice(-20), gameMessageCount: gameMessages.length, smoothMotion: !before && tail.lines.some((line) => SMOOTH_MOTION.test(line)), fgDx11: !before && tail.lines.some((line) => FG_DX11.test(line)), dx11BridgeFailing: !before && tail.lines.filter((line) => DX11_BRIDGE_FAILING.test(line)).length >= 10, overBudget: !before ? overBudgetOf(tail.lines) : null, fgGpuLost: !before && tail.lines.some((line) => FG_GPU_LOST.test(line)), nrGpuLost: !before && tail.lines.some((line) => NR_GPU_LOST.test(line)), last: tail.lines.slice(-LOG_LINES) });
+    logs.push({ name, size: tail.size, gpuCrash, streamlineCrash: crashes.length ? { count: crashes.length, at: crashes[0][1], dump: crashes[0][2] } : null, errors: errors.slice(-20), gameMessages: gameMessages.slice(-20), gameMessageCount: gameMessages.length, smoothMotion: !before && tail.lines.some((line) => SMOOTH_MOTION.test(line)), fgDx11: !before && tail.lines.some((line) => FG_DX11.test(line)), dx11BridgeFailing: !before && tail.lines.filter((line) => DX11_BRIDGE_FAILING.test(line)).length >= 10, overBudget: !before ? overBudgetOf(tail.lines) : null, fgGpuLost: !before && tail.lines.some((line) => FG_GPU_LOST.test(line)), nrGpuLost: !before && tail.lines.some((line) => NR_GPU_LOST.test(line)), secondWindow: !before && tail.lines.some((line) => /supports only one DXGISwapChain/i.test(line)), dlssFailures: before ? 0 : tail.lines.filter((line) => DLSS_FAILURE.test(line)).length, hdr: !before && tail.lines.some((line) => HDR_OUTPUT.test(line)), vsyncForced: !before && tail.lines.some((line) => VSYNC_FORCED.test(line)), vsyncHalf: !before && tail.lines.some((line) => VSYNC_HALF.test(line)), hooks: before ? [] : HOOKS.filter((hook) => tail.lines.some((line) => hook.match.test(line))).map((hook) => hook.id), dlssRefused: !before ? (tail.lines.find((line) => /DLSS refused its first frame/.test(line)) || null) : null, dlssFellBack: !before && tail.lines.some((line) => /DLSS keeps failing \(/.test(line)), memoryGrowth: before ? null : memoryGrowthOf(tail.lines), last: tail.lines.slice(-LOG_LINES) });
   }
   return logs;
 }
@@ -150,10 +187,93 @@ async function modelState(receipt) {
  * @param {{t: Function, tn: Function}} [translator] the findings' language (the launcher's own by default; English for a
  *   saved report). Also accepted as input.translator.
  */
-async function collectReport({ appVersion, library, tools, now = new Date(), translator: given = null }, translator = given || i18n) {
+// FS24 Native Tonemapper (Microsoft Flight Simulator 2024): its shaders are prepared for the sim's shader packages; after
+// a sim update it adapts them while the sim loads, which makes loading crawl. The same stamp OptiShade's installer
+// records when it prepares them (game-installer tone-mapper.cjs).
+async function toneMapperState(exeDir) {
+  if (!(await fs.stat(path.join(exeDir, 'FS24NativeTonemapper.addon64')).catch(() => null))) return null;
+  const record = await fs.readFile(path.join(exeDir, 'OptiShade', 'fs24-tonemapper.json'), 'utf8').then(JSON.parse).catch(() => null);
+  if (!record) return 'own';
+  const parts = [];
+  for (const dir of [exeDir, path.join(exeDir, 'Shaders')]) {
+    for (const name of (await fs.readdir(dir).catch(() => [])).sort()) {
+      if (!/^SHADERSPAK\..*\.PAK$/i.test(name)) continue;
+      const stat = await fs.stat(path.join(dir, name)).catch(() => null);
+      if (stat?.isFile()) parts.push(`${name}:${stat.size}:${Math.round(stat.mtimeMs)}`);
+    }
+  }
+  const stamp = parts.length ? require('node:crypto').createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 16) : null;
+  return stamp && record.prepared !== stamp ? 'stale' : 'ok';
+}
+
+// AtmosphereMod's shaders are built by OptiShade for the sim's shader pack: after a sim update (a new pack) or a run
+// of the author's own installer (same folder), they no longer match.
+async function atmosphereState(exeDir, dataDir = path.join(process.env.LOCALAPPDATA || '', 'AtmosphereMod')) {
+  const stamp = await fs.readFile(path.join(dataDir, 'optishade-compiled.json'), 'utf8').then(JSON.parse).catch(() => null);
+  const builtAt = await fs.stat(path.join(dataDir, 'optishade-compiled.json')).then((stat) => stat.mtimeMs).catch(() => 0);
+  const authorAt = await fs.stat(path.join(dataDir, 'install.json')).then((stat) => stat.mtimeMs).catch(() => 0);
+  const shaders = await fs.readdir(path.join(dataDir, 'shaders')).then((names) => names.length).catch(() => 0);
+  let pack = null;
+  for (const dir of [exeDir, path.join(exeDir, 'Shaders')]) {
+    for (const name of await fs.readdir(dir).catch(() => [])) {
+      if (!/^SHADERSPAK\..*\.SM6\.PC\.PAK$/i.test(name)) continue;
+      const stat = await fs.stat(path.join(dir, name)).catch(() => null);
+      if (stat && (!pack || stat.mtimeMs > pack.modified)) pack = { name, size: stat.size, modified: stat.mtimeMs };
+    }
+  }
+  if (!stamp || !shaders) return 'missing';
+  if (authorAt > builtAt) return 'author';
+  if (pack && (pack.name !== stamp.pak || pack.size !== stamp.size || Math.abs(pack.modified - stamp.modified) > 2000)) return 'old';
+  return 'ok';
+}
+
+// What each DLL in a loader's place beside the game is: OptiShade's own (this install), an older OptiShade release
+// (matched exactly), another mod by its kind, Windows' own copy the game ships, or, for one that names no known mod,
+// what its file says about itself. Reads only.
+const LOADER_KINDS = {
+  'effects-injector': N_('Another effects injector'),
+  'upscaler-mod': N_('Another upscaling mod'),
+  'framegen-mod': N_('A frame generation mod'),
+  'overlay-mod': N_('An overlay mod'),
+  'translation-layer': N_('A graphics translation layer'),
+  'plugin-loader': N_('A plugin loader'),
+  'grading-mod': N_('Another colour grading mod'),
+};
+async function describeLoaders(exeDir, receipt) {
+  const inspect = require('@optishade/pe-inspect');
+  const { slots } = await inspect.scanLoaderSlots(exeDir);
+  if (!slots.length) return [];
+  const owned = new Set((receipt.files || []).map((file) => file.path.toLowerCase()));
+  const older = new Set(((await inspect.findOlderCopies(exeDir).catch(() => ({ exact: [] }))).exact || []).map((file) => file.toLowerCase()));
+  const out = [];
+  for (const slot of slots) {
+    const lower = slot.file.toLowerCase();
+    let from;
+    let foreign = true;
+    if (owned.has(lower)) { from = { text: N_('OptiShade (this install)') }; foreign = false; }
+    else if (older.has(lower)) from = { text: N_('An older OptiShade release') };
+    else if (slot.owner === 'optishade') from = { text: N_('OptiShade, but not this install\'s file') };
+    else if (LOADER_KINDS[slot.owner]) from = { text: LOADER_KINDS[slot.owner] };
+    else if (/^Microsoft\b/i.test(String(slot.company || ''))) { from = { text: N_('Windows\' own copy, shipped with the game') }; foreign = false; }
+    else {
+      const info = await inspect.readVersionInfo(path.join(exeDir, slot.file)).catch(() => ({}));
+      const name = [info.productName, info.fileDescription].find((value) => value && value.trim());
+      const company = slot.company && slot.company.trim();
+      from = name && company ? { text: N_('Unknown mod: "{name}" by {company}'), name: name.trim(), company }
+        : name ? { text: N_('Unknown mod: "{name}"'), name: name.trim() }
+        : company ? { text: N_('Unknown mod by {company}'), company }
+        : { text: N_('Unknown mod (its file gives no name)') };
+    }
+    out.push({ file: slot.file, size: slot.size, from, foreign });
+  }
+  return out;
+}
+
+async function collectReport({ appVersion, library, tools, now = new Date(), translator: given = null, env = process.env }, translator = given || i18n) {
   const { t, tn } = translator;
   const findings = [];
   const games = [];
+  const communities = await require('./community.cjs').communityFolders(env).catch(() => []);
   const installed = (library?.games || []).filter((game) => game.installed);
 
   for (const game of installed) {
@@ -164,6 +284,7 @@ async function collectReport({ appVersion, library, tools, now = new Date(), tra
     const running = await tools.isRunning(game.exePath).catch(() => false);
     const logs = await readLogs(receipt.exeDir, receipt.installedAt);
     const swapper = await findDlssSwapper(receipt.exeDir).catch(() => []);
+    const loaders = await describeLoaders(receipt.exeDir, receipt).catch(() => []);
     const entry = {
       name: game.name,
       store: game.store,
@@ -176,6 +297,8 @@ async function collectReport({ appVersion, library, tools, now = new Date(), tra
       sharedEffects: Boolean(receipt.sharedEffects),
       installedAt: receipt.installedAt,
       optimfg: receipt.files.some((file) => file.role === 'optimfg'),
+      frameCompat: receipt.files.some((file) => file.role === 'dlssg-compat'),
+      atmosphere: receipt.files.some((file) => /atmosphere/i.test(file.role || '')),
       // Fusion Engine makes the frames with NVIDIA's newer Streamline (games with NVIDIA's older one): no OptiMFG file.
       framesByFusion: !receipt.files.some((file) => ['optimfg', 'dlssg-compat'].includes(file.role)) && receipt.files.some((file) => file.role === 'optimfg-settings') && (await ownFrameGeneration(receipt.exeDir)),
       neural: typeof receipt.neural === 'boolean' ? receipt.neural : null,
@@ -187,8 +310,21 @@ async function collectReport({ appVersion, library, tools, now = new Date(), tra
       running,
       logs,
       conflicts: (game.plan?.conflicts || []).map((item) => item.message),
+      loaders: loaders.map((item) => ({ file: item.file, size: item.size, from: t(item.from.text, item.from) })),
     };
     games.push(entry);
+    // Tools beside a Flight Simulator, from its Community folder.
+    const year = /Flight Simulator 2024/i.test(game.name) ? 2024 : /Flight Simulator/i.test(game.name) ? 2020 : 0;
+    const besideTools = year ? [...new Map(communities.filter((item) => item.year === year).flatMap((item) => item.tools).map((tool) => [tool.id, tool])).values()] : [];
+    entry.tools = besideTools.map((tool) => ({ name: tool.name, packages: tool.packages }));
+    if (besideTools.some((tool) => tool.id === 'glassout')) {
+      findings.push({ level: 'info', game: game.name, title: t('GlassOut is installed'), detail: t('Its hook is in the Community folder. GlassOut shows a general warning for any game with an effects injector, OptiShade or AtmosphereMod.'), fix: t('If the sim freezes with GlassOut, set its capture method to Standard, or try one flight without it, and send this report. OptiShade leaves pop-out panels alone.') });
+    }
+    // Another loader beside OptiShade's: both load, and the game can crash or go black.
+    const others = loaders.filter((item) => item.foreign);
+    if (others.length) {
+      findings.push({ level: 'warning', game: game.name, title: t('Other files load beside OptiShade'), detail: others.map((item) => `${item.file}: ${t(item.from.text, item.from)}`).join('; '), fix: t('If the game crashes or goes black, press Update in the Library: OptiShade offers to set them aside (they come back when you remove OptiShade).') });
+    }
 
     const broken = entry.files.filter((file) => !['ok', 'deleted'].includes(file.state));
     if (!entry.healthy) {
@@ -210,7 +346,7 @@ async function collectReport({ appVersion, library, tools, now = new Date(), tra
         ...(ours ? [t("That includes OptiShade's own DLSS copies, which Fusion Engine uses.")] : []),
         t("Two tools managing the same DLSS files can leave versions that don't match."),
       ].join(' ');
-      findings.push({ level: 'warning', game: game.name, title: t('DLSS Swapper changed DLSS files in this game'), detail, fix: t("Pick DLSS versions on OptiShade's Driver settings page instead (file by file, for each game). Reset this game in DLSS Swapper, then press Update in the Library.") });
+      findings.push({ level: 'warning', game: game.name, title: t('DLSS Swapper changed DLSS files in this game'), detail, fix: t("Press Update for this game in the Library: OptiShade offers to set DLSS Swapper's files aside and put the game's own back (they return when you remove OptiShade). Then pick DLSS versions on OptiShade's Driver settings page.") });
     }
     // Every game that started with OptiShade has a Fusion Engine log: without one it wasn't started, or couldn't write it.
     if (receipt.mode === 'full' && !logs.some((log) => /^fusion\.log$/i.test(log.name))) {
@@ -220,8 +356,47 @@ async function collectReport({ appVersion, library, tools, now = new Date(), tra
       const model = { file: 'nvngx_dlssnr.dll' };
       findings.push({ level: 'warning', game: game.name, title: entry.neuralModel === 'other' ? t('Another neural rendering model is beside the game') : t('The neural rendering model is missing'), detail: entry.neuralModel === 'other' ? t("The {file} there isn't OptiShade's, and one made for other cards won't run.", model) : t("{file} isn't beside the game.", model), fix: t('Press Update for this game with the neural rendering model ticked.') });
     }
+    {
+      const tone = await toneMapperState(receipt.exeDir).catch(() => null);
+      if (tone === 'stale') findings.push({ level: 'warning', game: game.name, title: t("FS24 Native Tonemapper's shaders are for an older sim version"), detail: t('The sim has been updated since they were prepared, so the tone mapper adapts them while the sim loads, and loading can take very long.'), fix: t('Press Play in the launcher: OptiShade prepares them again before the sim starts (one to three minutes).') });
+      else if (tone === 'own') findings.push({ level: 'info', game: game.name, title: t('FS24 Native Tonemapper was installed with its own installer'), detail: t('After each sim update its shaders need preparing again, or the sim loads very slowly.'), fix: t("Run Prepare FS24 Native Tonemapper.cmd in the game folder after sim updates, or let OptiShade look after it: Update in the Library, Customise, and tick it.") });
+    }
+    if (entry.atmosphere) {
+      const state = await atmosphereState(receipt.exeDir).catch(() => 'ok');
+      const update = t('Press Update for this game in the Library: OptiShade builds the shaders again.');
+      if (state === 'missing') findings.push({ level: 'problem', game: game.name, title: t("AtmosphereMod's shaders aren't there"), detail: t('The add-on is installed but the shaders OptiShade builds for it are missing, so it does nothing.'), fix: update });
+      else if (state === 'old') findings.push({ level: 'warning', game: game.name, title: t("AtmosphereMod's shaders are for an older sim version"), detail: t('The sim has been updated since OptiShade built them, so AtmosphereMod may not work or may look wrong.'), fix: update });
+      else if (state === 'author') findings.push({ level: 'warning', game: game.name, title: t("AtmosphereMod's own installer has run since"), detail: t("It shares AtmosphereMod's data folder with OptiShade, so the shaders there are now its version's and may not match OptiShade's add-on. Use one or the other."), fix: update });
+    }
     for (const message of entry.conflicts) findings.push({ level: 'warning', game: game.name, title: t('Another mod in the game folder'), detail: message, fix: t('Remove the other mod, or keep it and check both work.') });
     for (const item of entry.missingEffects) findings.push({ level: 'warning', game: game.name, title: t('Effect missing: {file}', { file: item.file }), detail: t('Used by {looks}.', { looks: item.looks.join(', ') }), fix: t('Open Image Effects > FX for this game and press Find missing effects to search the free collections OptiShade knows. You can also add the file yourself with Add effect files, or switch to another look.') });
+    // Settings and programs the player can change before sending logs (found in 1.0.148's uploads).
+    const dlssFailures = logs.reduce((most, item) => Math.max(most, item.dlssFailures || 0), 0);
+    if (dlssFailures >= 200 && !logs.some((item) => item.dlssRefused || item.dlssFellBack)) {
+      findings.push({ level: 'warning', game: game.name, title: t("The game's DLSS failed on every frame"), detail: t('{count} failures in the log. The world can turn black (with a blue ring in Microsoft Flight Simulator 2024).', { count: dlssFailures }), fix: t("Press Update in the Library: OptiShade then switches that session to XeSS by itself when it happens. Until then, set the game's upscaler to TAA, or turn neural rendering off.") });
+    }
+    if (logs.some((item) => item.hdr)) {
+      const steps = Boolean(await fs.stat(path.join(receipt.exeDir, 'OptiShade', 'Shaders', 'OptiShade', 'OptiShade_HDR10.fx')).catch(() => null));
+      if (!steps && !receipt.sharedEffects && receipt.imageEffects !== false) findings.push({ level: 'warning', game: game.name, title: t('The game shows HDR, but its looks are set up for SDR'), detail: t('Looks made for SDR pictures shift colours and brightness on an HDR picture, and can flicker.'), fix: t('Press Update in the Library: OptiShade then turns the HDR picture into an SDR one for the look and back. Or turn HDR off in the game.') });
+      else if (steps) findings.push({ level: 'info', game: game.name, title: t('The game shows HDR'), detail: t('Your look runs between OptiShade\'s HDR steps.'), fix: t('If the look\'s colours or brightness look off, match Paper white and Peak brightness in the Look editor (OptiShade HDR10 in) to the game\'s HDR settings.') });
+    }
+    // Graphics memory that kept climbing over a long session (6 GB or more over an hour or more).
+    const growth = logs.map((item) => item.memoryGrowth).filter(Boolean).sort((a, b) => b.grew - a.grew)[0];
+    if (growth && growth.grew >= 6000 && growth.minutes >= 60) {
+      findings.push({ level: 'warning', game: game.name, title: t('Graphics memory kept climbing during the session'), detail: t('Up {grew} MB in {minutes} minutes, to {used} MB of the {budget} MB Windows lets the game have.', { grew: growth.grew, minutes: growth.minutes, used: growth.used, budget: growth.budget }), fix: t('Send logs from the same session (before restarting the game) so the team can see what grows. Until then, restart the game every few hours on long flights.') });
+    }
+    if (logs.some((item) => item.vsyncForced)) findings.push({ level: 'warning', game: game.name, title: t('VSync is forced on for this game in the NVIDIA driver'), detail: t('Forced VSync works against frame generation and can add stutter.'), fix: t('In the NVIDIA App (Graphics, then the game) or the NVIDIA Control Panel, set Vertical sync to Use the 3D application setting.') });
+    if (logs.some((item) => item.vsyncHalf)) findings.push({ level: 'info', game: game.name, title: t("The game's VSync is set to half the refresh rate"), detail: t("Frame generation can't use half rate, so it runs at full rate anyway."), fix: t("Set the game's VSync to Off or to full refresh.") });
+    const hooks = [...new Set(logs.flatMap((item) => item.hooks || []))];
+    if (hooks.includes('nahimic')) findings.push({ level: 'warning', game: game.name, title: t('Nahimic audio software is hooked into the game'), detail: t('It puts itself into games and is known to make games with graphics add-ons crash.'), fix: t('Close Nahimic, or turn off its service, then start the game again. Uninstall it if crashes go on.') });
+    const hookedIn = HOOKS.filter((hook) => hooks.includes(hook.id) && hook.id !== 'nahimic').map((hook) => hook.name);
+    if (hookedIn.length) findings.push({ level: 'info', game: game.name, title: t('Other programs are hooked into the game'), detail: hookedIn.join(', '), fix: t('If the game crashes or stutters, try once with them closed.') });
+    // The game's DLSS refusing every frame (the dark ground in Microsoft Flight Simulator 2024): Fusion Engine moves the
+    // session to another upscaler, and says what DLSS was given.
+    for (const log of logs.filter((item) => item.dlssRefused || item.dlssFellBack)) {
+      const given = /Given: (.*)$/.exec(log.dlssRefused || '')?.[1] || '';
+      findings.push({ level: 'warning', game: game.name, title: t("The game's DLSS refused its pictures"), detail: (log.dlssFellBack ? t('Fusion Engine switched this session to XeSS so the game stays visible. ') : '') + (given ? t('What DLSS was given: {given}', { given: given.slice(0, 600) }) : ''), fix: t('Nothing to do: the next start tries DLSS again. Send this report so the cause can be found.') });
+    }
     for (const log of logs.filter((item) => item.errors.length)) findings.push({ level: 'warning', game: game.name, title: t('Errors in {file}', { file: log.name }), detail: log.errors.slice(-3).join(' / '), fix: t('Send this report so we can look at the errors.') });
     for (const log of logs.filter((item) => item.gameMessageCount)) findings.push({ level: 'info', game: game.name, title: tn("The game's own Streamline reported {count} message", "The game's own Streamline reported {count} messages", log.gameMessageCount), detail: t('Fusion Engine copies these into {file}. They come from the game, not OptiShade. Latest: {message}', { file: log.name, message: log.gameMessages.slice(-1)[0] }), fix: t('Nothing to do, unless frame generation or Reflex acts up. Then send this report.') });
     for (const { gpuCrash } of logs.filter((item) => item.gpuCrash)) {
@@ -230,17 +405,20 @@ async function collectReport({ appVersion, library, tools, now = new Date(), tra
     for (const { streamlineCrash: crash } of logs.filter((item) => item.streamlineCrash)) {
       findings.push({ level: 'problem', game: game.name, title: t('The game crashed, and NVIDIA Streamline saved a crash dump'), detail: tn("First seen {at}, {count} time in the log. Streamline saves a dump for any crash in the game, so frame generation didn't necessarily cause it. The log alone can't say what did.", "First seen {at}, {count} times in the log. Streamline saves a dump for any crash in the game, so frame generation didn't necessarily cause it. The log alone can't say what did.", crash.count, { at: crash.at }), fix: t('Send logs with crash dumps ticked, or send this file too: {file}. To find where the graphics card stopped next time, turn on the GPU crash recorder (OptiShade menu > Monitoring), press Save settings and play until it happens again.', { file: path.win32.normalize(crash.dump) }) });
     }
+    if (logs.some((item) => item.secondWindow)) findings.push({ level: 'warning', game: game.name, title: t('A second game window stopped frame generation'), detail: t("NVIDIA's frame generation works with one window only. When the game opened another (a pop-out instrument panel or a second screen view), frames from it were skipped."), fix: t('Keep pop-out windows closed while you use frame generation, or turn frame generation off when you need them.') });
     if (logs.some((item) => item.nrGpuLost)) findings.push({ level: 'problem', game: game.name, title: t('The graphics card stopped responding while neural rendering was on'), detail: t('OptiShade turned neural rendering off for this game so it starts normally.'), fix: t('Send this report. To try again, turn it on in the OptiShade menu. A lower strength or the power guard puts less load on the card.') });
     if (logs.some((item) => item.fgGpuLost)) findings.push({ level: 'problem', game: game.name, title: t('The graphics card stopped responding while frame generation was on'), detail: t('OptiShade turned frame generation off for this game so it starts normally.'), fix: t('Send this report. To try again, turn it on in the OptiShade menu at 2x first.') });
     for (const { overBudget: over } of logs.filter((item) => item.overBudget)) {
-      const detail = over.worst
+      const detail = over.own
+        ? tn("The game went over it {count} times, at worst {used} MB against {budget} MB. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.", "The game went over it {count} times, at worst {used} MB against {budget} MB. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.", over.count, { used: over.worst.used, budget: over.worst.budget })
+        : over.worst
         ? tn("NVIDIA Streamline warned about it {count} times, at worst {used} MB against {budget} MB. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.", "NVIDIA Streamline warned about it {count} times, at worst {used} MB against {budget} MB. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.", over.count, { used: over.worst.used, budget: over.worst.budget })
         : tn("NVIDIA Streamline warned about it {count} times. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.", "NVIDIA Streamline warned about it {count} times. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.", over.count);
       findings.push({ level: 'warning', game: game.name, title: t('The game used more graphics memory than Windows lets it have'), detail, fix: t("Lower the game's texture and terrain detail, and in VR the headset's resolution. Neural rendering and the look in the headset use memory too, so in VR turn them off first if the frame rate drops over time.") });
     }
     if (logs.some((item) => item.dx11BridgeFailing)) findings.push({ level: 'warning', game: game.name, title: t('The upscaler failed frame after frame in DirectX 11'), detail: t("Fusion Engine runs a DirectX 11 game's DLSS, FSR or XeSS through DirectX 12, and that failed on every frame. The result is a black world under the menus and cockpit screens. Version {version} and later recover from this.", { version: '1.0.76' }), fix: t("Update OptiShade, then press Update in the Library. If the game can run in DirectX 12, switch to that. If not, turn the game's upscaler off.") });
     if (logs.some((item) => item.fgDx11)) findings.push({ level: 'warning', game: game.name, title: t("The game ran in DirectX 11, where DLSS Frame Generation doesn't work"), detail: t("NVIDIA's frame generation, and OptiMFG with it, only runs in DirectX 12. The game's own Frame Generation switch stays on in DirectX 11 but makes no frames."), fix: t('Switch the game to DirectX 12 in its graphics settings, then restart it.') });
-    if (logs.some((item) => item.smoothMotion)) findings.push({ level: 'warning', game: game.name, title: t('NVIDIA Smooth Motion was on the last time the game ran'), detail: t("The two can't run together, so Fusion Engine stepped aside: the menu it hosts, its frame generation and neural rendering on the finished picture were off."), fix: t('Open Driver settings in OptiShade, pick this game and set NVIDIA Smooth Motion to Blocked (Windows will ask for permission), or turn it off in the NVIDIA App (Graphics > the game > Smooth Motion). Then start the game again. With OptiShade in the game, Smooth Motion is the most common cause of a black screen with the sound still playing.') });
+    if (logs.some((item) => item.smoothMotion)) findings.push({ level: 'warning', game: game.name, title: t('NVIDIA Smooth Motion, RTX HDR or RTX Dynamic Vibrance was on the last time the game ran'), detail: t("All three work through NVIDIA's present layer, which can't run together with Fusion Engine, so Fusion Engine stepped aside: the menu it hosts, its frame generation and neural rendering on the finished picture were off."), fix: t('Open Driver settings in OptiShade, pick this game and set NVIDIA Smooth Motion to Blocked (Windows will ask for permission), or turn it off in the NVIDIA App (Graphics > the game > Smooth Motion). Turn off RTX HDR and RTX Dynamic Vibrance for the game there too. Then start the game again. With OptiShade in the game, Smooth Motion is the most common cause of a black screen with the sound still playing.') });
     if (running) findings.push({ level: 'info', game: game.name, title: t('The game is running'), detail: t("Files can't be repaired or removed while it runs."), fix: t('Close the game before Update or Uninstall.') });
   }
 
@@ -254,6 +432,8 @@ async function collectReport({ appVersion, library, tools, now = new Date(), tra
     appVersion,
     windows: `${os.version()} (${os.release()})`,
     gpus,
+    // The graphics driver in use (NVIDIA's version number), from the PC's own details.
+    driver: library?.system?.hardware?.gpu?.driver || null,
     gamesFound: library?.games?.length || 0,
     games,
     findings,
@@ -274,13 +454,14 @@ function formatReport(report, home = os.homedir(), translator = i18n) {
     `OptiShade: ${report.appVersion}`,
     t('Windows: {version}', { version: report.windows }),
     report.gpus.length ? t('Graphics: {cards}', { cards: report.gpus.join(', ') }) : t('Graphics: not identified'),
+    ...(report.driver ? [t('Graphics driver: {version}', { version: report.driver })] : []),
     `${t('Games found: {count}', { count: report.gamesFound })} · ${t('OptiShade installed in: {count}', { count: report.games.length })}`,
     '',
     `== ${t('Findings')}`,
     ...report.findings.map((item) => `[${LEVEL[item.level]}] ${item.game ? `${item.game}: ` : ''}${item.title}${item.detail ? `. ${item.detail}` : ''}${item.fix ? `\n          ${t('What to do: {fix}', { fix: item.fix })}` : ''}`),
   ];
   for (const game of report.games) {
-    const optimfg = game.optimfg ? t('OptiMFG: installed') : game.framesByFusion ? t('OptiMFG: frames made by Fusion Engine') : t('OptiMFG: not installed');
+    const optimfg = game.optimfg ? t('OptiMFG: installed') : game.frameCompat ? t('Frame generation: RTX 20/30 package') : game.framesByFusion ? t('OptiMFG: frames made by Fusion Engine') : t('OptiMFG: not installed');
     const neural = typeof game.neural !== 'boolean' ? t('Neural rendering: not recorded') : game.neural ? t('Neural rendering: chosen') : t('Neural rendering: not chosen');
     const notOk = game.files.filter((file) => file.state !== 'ok').length;
     lines.push('', `== ${game.name}`,
@@ -292,12 +473,17 @@ function formatReport(report, home = os.homedir(), translator = i18n) {
       game.removedLooks.length ? t('Removed included looks: {looks}', { looks: game.removedLooks.join(', ') }) : t('Removed included looks: none'),
       game.running ? t('Running now: yes') : t('Running now: no'));
     for (const file of game.files.filter((item) => item.state !== 'ok')) lines.push(`  ${file.state}: ${file.path}`);
+    if ((game.tools || []).length) lines.push(t('Other tools in the Community folder: {tools}', { tools: game.tools.map((tool) => `${tool.name} (${tool.packages.join(', ')})`).join('; ') }));
+    if ((game.loaders || []).length) {
+      lines.push(t('Loader files beside the game:'));
+      for (const item of game.loaders) lines.push(`  ${item.file} (${item.size} bytes): ${item.from}`);
+    }
     for (const log of game.logs) {
       lines.push('', `-- ${tn('{file} ({size} bytes), last {count} lines', '{file} ({size} bytes), last {count} lines', log.last.length, { file: log.name, size: log.size })}`);
       lines.push(...log.last.map((line) => `  ${line}`));
     }
   }
-  lines.push('', t('This report was made on this PC. Nothing was sent anywhere.'));
+  lines.push('', t('This report was made on this PC. It is only sent when you choose Send logs.'));
   let text = lines.join('\r\n');
   if (home) text = text.split(home).join('%USERPROFILE%');
   return text;

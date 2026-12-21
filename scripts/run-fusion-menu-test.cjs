@@ -31,6 +31,16 @@ const accent = args.includes('--accent') ? Number(args[args.indexOf('--accent') 
 // --language <code>: the menu in another language (qps: every string longer, to find text that doesn't fit).
 const language = args.includes('--language') ? args[args.indexOf('--language') + 1] : null;
 const withGlassFix = args.includes('--with-glassfix');
+// --page <name>: only that page (startup: the menu closed).
+const onlyPage = args.includes('--page') ? args[args.indexOf('--page') + 1] : null;
+// --snapshot-key: Ctrl+T as the snapshot key, as a player sets it in Keys (press it with OPTISHADE_TEST_KEYS="150:84:1").
+const snapshotKey = args.includes('--snapshot-key');
+// --snapshot-button: a joystick button as the snapshot key (Joystick 1, button 6), as the Keys page saves it.
+const snapshotButton = args.includes('--snapshot-button');
+// --dx12: the DirectX 12 test window (picture saved as BMP). --fill-effect: a look whose one effect paints the whole
+// picture magenta, to see whether the menu sits over the effects (it should) or under them.
+const dx12 = args.includes('--dx12');
+const fillEffect = args.includes('--fill-effect');
 // Only OptiMFG's settings file, so the menu shows its controls; OptiMFG itself isn't loaded.
 const withMfgSettings = args.includes('--with-mfg-settings');
 // --with-optimfg <file>: OptiMFG installed as a real install has it (the file, its control file and its menu settings),
@@ -68,7 +78,7 @@ async function layout() {
   step(`Setting up a Fusion Engine install${withEffects ? ' with Image Effects' : ' (DLSS 5 only)'}`);
   fs.rmSync(testDir, { recursive: true, force: true });
   fs.mkdirSync(shotsDir, { recursive: true });
-  fs.copyFileSync(path.join(cleanupRoot, 'native-build', 'fusion-test-window', 'Release', 'OptiShadeFusionTest.exe'), path.join(testDir, 'OptiShadeFusionTest.exe'));
+  fs.copyFileSync(path.join(cleanupRoot, 'native-build', 'fusion-test-window', 'Release', dx12 ? 'OptiShadeFusionTest12.exe' : 'OptiShadeFusionTest.exe'), path.join(testDir, 'OptiShadeFusionTest.exe'));
   const plan = { status: 'ready', mode: 'full', bitness: 64, loader: { file: 'dxgi.dll' }, components: withOptimfg ? { optimfg: { state: 'available', detail: 'route:dlss-mfg' } } : {} };
   const files = buildFileSet(plan, { runtimesDir, fetchedPacksDir: path.join(cleanupRoot, 'component-downloads', 'effect-packs'), framegenPath: withOptimfg || undefined, components: { optimfg: Boolean(withOptimfg), imageEffects: withEffects } });
   if (withOptimfg) console.log(`  OptiMFG: ${files.filter((file) => /optimfg/.test(file.role)).map((file) => `${file.path} (${file.role})`).join(', ')}`);
@@ -92,6 +102,16 @@ async function layout() {
     const control = require('../components/framegen-runtime/component.json').integration.controlFile;
     fs.writeFileSync(path.join(testDir, control), JSON.stringify({ optiScalerUi: 'optiscaler', dlss5: false }, null, 2));
   }
+  // The DirectX 12 window asks for runtime 619 from a D3D12 folder beside it: OPTISHADE_TEST_D3D12 names one to copy
+  // (developer only, from a game on this PC).
+  if (dx12 && process.env.OPTISHADE_TEST_D3D12) fs.cpSync(process.env.OPTISHADE_TEST_D3D12, path.join(testDir, 'D3D12'), { recursive: true });
+  if (fillEffect && withEffects) {
+    const shaders = path.join(testDir, 'OptiShade', 'Shaders');
+    const looks = path.join(testDir, 'OptiShade', 'Looks');
+    fs.mkdirSync(shaders, { recursive: true });
+    fs.writeFileSync(path.join(shaders, 'Fill.fx'), 'void V(in uint id : SV_VertexID, out float4 p : SV_Position) { p = float4(id == 2 ? 3.0 : -1.0, id == 1 ? -3.0 : 1.0, 0, 1); }\nfloat4 P(float4 p : SV_Position) : SV_Target { return float4(1, 0, 1, 1); }\ntechnique Fill { pass { VertexShader = V; PixelShader = P; } }\n');
+    for (const name of fs.readdirSync(looks).filter((item) => /\.ini$/i.test(item))) fs.writeFileSync(path.join(looks, name), 'Techniques=Fill@Fill.fx\nTechniqueSorting=Fill@Fill.fx\n');
+  }
   // Test only: effects that can't compile, one a look uses and one none does (OPTISHADE_TEST_BROKEN=1).
   if (process.env.OPTISHADE_TEST_BROKEN && withEffects) {
     const shaders = path.join(testDir, 'OptiShade', 'Shaders');
@@ -107,15 +127,22 @@ async function layout() {
   }
   // Test only: the FPS counter and full hardware monitor on, so the pictures show them.
   fs.appendFileSync(path.join(testDir, 'OptiShade', 'OptiShadePrefs.ini'), Buffer.from('[Monitor]\r\nFps=1\r\nHardware=3\r\nCorner=1\r\n', 'utf16le'));
+  if (snapshotKey || snapshotButton) {
+    // In the install's own [Keys] section, as the launcher's Keys tab writes it (Windows reads the first section only).
+    const prefsFile = path.join(testDir, 'OptiShade', 'OptiShadePrefs.ini');
+    const text = fs.readFileSync(prefsFile).toString('utf16le').replace(/^\ufeff/, '').replace(/Snapshot=[^\r\n]*/, snapshotButton ? 'Snapshot=65541,0,0,0' : 'Snapshot=84,1,0,0');
+    fs.writeFileSync(prefsFile, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]));
+  }
   // --accent <0-6>: the menu in another accent colour (0 Orchid, 1 Blue, 2 Teal, 3 Green, 4 Amber, 5 Rose, 6 AirborneGeek).
   if (accent !== null) fs.appendFileSync(path.join(testDir, 'OptiShade', 'OptiShadePrefs.ini'), Buffer.from(`[Appearance]\r\nAccent=${accent}\r\n`, 'utf16le'));
   console.log(`  ${files.length} files, as a real install writes them`);
 }
 
 function runPage(index) {
-  const output = path.join(shotsDir, `${PAGES[index]}.png`);
+  const output = path.join(shotsDir, `${PAGES[index]}.${dx12 ? 'bmp' : 'png'}`);
   return new Promise((resolve) => {
-    const child = spawn(path.join(testDir, 'OptiShadeFusionTest.exe'), ['300', output], {
+    const frames = String(process.env.OPTISHADE_TEST_FRAMES || 300);
+    const child = spawn(path.join(testDir, 'OptiShadeFusionTest.exe'), dx12 ? [frames, '-', output] : [frames, output], {
       cwd: testDir, windowsHide: false, env: { ...process.env, OPTISHADE_TEST_PAGE: PAGES[index] === 'startup' ? '-1' : String(index), ...(language ? { OPTISHADE_TEST_LANGUAGE: language } : {}), ...(withGlassFix ? { OPTISHADE_TEST_MSFS: '1' } : {}) },
     });
     let out = '';
@@ -135,6 +162,7 @@ function runPage(index) {
   step('Opening the menu on each page');
   const results = [];
   for (let index = 0; index < PAGES.length; index += 1) {
+    if (onlyPage && PAGES[index] !== onlyPage) continue;
     const result = await runPage(index);
     results.push(result);
     console.log(`  ${result.page.padEnd(12)} exit ${result.code}  ${result.saved ? result.output : 'no picture'}${result.log && !result.saved ? `  ${result.log}` : ''}`);

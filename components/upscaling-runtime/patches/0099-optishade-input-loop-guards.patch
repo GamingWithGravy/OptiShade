@@ -1,0 +1,95 @@
+diff --git a/OptiScaler/menu/input/input_system_directinput.cpp b/OptiScaler/menu/input/input_system_directinput.cpp
+--- a/OptiScaler/menu/input/input_system_directinput.cpp
++++ b/OptiScaler/menu/input/input_system_directinput.cpp
+@@ -80,6 +80,18 @@ DirectInputDeviceKind AskDirectInputDeviceKind(void* device)
+     if (device == nullptr)
+         return DirectInputDeviceKind::Other;
+ 
++    // OptiShade: asking a wheel for its capabilities can load its force-feedback driver (Logitech), which opens
++    // DirectInput and creates the same device again inside this call. Asked again from there, that repeated until
++    // the game's stack ran out. A nested question is answered without asking the device.
++    static thread_local bool asking = false;
++    if (asking)
++        return DirectInputDeviceKind::Other;
++    struct AskingScope
++    {
++        AskingScope() { asking = true; }
++        ~AskingScope() { asking = false; }
++    } askingScope;
++
+     using GetCapabilities_t = HRESULT(WINAPI*)(void*, LPDIDEVCAPS);
+     auto getCapabilities = reinterpret_cast<GetCapabilities_t>((*reinterpret_cast<PVOID**>(device))[3]);
+     DIDEVCAPS caps {};
+@@ -928,6 +940,22 @@ HRESULT WINAPI hkDirectInputCreateDeviceA(void* directInput, REFGUID guid, void*
+         }
+     }
+ 
++    // OptiShade: two hooked CreateDevice functions in one chain (an overlay and a game plug-in, say) can send a call
++    // back to the wrong one, round and round. Past a depth no real chain reaches, the device isn't made.
++    static thread_local unsigned int createDepth = 0;
++    if (createDepth >= 8)
++    {
++        static std::atomic<bool> told { false };
++        if (!told.exchange(true))
++            LOG_WARN("DirectInput CreateDevice called back into itself {} times: the device isn't made", createDepth);
++        return DIERR_GENERIC;
++    }
++    struct CreateScope
++    {
++        CreateScope() { ++createDepth; }
++        ~CreateScope() { --createDepth; }
++    } createScope;
++
+     HRESULT result = CallDirectInputCreateDeviceOriginal(original, directInput, guid, device, outer);
+     auto kind = GetDirectInputDeviceKind(guid);
+ 
+@@ -967,6 +995,22 @@ HRESULT WINAPI hkDirectInputCreateDeviceW(void* directInput, REFGUID guid, void*
+         }
+     }
+ 
++    // OptiShade: two hooked CreateDevice functions in one chain (an overlay and a game plug-in, say) can send a call
++    // back to the wrong one, round and round. Past a depth no real chain reaches, the device isn't made.
++    static thread_local unsigned int createDepth = 0;
++    if (createDepth >= 8)
++    {
++        static std::atomic<bool> told { false };
++        if (!told.exchange(true))
++            LOG_WARN("DirectInput CreateDevice called back into itself {} times: the device isn't made", createDepth);
++        return DIERR_GENERIC;
++    }
++    struct CreateScope
++    {
++        CreateScope() { ++createDepth; }
++        ~CreateScope() { --createDepth; }
++    } createScope;
++
+     HRESULT result = CallDirectInputCreateDeviceOriginal(original, directInput, guid, device, outer);
+     auto kind = GetDirectInputDeviceKind(guid);
+ 
+diff --git a/OptiScaler/menu/input/input_system_messages.cpp b/OptiScaler/menu/input/input_system_messages.cpp
+--- a/OptiScaler/menu/input/input_system_messages.cpp
++++ b/OptiScaler/menu/input/input_system_messages.cpp
+@@ -709,6 +709,23 @@ void ClearTransientState()
+ 
+ LRESULT CALLBACK OptiInputWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
+ {
++    // OptiShade: when the window is subclassed again after another module (DirectInput) took the chain over, that
++    // module's procedure can lead back here as the "original": each message went round until the stack ran out.
++    // Past a depth no real chain of window procedures reaches, the message goes to the default procedure.
++    static thread_local unsigned int depth = 0;
++    if (depth >= 16)
++    {
++        static std::atomic<bool> told { false };
++        if (!told.exchange(true))
++            LOG_WARN("Window procedure chain leads back to itself: message {:#x} sent to the default procedure", msg);
++        return DefWindowProcW(hwnd, msg, wParam, lParam);
++    }
++    struct DepthScope
++    {
++        DepthScope() { ++depth; }
++        ~DepthScope() { --depth; }
++    } depthScope;
++
+     if (msg == WM_NULL)
+     {
+         WNDPROC originalWndProc = nullptr;

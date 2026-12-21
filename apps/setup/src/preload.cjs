@@ -19,7 +19,7 @@ contextBridge.exposeInMainWorld('optishadeSetup', Object.freeze({
   close: () => ipcRenderer.invoke('setup:close'),
   onProgress: (callback) => {
     ipcRenderer.removeAllListeners('setup:progress');
-    ipcRenderer.on('setup:progress', (event, progress) => callback({ done: Number(progress.done), total: Number(progress.total) }));
+    ipcRenderer.on('setup:progress', (event, progress) => callback({ done: Number(progress.done), total: Number(progress.total), phase: progress.phase === 'download' ? 'download' : 'copy', version: String(progress.version || '').slice(0, 20) }));
   },
 }));
 

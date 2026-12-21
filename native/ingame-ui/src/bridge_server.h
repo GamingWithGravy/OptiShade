@@ -18,6 +18,9 @@ namespace optishade::bridge
 	bool serve_screen(reshade::api::effect_runtime *runtime);
 	// From the runtime's screenshot event (worker thread).
 	void on_snapshot_saved(const char *path);
+
+	// The render target views made for running the effects before Fusion Engine draws the menu, let go with the swapchain.
+	void drop_early_views();
 	// The bridge, for a menu in this same add-on.
 	const OptiShadeEffectsBridge *bridge();
 }

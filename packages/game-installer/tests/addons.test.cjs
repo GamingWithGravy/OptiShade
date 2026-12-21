@@ -40,7 +40,7 @@ test('update check: a newer release with a GitHub digest is offered first; witho
   assert.equal(state.addons.find((item) => item.id === 'atmosphere').newer, false, 'no digest: not offered');
   const releases = await updates.releasesFor('glassFix', stateFile);
   assert.equal(releases[0].version, '9.0.0');
-  assert.equal(releases[1].version, '1.1.0', 'the pinned release stays as the fallback');
+  assert.equal(releases[1].version, '1.1.1', 'the newest pinned release stays as the fallback');
   assert.equal(await updates.installedVersion('glassFix', digest, { stateFile }), '9.0.0');
   assert.equal(await updates.installedVersion('glassFix', '411cfa6f51f8418860d85c8e9a6a10cfbc30b361d8c3115eb0c896dddfb31547', { stateFile }), '1.1.0');
 });
@@ -128,4 +128,41 @@ test('AtmosphereMod EFB app: copied, and removed later only where unchanged', as
   const removed = await atmosphere.removeEfbApp(record);
   assert.deepEqual(removed, { removed: 1, kept: 1 });
   assert.ok(fs.existsSync(path.join(community, 'atmospheremod-weather', 'manifest.json')));
+});
+
+test('AtmosphereMod 0.10 shaders: its cloud shader sets go in their own folders, extraction by manifest, developer off', async () => {
+  const root = tempDir('atmo-release-010');
+  const sim = tempDir('sim-010');
+  const data = tempDir('atmo-data-010');
+  fs.mkdirSync(path.join(root, 'installer'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'installer', 'manifest.json'), '{}');
+  // 0.10's extractor takes --manifest.
+  fs.writeFileSync(path.join(root, 'installer', 'extract_pak.py'), 'ap.add_argument("--manifest", type=Path)\n');
+  fs.mkdirSync(path.join(root, 'payload', 'shaders'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'payload', 'shaders', 'glow_lattice.cso'), 'its own');
+  fs.writeFileSync(path.join(root, 'payload', 'tunables.ini'), 'T1=1\n');
+  fs.mkdirSync(path.join(sim, 'Shaders'));
+  fs.writeFileSync(path.join(sim, 'Shaders', 'SHADERSPAK.abc.SM6.PC.PAK'), 'pak');
+  const calls = [];
+  const runImpl = async (command, args, { log, onLine }) => {
+    calls.push(args);
+    const work = path.join(data, 'work');
+    if (args.some((arg) => String(arg).endsWith('extract_pak.py'))) {
+      fs.mkdirSync(path.join(work, 'extracted'), { recursive: true });
+      fs.writeFileSync(path.join(work, 'extracted', 'index.csv'), 'crc32,entry,path\n1111,Sky,a\n');
+    } else {
+      for (const set of ['', 'sides', 'lights', 'full']) fs.mkdirSync(path.join(work, 'build', 'shaders', set), { recursive: true });
+      fs.writeFileSync(path.join(work, 'build', 'shaders', '1111.cso'), 'patched');
+      for (const set of ['sides', 'lights', 'full']) fs.writeFileSync(path.join(work, 'build', 'shaders', set, '1111.cso'), set);
+      onLine('OPTISHADE-FAILED 0');
+    }
+    log.write('ok\n');
+    return 0;
+  };
+  const result = await atmosphere.compileAtmosphereShaders({ release: { root, version: '0.10.0' }, simDir: sim, dataDir: data, runImpl });
+  assert.equal(result.patched, 4);
+  assert.ok(calls[0].includes('--manifest'), 'the extractor is given the manifest');
+  assert.ok(calls[1].some((arg) => /"developer": False/.test(String(arg))), 'developer mode off when the patcher has it');
+  for (const set of ['sides', 'lights', 'full']) assert.equal(fs.readFileSync(path.join(data, 'shaders', set, '1111.cso'), 'utf8'), set);
+  assert.ok(fs.existsSync(path.join(data, 'shaders', 'glow_lattice.cso')), 'the release\'s own shaders');
 });

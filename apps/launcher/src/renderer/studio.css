@@ -501,7 +501,7 @@ h2, h3, .surface-head h3 { font-family: "Bahnschrift", "Segoe UI", sans-serif; f
 }
 .os-keys-what { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .os-keys-what span { padding: 5px 10px; border-radius: 8px 3px 8px 3px; background: var(--os-card); border: 1px solid var(--os-line); font-size: 12px; color: var(--os-dim); }
-.os-today-head .button.coffee { border-radius: 12px 4px 12px 4px; }
+.os-today-head .button.coffee, .os-today-head .button.discord { border-radius: 12px 4px 12px 4px; }
 @media (max-width: 1280px) { .os-today { grid-template-columns: 1fr; } .os-keys-strip { grid-template-columns: 1fr; } .os-keys-what { justify-content: flex-start; } }
 
 /* A small lead-in above a card or dialog title: sentence case, Bahnschrift, orchid. */

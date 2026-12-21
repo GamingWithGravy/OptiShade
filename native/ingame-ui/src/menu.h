@@ -111,6 +111,7 @@ namespace optishade
 	void draw_effects(Menu &menu, Host &host);
 	void draw_editor(Menu &menu, Host &host);
 	void draw_settings(Menu &menu, Host &host);
+	void draw_setting_presets(Menu &menu, Host &host);
 	void draw_monitoring(Menu &menu, Host &host);
 	void draw_keybinds(Menu &menu, Host &host);
 	void draw_cockpit(Menu &menu, Host &host);

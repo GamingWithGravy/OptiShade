@@ -14,6 +14,7 @@ const path = require('node:path');
 
 const glassManifest = require('../../../components/glass-cockpit-fix/component.json');
 const atmosphereManifest = require('../../../components/atmosphere-mod/component.json');
+const toneMapperManifest = require('../../../components/fs24-tonemapper/component.json');
 const { t } = require('@optishade/i18n');
 
 const TIMEOUT_MS = 15_000;
@@ -36,6 +37,15 @@ const SOURCES = Object.freeze([
     asset: /^AtmosphereMod-[\d.]+\.zip$/i,
     pinned: atmosphereManifest.releases,
     toRelease: (tag, version, asset) => ({ version, tag, published: null, zip: asset, folder: `AtmosphereMod-${version}`, addon: { name: 'AtmosphereMod.addon64', sha256: null } }),
+  },
+  {
+    id: 'toneMapper',
+    name: 'FS24 Native Tonemapper by Lupo',
+    repo: 'SVitalini/FS24-Native-Tonemapper',
+    role: 'fs24-tonemapper',
+    asset: /^FS24_Native_Tonemapper_[\d.]+\.zip$/i,
+    pinned: toneMapperManifest.releases,
+    toRelease: (tag, version, asset) => ({ version, tag, published: null, zip: asset, folder: `FS24_Native_Tonemapper_${version}`, addon: { name: 'FS24NativeTonemapper.addon64', sha256: null } }),
   },
 ]);
 

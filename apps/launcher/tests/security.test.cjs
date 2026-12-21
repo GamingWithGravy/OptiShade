@@ -164,6 +164,11 @@ test('launcher settings: "start with neural rendering on" is off by default and 
   assert.equal((await settings.write({ neuralAtStart: true })).neuralAtStart, true);
   assert.equal((await settings.write({ checkUpdates: false })).neuralAtStart, true);
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).setupOnly, 'kept');
+  // The version that ran last and the patch notes already shown: strings only, cut short.
+  assert.equal((await settings.read()).lastVersion, '');
+  assert.equal((await settings.write({ lastVersion: '1.0.149', notesShownFor: '1.0.149' })).notesShownFor, '1.0.149');
+  assert.equal((await settings.write({ lastVersion: 42 })).lastVersion, '1.0.149');
+  assert.equal((await settings.write({ notesShownFor: 'x'.repeat(50) })).notesShownFor.length, 20);
 });
 
 test('performance page: only numbers and true/false from the game\'s benchmark file reach the window', () => {

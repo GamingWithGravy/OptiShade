@@ -7,6 +7,7 @@
 // handling and rendering; this DLL shares its ImGui context and allocator.
 #include "bridge_client.h"
 #include "menu.h"
+#include "perf_test.h"
 #include "benchmark.h"
 #include "headset_panels.h"
 #include "monitor.h"
@@ -453,6 +454,67 @@ extern "C" __declspec(dllexport) int __cdecl OptiShadeMenu_Frame()
 		if (goal[0] && frames == 300)
 			bench::request(static_cast<bench::Goal>(std::atoi(goal)));
 	}
+	// OPTISHADE_TEST_KEYS="<frame>:<vk>:<mods>": a shortcut pressed with real keyboard input at that frame (mods: 1 Ctrl,
+	// 2 Shift, 4 Alt), held for a few frames as a person presses it; the diagnostics say what the menu saw.
+	static char keysTest[64] = {};
+	static int keysFrame = -1, keysVk = 0, keysMods = 0;
+	if (frames == 1 && GetEnvironmentVariableA("OPTISHADE_TEST_KEYS", keysTest, sizeof(keysTest)))
+		sscanf_s(keysTest, "%d:%d:%d", &keysFrame, &keysVk, &keysMods);
+	// The test window brought in front first (Windows only lets a window in front from the thread that has input).
+	if (keysFrame > 0 && frames == keysFrame - 60)
+	{
+		struct Find { DWORD pid; HWND window; } find = { GetCurrentProcessId(), nullptr };
+		EnumWindows([](HWND window, LPARAM data) -> BOOL {
+			auto *f = reinterpret_cast<Find *>(data);
+			DWORD pid = 0;
+			GetWindowThreadProcessId(window, &pid);
+			if (pid == f->pid && IsWindowVisible(window) && !f->window)
+				f->window = window;
+			return TRUE;
+		}, reinterpret_cast<LPARAM>(&find));
+		if (find.window)
+		{
+			const DWORD front = GetWindowThreadProcessId(GetForegroundWindow(), nullptr);
+			const DWORD self = GetCurrentThreadId();
+			AttachThreadInput(front, self, TRUE);
+			SetForegroundWindow(find.window);
+			SetFocus(find.window);
+			AttachThreadInput(front, self, FALSE);
+		}
+	}
+	if (keysFrame > 0 && (frames == keysFrame || frames == keysFrame + 8))
+	{
+		const bool down = frames == keysFrame;
+		INPUT inputs[4] = {};
+		int count = 0;
+		const WORD mods[3] = { VK_CONTROL, VK_SHIFT, VK_MENU };
+		auto key = [&](WORD vk) { inputs[count].type = INPUT_KEYBOARD; inputs[count].ki.wVk = vk; inputs[count].ki.dwFlags = down ? 0 : KEYEVENTF_KEYUP; ++count; };
+		if (down)
+		{
+			for (int i = 0; i < 3; ++i) if (keysMods & (1 << i)) key(mods[i]);
+			key(static_cast<WORD>(keysVk));
+		}
+		else
+		{
+			key(static_cast<WORD>(keysVk));
+			for (int i = 0; i < 3; ++i) if (keysMods & (1 << i)) key(mods[i]);
+		}
+		// Only into this test window: never into whatever else is in front.
+		DWORD pid = 0;
+		GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+		const UINT sent = pid == GetCurrentProcessId() ? SendInput(static_cast<UINT>(count), inputs, sizeof(INPUT)) : 0;
+		char line[200];
+		std::snprintf(line, sizeof(line), "test keys %s: sent %u of %d, window in front %d", down ? "down" : "up", sent, count, pid == GetCurrentProcessId() ? 1 : 0);
+		diag::write(line);
+	}
+	if (keysFrame > 0 && frames > keysFrame && frames <= keysFrame + 8)
+	{
+		char line[200];
+		std::snprintf(line, sizeof(line), "test keys frame +%d: key %d down %d pressed %d, ctrl %d shift %d alt %d, snapshot key %u/%d%d%d, snapshot busy %d",
+			frames - keysFrame, keysVk, g_host.key_down(keysVk) ? 1 : 0, g_host.key_pressed(keysVk) ? 1 : 0, g_host.key_down(VK_CONTROL) ? 1 : 0, g_host.key_down(VK_SHIFT) ? 1 : 0, g_host.key_down(VK_MENU) ? 1 : 0,
+			g_menu.settings.snapshotKey.vk, g_menu.settings.snapshotKey.ctrl ? 1 : 0, g_menu.settings.snapshotKey.shift ? 1 : 0, g_menu.settings.snapshotKey.alt ? 1 : 0, g_menu.snapshot.busy() ? 1 : 0);
+		diag::write(line);
+	}
 	// OPTISHADE_TEST_FG="600:2;1200:4": the multiplier picked as the menu does, at those frames (0 = off; 100 and 101: neural rendering off and on; 300: a snapshot).
 	static char script[128] = {};
 	if (frames == 1)
@@ -463,6 +525,12 @@ extern "C" __declspec(dllexport) int __cdecl OptiShadeMenu_Frame()
 		if (sscanf_s(at, "%d:%d", &frame, &multiplier) == 2 && frame == frames)
 			if (const FusionLink *link = g_host.fusion())
 			{
+				// 400: the frame generation test, 401: Measure, as their buttons start them.
+				if (multiplier == 400 || multiplier == 401)
+				{
+					perftest::request(multiplier == 400 ? perftest::Kind::frames : perftest::Kind::measure);
+					continue;
+				}
 				// 300: a snapshot, as the snapshot key takes one.
 				if (multiplier == 300)
 				{

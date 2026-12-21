@@ -59,6 +59,10 @@ function requireTrustedRenderer(event) {
 
 // Gravy's donation page, opened in the user's browser from the Home page.
 const SUPPORT_URL = 'https://buymeacoffee.com/GamingWithGravy';
+// The OptiShade Discord's invite, fixed here: the page only asks for it to be opened.
+const DISCORD_URL = 'https://discord.gg/xKRRYmZBvW';
+// The FS24 Native Tonemapper's licence, shown before it is installed (its author's condition). Fixed here, never from the page.
+const TONE_MAPPER_LICENCE_URL = require('../../../../components/fs24-tonemapper/component.json').licenceUrl;
 
 const desktop = () => appSetup.createDesktop({
   shell,
@@ -92,6 +96,16 @@ function registerHandlers() {
   ipcMain.handle('launcher:open-support', async (event) => {
     requireTrustedRenderer(event);
     await shell.openExternal(SUPPORT_URL);
+    return { ok: true };
+  });
+  ipcMain.handle('launcher:open-tonemapper-licence', async (event) => {
+    requireTrustedRenderer(event);
+    await shell.openExternal(TONE_MAPPER_LICENCE_URL);
+    return { ok: true };
+  });
+  ipcMain.handle('launcher:open-discord', async (event) => {
+    requireTrustedRenderer(event);
+    await shell.openExternal(DISCORD_URL);
     return { ok: true };
   });
   ipcMain.handle('launcher:get-environment', (event) => {

@@ -10,8 +10,8 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '..', '..', 'components');
 const ids = fs.readdirSync(root).filter((name) => fs.existsSync(path.join(root, name, 'component.json')));
 
-test('component folders exist for the runtimes, the NVIDIA files and the two simulator add-ons', () => {
-  assert.deepEqual(ids.sort(), ['atmosphere-mod', 'effects-runtime', 'framegen-runtime', 'glass-cockpit-fix', 'neural-model', 'nvidia-runtime', 'upscaler-libraries', 'upscaling-runtime', 'dlssg-compat', 'nvapi-sdk', 'nr-feeder'].sort());
+test('component folders exist for the runtimes, the NVIDIA files and the simulator add-ons', () => {
+  assert.deepEqual(ids.sort(), ['atmosphere-mod', 'effects-runtime', 'framegen-runtime', 'glass-cockpit-fix', 'neural-model', 'nvidia-runtime', 'upscaler-libraries', 'upscaling-runtime', 'dlssg-compat', 'nvapi-sdk', 'nr-feeder', 'fs24-tonemapper'].sort());
 });
 
 for (const id of ids) {

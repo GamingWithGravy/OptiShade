@@ -11,7 +11,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { BrowserWindow, ipcMain, shell } = require('electron');
 const setup = require('@optishade/app-setup');
-const { createInstaller, createNvidiaSettings, isGameRunning, atmosphere } = require('@optishade/game-installer');
+const { createInstaller, createNvidiaSettings, isGameRunning, atmosphere, toneMapper } = require('@optishade/game-installer');
 const { queryValue } = require('@optishade/win-registry');
 const { t } = require('@optishade/i18n');
 
@@ -79,6 +79,8 @@ function startUninstaller({ app, installDir: startedFrom, localPaths, systemTemp
         const result = receipt.exeName && (await isGameRunning(path.join(receipt.exeDir, receipt.exeName)))
           ? { status: 'failed', error: t('The game is running. Close it and try again.') }
           : await installer.uninstall({ gameKey: receipt.gameKey, keepSettings: Boolean(keepSettings) });
+        // FS24 Native Tonemapper OptiShade installed goes too (its settings and presets stay).
+        if (!['failed', 'unavailable'].includes(result.status) && receipt.exeDir) await toneMapper.removeToneMapper({ exeDir: receipt.exeDir, keepSettings: true }).catch(() => null);
         games.push({ name: receipt.gameName, status: result.status, removed: result.removed?.length || 0, kept: (result.kept || []).map((item) => item.path), restored: result.restored || [], notPutBack: (result.notPutBack || []).map((item) => item.path), gameGone: Boolean(result.gameGone), needsAdmin: Boolean(result.needsAdmin), error: result.error || null });
       }
       const unfinished = games.filter((game) => ['failed', 'unavailable'].includes(game.status));

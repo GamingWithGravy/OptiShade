@@ -262,6 +262,7 @@
       if (action.action === 'release') return t('You\'ve changed this look, so it stays in the game folder as your own.');
       if (action.action === 'remove') return t('{file} is removed from the game\'s Looks folder.', { file: look.file });
       if (action.action === 'create') return t('{file} is added to the game\'s Looks folder.', { file: look.file });
+      if (action.action === 'replace') return t('Your own copy of {file} is backed up and the included look goes in its place. Removing the look puts yours back.', { file: look.file });
       return t('{file} is already there and stays as it is.', { file: look.file });
     };
     const body = `

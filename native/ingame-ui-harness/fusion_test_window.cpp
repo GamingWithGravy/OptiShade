@@ -10,6 +10,7 @@
 #include <dxgi.h>
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
+#include <string>
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
@@ -219,6 +220,40 @@ int main(int argc, char **argv)
 	ID3D11RenderTargetView *target = nullptr;
 	device->CreateRenderTargetView(backBuffer, nullptr, &target);
 
+	// OPTISHADE_TEST_SECOND=1: a second, smaller window of the game with a picture of its own (a sim's window moved to
+	// another display), drawn and saved too as <output>-second.png.
+	HWND second = nullptr;
+	IDXGISwapChain *secondChain = nullptr;
+	ID3D11Texture2D *secondBuffer = nullptr;
+	ID3D11RenderTargetView *secondTarget = nullptr;
+	if (GetEnvironmentVariableA("OPTISHADE_TEST_SECOND", nullptr, 0) > 0)
+	{
+		RECT area = { 0, 0, 640, 400 };
+		AdjustWindowRect(&area, WS_OVERLAPPEDWINDOW, FALSE);
+		second = CreateWindowW(wc.lpszClassName, L"OptiShade Fusion Engine test: second window", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+			CW_USEDEFAULT, CW_USEDEFAULT, area.right - area.left, area.bottom - area.top, nullptr, nullptr, wc.hInstance, nullptr);
+		IDXGIDevice *dxgiDevice = nullptr;
+		IDXGIAdapter *adapter = nullptr;
+		IDXGIFactory *factory = nullptr;
+		if (SUCCEEDED(device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void **>(&dxgiDevice))) && SUCCEEDED(dxgiDevice->GetAdapter(&adapter)) &&
+			SUCCEEDED(adapter->GetParent(__uuidof(IDXGIFactory), reinterpret_cast<void **>(&factory))))
+		{
+			DXGI_SWAP_CHAIN_DESC sd2 = sd;
+			sd2.BufferDesc.Width = 640;
+			sd2.BufferDesc.Height = 400;
+			sd2.OutputWindow = second;
+			if (SUCCEEDED(factory->CreateSwapChain(device, &sd2, &secondChain)))
+			{
+				secondChain->GetBuffer(0, __uuidof(ID3D11Texture2D), reinterpret_cast<void **>(&secondBuffer));
+				device->CreateRenderTargetView(secondBuffer, nullptr, &secondTarget);
+				std::printf("second window made\n");
+			}
+		}
+		if (factory) factory->Release();
+		if (adapter) adapter->Release();
+		if (dxgiDevice) dxgiDevice->Release();
+	}
+
 	int frame = 0;
 	bool saved = false;
 	char sticks[8] = {};
@@ -236,6 +271,13 @@ int main(int argc, char **argv)
 		context->OMSetRenderTargets(1, &target, nullptr);
 		context->ClearRenderTargetView(target, colour);
 		swapChain->Present(1, 0);
+		if (secondChain)
+		{
+			const float other[4] = { 0.25f, 0.4f, 0.3f, 1.0f };
+			context->OMSetRenderTargets(1, &secondTarget, nullptr);
+			context->ClearRenderTargetView(secondTarget, other);
+			secondChain->Present(0, 0);
+		}
 		// As games do: the library from the start, the devices later
 		if (frame == 1 && stickFrame >= 0)
 			LoadLibraryW(L"dinput8.dll");
@@ -247,6 +289,12 @@ int main(int argc, char **argv)
 		{
 			saved = save_png(device, context, backBuffer, output);
 			std::printf(saved ? "saved %s\n" : "couldn't save %s\n", output);
+			if (secondBuffer)
+			{
+				const std::string name = std::string(output) + "-second.png";
+				std::printf(save_png(device, context, secondBuffer, name.c_str()) ? "saved %s\n" : "couldn't save %s\n", name.c_str());
+				DestroyWindow(second);
+			}
 			DestroyWindow(window);
 		}
 	}

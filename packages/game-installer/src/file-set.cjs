@@ -163,9 +163,12 @@ function fusionConfig({ optimfgRoute, vulkanPresent = false, ownEffects, nvidia 
   // Neural rendering starts off, as the install says, until the player turns it on (the menu saves that, and "Start
   // with neural rendering on" turns it on at each start). Written out because the neural feed add-on fills in
   // Enabled=true when the key is missing, which turned it on from the second start in games without DLSS.
-  lines.push('[DlssNr]', 'WhitePointSource=3', 'Enabled=false', ...(feedStandsBy ? ['FeedStandsBy=true'] : []), '');
-  // X-Plane 12's own depth and camera (experimental).
-  if (xplane) lines.push('[XPlane]', 'Depth=true', '');
+  // Power: Balanced (75% of the card's own limit) while neural rendering runs, until the player picks another level in
+  // the menu or keeps a Best settings result (both are kept on update, like Enabled).
+  lines.push('[DlssNr]', 'WhitePointSource=3', 'Enabled=false', 'CoolTarget=75', ...(feedStandsBy ? ['FeedStandsBy=true'] : []), '');
+  // X-Plane 12's own depth and camera, ready; its depth and motion in use only once the player turns them on (with frame
+  // generation, fast camera moves tore the aircraft's edges). The menu's switch keeps the player's choice.
+  if (xplane) lines.push('[XPlane]', 'Depth=true', 'Feed=false', '');
   // No online version check from inside the game: OptiShade checks for updates itself.
   lines.push('[Hotfix]', 'CheckForUpdate=false', '');
   const libraries = [];
@@ -188,11 +191,11 @@ function fusionConfig({ optimfgRoute, vulkanPresent = false, ownEffects, nvidia 
 
 // Keys OptiShade sets in some installs only: in the others they go back to Fusion Engine's default.
 const FUSION_OPTIONAL = [
-  ['FrameGen', 'VulkanPresent'], ['FrameGen', 'Enabled'], ['FrameGen', 'FGInput'], ['FrameGen', 'FGOutput'], ['DLSSG', 'AdaMfgUnlock'], ['FSR', 'FsrAgilitySDKUpgrade'], ['DlssNr', 'FeedStandsBy'], ['XPlane', 'Depth'], ['XPlane', 'Feed'],
+  ['FrameGen', 'VulkanPresent'], ['FrameGen', 'Enabled'], ['FrameGen', 'FGInput'], ['FrameGen', 'FGOutput'], ['DLSSG', 'AdaMfgUnlock'], ['FSR', 'FsrAgilitySDKUpgrade'], ['DlssNr', 'FeedStandsBy'], ['XPlane', 'Depth'], ['XPlane', 'Feed'], ['XPlane', 'Jitter'], ['XPlane', 'Fsr'],
   ...['NvngxFeaturePath', 'XeSSPath', 'XeFGPath', 'XeLLPath', 'XeSSDx11Path', 'FfxDx12Path', 'FfxDx12SRPath', 'FfxDx12FGPath', 'FfxDx12RRPath', 'FfxDx12RCPath', 'FfxVkPath'].map((key) => ['Libraries', key]),
 ];
 // The user's once they have changed it in the menu.
-const FUSION_USERS = new Set(['DlssNr.WhitePointSource', 'DlssNr.Enabled', 'FrameGen.Enabled']);
+const FUSION_USERS = new Set(['DlssNr.WhitePointSource', 'DlssNr.Enabled', 'FrameGen.Enabled', 'XPlane.Feed', 'DlssNr.CoolTarget']);
 
 // An update keeps what the user set in the menu (neural rendering's look and strength, the upscaler, frame generation)
 // and brings only OptiShade's own keys up to date.
@@ -210,7 +213,7 @@ function fusionSettings(text) {
     const users = FUSION_USERS.has(name);
     return { section: own, key, update: (current) => (users && current !== null && current !== '' && current !== 'auto' ? current : value) };
   });
-  const reset = FUSION_OPTIONAL.filter(([own, key]) => !wanted.has(`${own}.${key}`) && !(own === 'XPlane' && key === 'Feed' && wanted.has('XPlane.Depth')))
+  const reset = FUSION_OPTIONAL.filter(([own, key]) => !wanted.has(`${own}.${key}`) && !(own === 'XPlane' && (key === 'Feed' || key === 'Jitter' || key === 'Fsr') && wanted.has('XPlane.Depth')))
     .map(([own, key]) => ({ section: own, key, update: (current) => (current === null ? null : 'auto') }));
   return [...set, ...reset];
 }
@@ -427,6 +430,10 @@ function buildFileSet(plan, { runtimesDir, fetchedPacksDir, framegenPath, cockpi
   if (neuralFeed) {
     files.push(runtimeFile(`${OPTISHADE_DIR}/OptiShadeNeuralFeed.addon64`, path.join(runtimesDir, 'nr-feeder', 'OptiShadeNeuralFeed.addon64'), 'neural-feed'));
     files.push(runtimeFile(`${OPTISHADE_DIR}/Shaders/OptiShade/DLSS5_Feed.fx`, path.join(runtimesDir, 'nr-feeder', 'DLSS5_Feed.fx'), 'neural-feed'));
+  }
+  // Looks in HDR10: OptiShade's own effect, run around the look by the menu (empty on SDR pictures).
+  if (!plan.sharedEffects && withEffects && fs.existsSync(path.join(runtimesDir, 'ingame-ui', 'OptiShade_HDR10.fx'))) {
+    files.push(runtimeFile(`${OPTISHADE_DIR}/Shaders/OptiShade/OptiShade_HDR10.fx`, path.join(runtimesDir, 'ingame-ui', 'OptiShade_HDR10.fx'), 'hdr10-steps'));
   }
   if (!plan.sharedEffects && withEffects) {
     // AtmosphereMod by tomwhoca (MSFS 2024): its add-on beside OptiShade's, and the settings it reads.

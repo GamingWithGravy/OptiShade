@@ -1,0 +1,70 @@
+{
+  "id": "fs24-tonemapper",
+  "displayName": "FS24 Native Tonemapper by Lupo",
+  "role": "Replaces the tone mapping of Microsoft Flight Simulator 2024 inside its own tone-mapping shader (Natural eye, Film, HDR10, custom curve), controlled from an app in the in-sim EFB tablet. An effects runtime add-on that sits beside FlightSimulator2024.exe with its settings, presets and prepared shader cache.",
+  "attribution": "FS24 Native Tonemapper by Lupo",
+  "attributionUrl": "https://github.com/SVitalini/FS24-Native-Tonemapper",
+  "licenceUrl": "https://github.com/SVitalini/FS24-Native-Tonemapper/blob/main/LICENSE.md",
+  "upstream": {
+    "project": "FS24 Native Tonemapper",
+    "author": "Lupo",
+    "repository": "https://github.com/SVitalini/FS24-Native-Tonemapper.git",
+    "tag": "v1.1.3",
+    "commit": "bd3573d32eed01b79e150bf68806b2e8ccffa915",
+    "licence": "Proprietary (PolyForm Strict 1.0.0) with the author's additional permission for installation through OptiShade (see LICENSE.md). Third-party parts keep their own licences (in the release, FS24NativeTonemapper/licenses)."
+  },
+  "permission": {
+    "text": "The author lets OptiShade download the official release from his GitHub releases, check and unpack it, copy its files to the places its README names, run its own tools (the shader preparation), update it and remove it, on a user's PC at that user's request (LICENSE.md, \"Additional permission: installation through OptiShade\"). On 2026-12-20 he also agreed that OptiShade carries out the install steps itself instead of running his installer script.",
+    "conditions": [
+      "Files installed exactly as released; OptiShade adds no files of its own to the add-on",
+      "Every package from the author's GitHub release page; never in OptiShade's own downloads",
+      "Free for the user",
+      "Named as FS24 Native Tonemapper by Lupo (his name in OptiShade, at the owner's request), with its licence linked in the install review",
+      "Never presented as part of OptiShade"
+    ]
+  },
+  "build": {
+    "status": "pinned-binary",
+    "outputs": [
+      "FS24NativeTonemapper.addon64"
+    ],
+    "artifacts": []
+  },
+  "distribution": "fetch-from-author",
+  "releases": [
+    {
+      "version": "1.1.3",
+      "tag": "v1.1.3",
+      "published": "2026-12-19",
+      "zip": {
+        "name": "FS24_Native_Tonemapper_1.1.3.zip",
+        "url": "https://github.com/SVitalini/FS24-Native-Tonemapper/releases/download/v1.1.3/FS24_Native_Tonemapper_1.1.3.zip",
+        "bytes": 953637,
+        "sha256": "ee4f41e0ca4c496a069d1fb653d3e8d705847bae559ab0a80c3f7368dd494010"
+      },
+      "folder": "FS24_Native_Tonemapper_1.1.3",
+      "addon": {
+        "name": "FS24NativeTonemapper.addon64",
+        "sha256": "996f9c4c03bb546aa708f7366660017b44556d773e37f4528529cfc5ed3adec4"
+      },
+      "prepareTool": {
+        "path": "FS24NativeTonemapper/Tools/PrepareShaders.exe",
+        "sha256": "59238b9af89880bd32433ff37097769ea91195f6cd93139ca5a1d71311f989b7"
+      }
+    }
+  ],
+  "optishadeChanges": [
+    {
+      "id": "unmodified",
+      "kind": "none",
+      "summary": "Official release, unchanged, checked against the SHA-256 GitHub publishes for it. OptiShade carries out the steps of its installer itself (OPTISHADE.md in the author's repository) and runs its PrepareShaders.exe."
+    }
+  ],
+  "source": "official-release-binary",
+  "integration": {
+    "game": "FlightSimulator2024.exe",
+    "needs": "OptiShade's effects runtime (Image Effects, or add-ons only)",
+    "installedAs": "FS24NativeTonemapper.addon64 and FS24NativeTonemapper\\ beside FlightSimulator2024.exe; fs24-native-tonemapper in the Community folder",
+    "prepare": "FS24NativeTonemapper\\Tools\\PrepareShaders.exe \"<game folder>\" \"<game folder>\", with the sim closed, at install and after each sim update"
+  }
+}

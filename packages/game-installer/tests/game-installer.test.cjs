@@ -199,7 +199,11 @@ test('an update keeps what the user set in the menu and brings OptiShade\'s own 
   const users = '[DlssNr]\r\nEnabled=true\r\nStyle=1\r\nIntensity=0.55\r\nWhitePointSource=1\r\n[Plugins]\r\nLoadReShade=false\r\nLoadAsiPlugins=true\r\n[FrameGen]\r\nVulkanPresent=true\r\nFGInput=upscaler\r\nEnabled=true\r\n[Upscalers]\r\nDx12Upscaler=dlss\r\n';
   const kept = applyIniSettings(users, fusion({ optimfg: false, imageEffects: true }).settings);
   for (const line of ['Style=1', 'Intensity=0.55', 'WhitePointSource=1', 'Dx12Upscaler=dlss', 'LoadReShade=true', 'LoadAsiPlugins=false', 'VulkanPresent=auto', 'FGInput=auto']) assert.ok(kept.split('\r\n').includes(line), line);
-  assert.match(kept, /\[DlssNr\]\r\nEnabled=true/);
+  assert.match(kept, /\[DlssNr\]\r\n(?:CoolTarget=75\r\n)?Enabled=true/);
+  // Power: Balanced (75%) where the player never set it; their own level (Off too) is kept.
+  assert.ok(kept.split('\r\n').includes('CoolTarget=75'));
+  assert.match(applyIniSettings('[DlssNr]\r\nCoolTarget=0\r\n', fusion({ optimfg: false, imageEffects: true }).settings), /CoolTarget=0/);
+  assert.match(applyIniSettings('[DlssNr]\r\nCoolTarget=55\r\n', fusion({ optimfg: false, imageEffects: true }).settings), /CoolTarget=55/);
   assert.match(applyIniSettings('[DlssNr]\r\nWhitePointSource=auto\r\n', fusion({ optimfg: false, imageEffects: true }).settings), /WhitePointSource=3/);
   // Neural rendering: set off only where the game has no choice yet (the player's "true" above is kept).
   assert.match(applyIniSettings('[DlssNr]\r\nWhitePointSource=3\r\n', fusion({ optimfg: false, imageEffects: true }).settings), /Enabled=false/);
@@ -651,4 +655,101 @@ test('file set: FS24 Native Tonemapper is named for the effects runtime, and wit
   // The user's own effects mod loads it from the game folder already: nothing of OptiShade's is named.
   const shared = buildFileSet({ ...plan, sharedEffects: true, toneMapper: { file: 'FS24NativeTonemapper.addon64' } }, { runtimesDir: fakeRuntimes(), components: { optimfg: false } });
   assert.equal(shared.some((file) => /GameFolderAddons/.test(String(file.content || ''))), false);
+});
+
+test('a part whose file was already there, the very same, shows as in the game (the neural model an earlier install left)', () => {
+  const { applyReceiptOwnership } = require('../src/ownership.cjs');
+  const base = { schemaVersion: 1, installedAt: '2026-12-18T00:00:00Z', loader: 'dxgi.dll', files: [{ path: 'dxgi.dll', kind: 'runtime', role: 'loader', sha256: 'a', size: 1 }] };
+  const game = { name: 'Game', loaders: { slots: [], companions: [] } };
+  assert.equal(applyReceiptOwnership(game, base).installed.dlss5, false);
+  // Recorded now: which part each file found already there belongs to.
+  assert.equal(applyReceiptOwnership(game, { ...base, alreadyThere: ['nvngx_dlssnr.dll'], alreadyThereRoles: { 'nvngx_dlssnr.dll': 'dlss5-file' } }).installed.dlss5, true);
+  // Installs from before that: the model is known by its name.
+  assert.equal(applyReceiptOwnership(game, { ...base, alreadyThere: ['nvngx_dlssnr.dll'] }).installed.dlss5, true);
+  // Another file already there doesn't make the model count.
+  assert.equal(applyReceiptOwnership(game, { ...base, alreadyThere: ['readme.txt'] }).installed.dlss5, false);
+});
+
+test('DLSS files another tool swapped: set aside with their backups, the game\'s own back, all as it was after removal', async () => {
+  const dlssSwaps = require('../src/dlss-swaps.cjs');
+  const { exeDir, installer, files, request } = setup();
+  fs.writeFileSync(path.join(exeDir, 'nvngx_dlss.dll'), 'swapped by another tool');
+  fs.writeFileSync(path.join(exeDir, 'nvngx_dlss.dll.dlsss'), 'the game\'s own DLSS');
+  // A swap inside OptiShade's own folder is left to OptiShade's update; one with the same content isn't a swap.
+  fs.mkdirSync(path.join(exeDir, 'OptiShade'), { recursive: true });
+  fs.writeFileSync(path.join(exeDir, 'OptiShade', 'nvngx_dlssg.dll'), 'x');
+  fs.writeFileSync(path.join(exeDir, 'OptiShade', 'nvngx_dlssg.dll.dlsss'), 'y');
+  fs.writeFileSync(path.join(exeDir, 'nvngx_dlssd.dll'), 'same');
+  fs.writeFileSync(path.join(exeDir, 'nvngx_dlssd.dll.dlsss'), 'same');
+  const swaps = await dlssSwaps.findSwappedDlss(exeDir);
+  assert.deepEqual(swaps, [{ path: 'nvngx_dlss.dll', backup: 'nvngx_dlss.dll.dlsss' }]);
+  fs.rmSync(path.join(exeDir, 'OptiShade'), { recursive: true, force: true });
+
+  const originals = await dlssSwaps.originalsToRestore(exeDir, swaps, tempDir('originals'));
+  const setAside = swaps.flatMap((swap) => [swap.path, swap.backup]);
+  const result = await installer.install({ ...request, files: [...files, ...originals], setAside });
+  assert.equal(result.status, 'installed', result.error);
+  assert.equal(fs.readFileSync(path.join(exeDir, 'nvngx_dlss.dll'), 'utf8'), 'the game\'s own DLSS');
+  assert.ok(!fs.existsSync(path.join(exeDir, 'nvngx_dlss.dll.dlsss')), 'the backup is set aside');
+  assert.equal((await dlssSwaps.findSwappedDlss(exeDir)).length, 0);
+
+  // An update with nothing swapped any more keeps the game's own file as part of the install.
+  const receipt = await installer.readReceipt('game1');
+  const carried = receipt.files.filter((file) => file.role === dlssSwaps.DLSS_ORIGINAL_ROLE).map((file) => ({ ...file, carried: true }));
+  assert.equal(carried.length, 1);
+  const again = await installer.install({ ...request, files: [...files, ...carried] });
+  assert.equal(again.status === 'installed' || again.status === 'unchanged', true, again.error);
+  assert.equal(fs.readFileSync(path.join(exeDir, 'nvngx_dlss.dll'), 'utf8'), 'the game\'s own DLSS');
+
+  const removed = await installer.uninstall({ gameKey: 'game1' });
+  assert.equal(removed.status, 'uninstalled', removed.error);
+  assert.equal(fs.readFileSync(path.join(exeDir, 'nvngx_dlss.dll'), 'utf8'), 'swapped by another tool');
+  assert.equal(fs.readFileSync(path.join(exeDir, 'nvngx_dlss.dll.dlsss'), 'utf8'), 'the game\'s own DLSS');
+});
+
+test('adding an included look again: a deleted copy comes back; one of the user\'s own is backed up and put back on removal', async () => {
+  const { exeDir, installer, files, request } = setup();
+  const look = files.find((file) => file.role === 'included-look:fusion-cinema');
+  assert.ok(look, 'the file set has Fusion Cinema');
+  const target = path.join(exeDir, ...look.path.split('/'));
+
+  // The user's own file under that name, before OptiShade: kept as theirs unless they add the look.
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, 'my own version');
+  let result = await installer.install(request);
+  assert.equal(result.status, 'installed', result.error);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'my own version');
+  let receipt = await installer.readReceipt('game1');
+  assert.ok(!receipt.files.some((file) => file.role === 'included-look:fusion-cinema'), 'not recorded while it is theirs');
+
+  // Added by name: theirs is backed up, the included look goes in and is recorded.
+  result = await installer.install({ ...request, restoreLooks: [look.path] });
+  assert.equal(result.status === 'installed' || result.status === 'unchanged', true, result.error);
+  assert.notEqual(fs.readFileSync(target, 'utf8'), 'my own version');
+  receipt = await installer.readReceipt('game1');
+  assert.ok(receipt.files.some((file) => file.role === 'included-look:fusion-cinema'));
+
+  // Deleted by the user: an update leaves it deleted, adding it by name brings it back.
+  fs.rmSync(target);
+  await installer.install(request);
+  assert.ok(!fs.existsSync(target));
+  await installer.install({ ...request, restoreLooks: [look.path] });
+  assert.ok(fs.existsSync(target));
+
+  // Removing OptiShade puts the user's own version back.
+  const removed = await installer.uninstall({ gameKey: 'game1' });
+  assert.equal(removed.status, 'uninstalled', removed.error);
+  assert.equal(fs.readFileSync(target, 'utf8'), 'my own version');
+});
+
+test('a file identical to an included look, already there, is taken as that look', async () => {
+  const { exeDir, installer, files, request } = setup();
+  const look = files.find((file) => file.role === 'included-look:fusion-cinema');
+  const target = path.join(exeDir, ...look.path.split('/'));
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, look.content);
+  const result = await installer.install(request);
+  assert.equal(result.status, 'installed', result.error);
+  const receipt = await installer.readReceipt('game1');
+  assert.ok(receipt.files.some((file) => file.role === 'included-look:fusion-cinema'));
 });

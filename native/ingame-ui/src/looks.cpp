@@ -43,8 +43,15 @@ namespace optishade
 
 	std::filesystem::path looks_folder(const Menu &menu, Effects &effects)
 	{
+		// The game's Looks folder, where the launcher puts every look. The look in use can be elsewhere (one from an
+		// older install, or one that was deleted): then its own folder was listed instead and the looks the player
+		// added never showed up.
+		const std::filesystem::path looks = menu.settings.folder / L"Looks";
+		std::error_code ec;
+		if (std::filesystem::is_directory(looks, ec))
+			return looks;
 		const std::filesystem::path look = current_look(effects);
-		return look.has_parent_path() ? look.parent_path() : menu.settings.folder / L"Looks";
+		return look.has_parent_path() ? look.parent_path() : looks;
 	}
 
 	std::vector<std::filesystem::path> list_looks(const std::filesystem::path &folder)
@@ -249,7 +256,7 @@ namespace optishade
 			return;
 		if (!effects.available())
 		{
-			toast::show(toast::Kind::problem, tr("Snapshots need Image Effects"), tr("Add Image Effects to this game in the launcher."));
+			toast::show(toast::Kind::problem, tr("Snapshots need Image Effects"), tr("Add Image Effects to this game in the launcher."), true);
 			return;
 		}
 		_waiting = true;
@@ -276,9 +283,9 @@ namespace optishade
 			{
 				_waiting = false;
 				if (link->get("snap.state") == "saved")
-					toast::show(toast::Kind::success, tr("Snapshot saved"), std::filesystem::u8path(link->get("snap.path")).filename().u8string());
+					toast::show(toast::Kind::success, tr("Snapshot saved"), std::filesystem::u8path(link->get("snap.path")).filename().u8string(), true);
 				else
-					toast::show(toast::Kind::problem, tr("Snapshot not saved"), tr("Couldn't save the picture. Check that the game folder isn't read-only."));
+					toast::show(toast::Kind::problem, tr("Snapshot not saved"), tr("Couldn't save the picture. Check that the game folder isn't read-only."), true);
 				return;
 			}
 		}
@@ -286,16 +293,16 @@ namespace optishade
 		{
 			_waiting = false;
 			if (effects.snapshot_state() == SnapshotState::saved)
-				toast::show(toast::Kind::success, tr("Snapshot saved"), std::filesystem::u8path(effects.snapshot_path()).filename().u8string());
+				toast::show(toast::Kind::success, tr("Snapshot saved"), std::filesystem::u8path(effects.snapshot_path()).filename().u8string(), true);
 			else
-				toast::show(toast::Kind::problem, tr("Snapshot not saved"), tr("Couldn't save the picture. Check that the game folder isn't read-only."));
+				toast::show(toast::Kind::problem, tr("Snapshot not saved"), tr("Couldn't save the picture. Check that the game folder isn't read-only."), true);
 			return;
 		}
 		// Large or HDR pictures take a moment to write; give up after 20 seconds.
 		if (std::chrono::steady_clock::now() - _started > std::chrono::seconds(20))
 		{
 			_waiting = false;
-			toast::show(toast::Kind::problem, tr("Snapshot not saved"), tr("Couldn't save the picture. Check that the game folder isn't read-only."));
+			toast::show(toast::Kind::problem, tr("Snapshot not saved"), tr("Couldn't save the picture. Check that the game folder isn't read-only."), true);
 		}
 	}
 }

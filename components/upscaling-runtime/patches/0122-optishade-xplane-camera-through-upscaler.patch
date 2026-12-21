@@ -1,0 +1,67 @@
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index 5172762f..0cc60202 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -178,6 +178,8 @@ std::vector<std::pair<uint64_t, Live>> oldLives;
+ VkImage liveImage = VK_NULL_HANDLE;
+ OptiShadeXPlaneFrame current;
+ bool currentValid = false, feedWas = false, freshStart = true, inCockpit = false;
++// The frame whose depth and motion were given last (for the camera frame generation is told).
++uint64_t givenNumber = ~0ull;
+ // OptiShade (only noted): the drawn camera's X-Plane frame against the one before, frame by frame.
+ int drawnCycleBefore = -1;
+ uint64_t drawnInStep = 0, drawnRepeated = 0, drawnSkipped = 0;
+@@ -2244,7 +2246,8 @@ bool OptiShadeXPlane::FrameCamera(float position[3], float up[3], float right[3]
+                                   float& aspect, float& nearMetres)
+ {
+     std::scoped_lock guard(lock);
+-    if (!currentValid || !Config::Instance()->XPlaneFgCamera.value_or_default())
++    // Only for the frame whose depth and motion were just given (in either way they reach frame generation).
++    if (!currentValid || givenNumber != current.number || !Config::Instance()->XPlaneFgCamera.value_or_default())
+         return false;
+     const auto& v = current.now.view; // world to eye; its rows are the eye's axes in the world
+     const auto& p = current.now.projection;
+@@ -2275,6 +2278,7 @@ bool OptiShadeXPlane::Inputs(ID3D12GraphicsCommandList* commands, bool inverted,
+     width = current.width;
+     height = current.height;
+     jumped = current.jumped;
++    givenNumber = current.number;
+     ++given;
+     return true;
+ }
+diff --git a/OptiScaler/inputs/FG/Upscaler_Inputs_Dx12.cpp b/OptiScaler/inputs/FG/Upscaler_Inputs_Dx12.cpp
+index 8f3a35c2..38313fdb 100644
+--- a/OptiScaler/inputs/FG/Upscaler_Inputs_Dx12.cpp
++++ b/OptiScaler/inputs/FG/Upscaler_Inputs_Dx12.cpp
+@@ -5,6 +5,7 @@
+ #include "shaders/depth_scale/DS_Dx12.h"
+ #include "MathUtils.h"
+ #include <misc/optishade_view.h>
++#include <misc/optishade_xplane.h>
+ 
+ using namespace OptiMath;
+ static DS_Dx12* DepthScale = nullptr;
+@@ -134,6 +135,23 @@ void UpscalerInputsDx12::UpscaleStart(ID3D12GraphicsCommandList* InCmdList, NVSD
+ 
+     auto aspectRatio = (float) feature->DisplayWidth() / (float) feature->DisplayHeight();
+     fg->SetCameraValues(cameraNear, cameraFar, cameraVFov, aspectRatio, meterFactor);
++    // OptiShade: X-Plane's depth and motion were put in this call's place (just before): its own camera goes with them.
++    {
++        float position[3] {}, up[3] {}, right[3] {}, forward[3] {}, vFov = 0.0f, aspect = 0.0f, nearMetres = 0.0f;
++        if (OptiShadeXPlane::FrameCamera(position, up, right, forward, vFov, aspect, nearMetres))
++        {
++            fg->SetCameraData(position, up, right, forward);
++            fg->SetCameraValues(nearMetres, 100000.0f, vFov, aspect, meterFactor);
++            static bool told = false;
++            if (!told)
++            {
++                told = true;
++                LOG_WARN("Frame generation is given X-Plane's camera (through the upscaler): {:.1f} degrees high, "
++                         "{:.3f} wide for 1 high, nearest {:.3f} m",
++                         vFov * 57.29578f, aspect, nearMetres);
++            }
++        }
++    }
+     fg->SetFrameTimeDelta(State::Instance().lastFGFrameTime);
+     fg->SetMVScale(mvScaleX, mvScaleY);
+     fg->SetJitter(jitterX, jitterY);

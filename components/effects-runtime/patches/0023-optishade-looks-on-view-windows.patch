@@ -1,0 +1,85 @@
+diff --git a/source/dxgi/dxgi.cpp b/source/dxgi/dxgi.cpp
+index 7a0ab345..b2e1240e 100644
+--- a/source/dxgi/dxgi.cpp
++++ b/source/dxgi/dxgi.cpp
+@@ -12,6 +12,9 @@
+ #include "com_utils.hpp"
+ #include "hook_manager.hpp"
+ #include "addon_manager.hpp"
++#include <algorithm>
++#include <mutex>
++#include <vector>
+ 
+ extern bool is_windows7();
+ 
+@@ -424,10 +427,49 @@ static bool is_hidden_host(HWND window)
+ // them a second time on the game's device for the other window (Microsoft Flight Simulator 2024's pop-out panels froze
+ // the game). The same rule as Fusion Engine's (OptiShadeSecondWindow).
+ static HWND s_optishade_game_window = nullptr;
++
++// OptiShade: Microsoft Flight Simulator's extra views of the world on other displays (its own multi-monitor windows,
++// "WINDOW 1" and so on) get the look too: an effects runtime is made for them that only runs the look, as OptiShade's
++// add-ons leave such runtimes alone (OptiShadeIsExtraView). Its pop-out panels (glass cockpits, maps, ATC: an empty
++// title, "(Custom)" or the panel's name, also what tools streaming panels use) never get one. The sim gives all its
++// windows the class AceApp.
++static std::mutex s_optishade_view_mutex;
++static std::vector<HWND> s_optishade_view_windows;
++static bool is_view_window(HWND window)
++{
++	WCHAR name[32] = L"", title[128] = L"";
++	return window != nullptr && GetClassNameW(window, name, ARRAYSIZE(name)) != 0 && wcscmp(name, L"AceApp") == 0 &&
++		GetWindowTextW(window, title, ARRAYSIZE(title)) > 0 && wcsstr(title, L"WINDOW") != nullptr &&
++		wcsstr(title, L"Microsoft Flight Simulator") == nullptr;
++}
++static bool known_view_window(HWND window)
++{
++	const std::lock_guard<std::mutex> lock(s_optishade_view_mutex);
++	return std::find(s_optishade_view_windows.begin(), s_optishade_view_windows.end(), window) != s_optishade_view_windows.end();
++}
++extern "C" __declspec(dllexport) bool OptiShadeIsExtraView(void *runtime)
++{
++	return runtime != nullptr && known_view_window(static_cast<HWND>(static_cast<reshade::api::effect_runtime *>(runtime)->get_hwnd()));
++}
++extern "C" __declspec(dllexport) bool OptiShadeIsExtraViewWindow(void *window)
++{
++	return window != nullptr && known_view_window(static_cast<HWND>(window));
++}
++
+ static bool is_second_window(HWND window, UINT width, UINT height)
+ {
+ 	if (window == nullptr)
+ 		return false;
++	if (const HWND game = s_optishade_game_window; game != nullptr && game != window && IsWindow(game) && is_view_window(window))
++	{
++		{
++			const std::lock_guard<std::mutex> lock(s_optishade_view_mutex);
++			if (std::find(s_optishade_view_windows.begin(), s_optishade_view_windows.end(), window) == s_optishade_view_windows.end())
++				s_optishade_view_windows.push_back(window);
++		}
++		reshade::log::message(reshade::log::level::warning, "A view of the game on another display (%p): the look runs there too, nothing else.", window);
++		return false;
++	}
+ 	// A size of 0 means the window's own.
+ 	if (RECT own = {}; (width == 0 || height == 0) && GetClientRect(window, &own))
+ 	{
+@@ -439,7 +481,10 @@ static bool is_second_window(HWND window, UINT width, UINT height)
+ 	if (game != nullptr && game != window && IsWindow(game) && IsWindowVisible(game) && GetClientRect(game, &was) &&
+ 		static_cast<UINT64>(width) * height < static_cast<UINT64>(was.right - was.left) * static_cast<UINT64>(was.bottom - was.top))
+ 	{
+-		reshade::log::message(reshade::log::level::warning, "A second window of the game (%p, %ux%u) gets a picture of its own: no effects there.", window, width, height);
++		WCHAR name[32] = L"", title[64] = L"";
++		GetClassNameW(window, name, ARRAYSIZE(name));
++		GetWindowTextW(window, title, ARRAYSIZE(title));
++		reshade::log::message(reshade::log::level::warning, "A second window of the game (%p, %ux%u, class '%ls', title '%ls') gets a picture of its own: no effects there.", window, width, height, name, title);
+ 		return true;
+ 	}
+ 	return false;
+@@ -447,7 +492,7 @@ static bool is_second_window(HWND window, UINT width, UINT height)
+ // The game's window: the one its effects runtime was made for.
+ static void remember_game_window(HWND window)
+ {
+-	if (window != nullptr)
++	if (window != nullptr && !known_view_window(window))
+ 		s_optishade_game_window = window;
+ }
+ 

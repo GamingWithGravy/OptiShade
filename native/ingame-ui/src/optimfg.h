@@ -13,7 +13,9 @@ namespace optishade
 
 	struct MfgStatus
 	{
-		bool installed = false;         // OptiMFG is part of this install
+		bool installed = false;         // frame generation is part of this install (OptiMFG, or the RTX 20/30 package)
+		bool compat = false;            // ...the community package for RTX 20 and 30 instead of OptiMFG
+		unsigned int compatFrames = 0;  // its generated frames for each game frame (from the next game start)
 		bool reporting = false;         // the runtime has written a status file
 		bool fresh = false;             // ...within the last few seconds
 		long long ageMs = -1;
@@ -53,6 +55,7 @@ namespace optishade
 
 		std::filesystem::path _controlPath;
 		std::filesystem::path _statusPath;
+		std::filesystem::path _compatIni; // Plugins\\dlssg_sm86.ini: the RTX 20/30 package's settings
 		MfgStatus _status;
 		std::string _error;
 		std::chrono::steady_clock::time_point _lastRead{};

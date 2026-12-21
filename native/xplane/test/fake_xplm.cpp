@@ -1,5 +1,7 @@
 // Developer-only stand-in for X-Plane's plugin library: just the functions OptiShade's plugin uses,
 // with values the test window sets. Never shipped.
+#include <windows.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -36,13 +38,20 @@ API void *XPLMFindDataRef(const char *name)
 		"sim/graphics/view/view_type", "sim/graphics/view/is_reverse_float_z", "sim/time/paused", "sim/graphics/view/window_width", "sim/graphics/view/window_height",
 		"sim/flightmodel/position/local_x", "sim/flightmodel/position/local_y", "sim/flightmodel/position/local_z", "sim/flightmodel/position/theta", "sim/flightmodel/position/psi", "sim/flightmodel/position/phi",
 		"sim/graphics/view/pilots_head_x", "sim/graphics/view/pilots_head_y", "sim/graphics/view/pilots_head_z", "sim/graphics/view/pilots_head_the", "sim/graphics/view/pilots_head_psi", "sim/graphics/view/pilots_head_phi",
-		"sim/aircraft/view/acf_size_x", "sim/aircraft/view/acf_size_z", "sim/flightmodel/position/y_agl" };
-	for (int i = 0; i < 23; ++i)
+		"sim/aircraft/view/acf_size_x", "sim/aircraft/view/acf_size_z", "sim/flightmodel/position/y_agl", "sim/graphics/view/view_is_external" };
+	for (int i = 0; i < 24; ++i)
 		if (std::strcmp(names[i], name) == 0)
 			return &refs[i];
 	return nullptr;
 }
-API int XPLMGetDatai(void *ref) { only_inside(); return ref == &refs[3] ? 1026 : ref == &refs[4] ? ints[1] : 0; }
+API int XPLMGetDatai(void *ref)
+{
+	only_inside();
+	// outside: an outside view (the test window's "outside"), where X-Plane's depth and motion are used.
+	if (ref == &refs[23])
+		return GetEnvironmentVariableW(L"OPTISHADE_TEST_OUTSIDE", nullptr, 0) > 0 ? 1 : 0;
+	return ref == &refs[3] ? 1026 : ref == &refs[4] ? ints[1] : 0;
+}
 API float XPLMGetDataf(void *ref)
 {
 	only_inside();

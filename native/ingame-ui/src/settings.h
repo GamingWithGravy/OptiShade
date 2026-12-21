@@ -67,6 +67,8 @@ namespace optishade
 		std::vector<std::wstring> recentLooks;
 		std::vector<std::string> favouriteEffects;
 		bool fpsCounter = false;
+		bool fpsOnly = false;          // the FPS counter without the frame time
+		int overlayBackground = 0;     // 0 solid, 1 see-through, 2 none (text only)
 		int hardwareMonitor = 0;
 		int overlayCorner = 0;         // 4: where the user dragged it (overlayX / overlayY)
 		float overlayX = 0.02f, overlayY = 0.02f; // top-left of a dragged readout, as a share of the screen

@@ -67,7 +67,11 @@ namespace optishade
 			ImGui::SetTooltip(tr("Failed to compile: %s"), failedHere.c_str());
 		if (opened)
 		{
-			for (const auto &path : list_looks(folder))
+			// The game's Looks folder, subfolders too; the look in use is listed as well when it's somewhere else.
+			std::vector<std::filesystem::path> looks = list_looks(folder);
+			if (!look.empty() && std::none_of(looks.begin(), looks.end(), [&](const auto &path) { return same_look(path, look); }))
+				looks.insert(looks.begin(), look);
+			for (const auto &path : looks)
 			{
 				const std::string name = look_label(path, folder) + "##" + path.u8string();
 				const std::string failed = menu.failures.in_look(path);
@@ -187,6 +191,16 @@ namespace optishade
 		const std::filesystem::path looksFolder = looks_folder(menu, effects);
 
 		draw_failures(menu, effects);
+
+		// The game's own frame generation without NVIDIA's (FSR frame generation on AMD and Intel): the frames it makes
+		// don't carry the look, so the picture flickers between the look and the game's own picture.
+		if (const FusionLink *link = host.fusion(); link && effects.effects_enabled() && GetModuleHandleW(L"nvapi64.dll") == nullptr &&
+			link->get_int("fg.shown", 1) >= 2 && !link->get_bool("fg.active"))
+			ui::card("##fgflicker", tr("Looks and the game's frame generation"), nullptr, [&] {
+				ImGui::PushStyleColor(ImGuiCol_Text, ui::colors().warn);
+				ImGui::TextWrapped("%s", tr("The game's own frame generation is on. The frames it makes don't carry your look, so the picture can flicker between your look and the game's own. Turn frame generation off in the game's graphics settings to keep your look steady."));
+				ImGui::PopStyleColor();
+			});
 
 		ui::card("##looks", tr("Looks"), tr("Your saved looks for this game"), [&] {
 			ui::setting_row(tr("Active look"), nullptr, [&] { look_picker(menu, effects); }, 0.55f);

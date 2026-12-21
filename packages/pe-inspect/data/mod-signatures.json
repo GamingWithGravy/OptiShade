@@ -47,6 +47,10 @@
     {
       "owner": "plugin-loader",
       "text": "Ultimate ASI Loader"
+    },
+    {
+      "owner": "grading-mod",
+      "text": "FS Studio France"
     }
   ],
   "effectsConfigFile": "ReShade.ini"

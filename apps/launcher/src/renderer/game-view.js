@@ -22,6 +22,7 @@
     'overlay-mod': N_('Another overlay mod'),
     'translation-layer': N_('Graphics translation layer'),
     'plugin-loader': N_('Plugin loader'),
+    'grading-mod': N_('Another colour grading mod'),
     unknown: N_('Unknown mod'),
   };
   // Tab labels are English here (TAB_LABELS too): translate where shown with t(label).

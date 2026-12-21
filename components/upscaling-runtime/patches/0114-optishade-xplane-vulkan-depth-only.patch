@@ -1,0 +1,40 @@
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index 72c431b3..cd6eee9f 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -895,7 +895,10 @@ bool Analyse(uint32_t number)
+     int best = 0, bestLag = 0;
+     Answer bestAnswer;
+     auto& record = fits[number];
+-    for (int way = 0; way < 8; ++way)
++    // X-Plane draws with Vulkan, whose depth always runs 0 to 1: the -1 to 1 kinds (OpenGL's) can't be. With X-Plane's
++    // reversed depth they put every pixel about 6 cm away, which "agrees" when the camera barely moves (seen in every
++    // outside view), and then all motion was one zoom and shift, or a screen's width off.
++    for (int way = 0; way < 4; ++way)
+         for (int lag = -3; lag <= 3; ++lag)
+         {
+             Pose pa, pb;
+@@ -920,7 +923,7 @@ bool Analyse(uint32_t number)
+         100.0 * bestAnswer.median, 100.0 * same.agree);
+     double top = 0.0;
+     int topWay = 0;
+-    for (int way = 0; way < 8; ++way)
++    for (int way = 0; way < 4; ++way)
+         for (const auto& f : record[way])
+             if (f.Mean() > top)
+             {
+diff --git a/OptiScaler/misc/optishade_xplane_motion.cpp b/OptiScaler/misc/optishade_xplane_motion.cpp
+index 022823a1..324cc1ab 100644
+--- a/OptiScaler/misc/optishade_xplane_motion.cpp
++++ b/OptiScaler/misc/optishade_xplane_motion.cpp
+@@ -59,7 +59,9 @@ void main(uint3 id : SV_DispatchThreadID)
+     {
+         const float2 was = float2(Before.x * q.x + Before.z * q.z, Before.y * q.y + Before.w * q.z) / -q.z;
+         motion = float2((was.x + 1.0) * 0.5 * Size.x, (1.0 - was.y * (Size.z > 0.5 ? -1.0 : 1.0)) * 0.5 * Size.y) - at;
+-        motion = clamp(motion, -Size.xy, Size.xy);
++        // More than a whole picture away is no answer (a broken camera, say): none, rather than the picture's edge.
++        if (any(abs(motion) > Size.xy) || any(isnan(motion)))
++            motion = 0.0;
+     }
+     MotionOut[id.xy] = motion;
+ }

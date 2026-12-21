@@ -45,6 +45,7 @@ namespace optishade
 
 	void MfgLink::init(const Settings &settings)
 	{
+		_compatIni = settings.folder / L"Plugins" / L"dlssg_sm86.ini";
 		const std::wstring control = ini_string(settings.ini, L"OptiMFG", L"ControlFile");
 		const std::wstring status = ini_string(settings.ini, L"OptiMFG", L"StatusFile");
 		// Only a plain file name beside the game EXE is accepted.
@@ -75,7 +76,17 @@ namespace optishade
 		_status.requestedMultiplier = keepMultiplier;
 		_status.dynamicTarget = keepTarget;
 		if (_controlPath.empty() || !std::filesystem::exists(_controlPath))
+		{
+			// RTX 20 and 30: the community frame generation package is installed instead of OptiMFG.
+			std::error_code compatError;
+			if (!_compatIni.empty() && std::filesystem::exists(_compatIni, compatError))
+			{
+				_status.installed = true;
+				_status.compat = true;
+				_status.compatFrames = GetPrivateProfileIntW(L"FrameGeneration", L"MaxGeneratedFrames", 3, _compatIni.c_str());
+			}
 			return;
+		}
 		_status.installed = true;
 
 		// What OptiShade (or the runtime's defaults) asked for.
@@ -121,8 +132,15 @@ namespace optishade
 		_status.safeMaximum = static_cast<unsigned int>(status.integer("safeMaximumMultiplier").value_or(0));
 		_status.dynamicKnown = status.boolean("dynamicMfgSupportKnown").value_or(false);
 		_status.dynamicSupported = status.boolean("dynamicMfgSupported").value_or(false);
-		_status.gameFps = static_cast<double>(status.integer("realFpsMilli").value_or(0)) / 1000.0;
-		_status.displayedFps = static_cast<double>(status.integer("dlssFpsMilli").value_or(0)) / 1000.0;
+		// Frame rates from the route OptiMFG is running: NVIDIA's frame generation (realFps / dlssFps), or its XeSS
+		// frame generation route (xemfg base / output), which reports its own and leaves the first pair at 0.
+		const long long dlssReal = status.integer("realFpsMilli").value_or(0);
+		const long long dlssShown = status.integer("dlssFpsMilli").value_or(0);
+		const long long xeBase = status.integer("xemfgBaseFpsMilli").value_or(0);
+		const long long xeShown = status.integer("xemfgOutputFpsMilli").value_or(0);
+		const bool fromXe = dlssReal <= 0 && dlssShown <= 0 && (xeBase > 0 || xeShown > 0);
+		_status.gameFps = static_cast<double>(fromXe ? xeBase : dlssReal) / 1000.0;
+		_status.displayedFps = static_cast<double>(fromXe ? xeShown : dlssShown) / 1000.0;
 	}
 
 	bool MfgLink::request(MfgMode mode, unsigned int multiplier, unsigned int dynamicTarget)

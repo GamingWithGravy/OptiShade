@@ -1,0 +1,48 @@
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index d4abff2a..022b7ed3 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -383,6 +383,19 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         const auto v = feature->Version();
+         return put(out, capacity, std::to_string(v.major) + "." + std::to_string(v.minor) + "." + std::to_string(v.patch));
+     }
++    // OptiShade: the FSR versions AMD's FidelityFX files offer (FSR 4 among them on the cards and drivers that have it),
++    // one a line, while the upscaler in use is FSR; and the one picked.
++    const bool fsr = feature && (feature->GetUpscalerType() == Upscaler::FFX || feature->GetUpscalerType() == Upscaler::FFX_on12);
++    if (k == "upscaler.fsrVersions")
++    {
++        std::string list;
++        if (fsr)
++            for (const char* name : state.ffxUpscalerVersionNames)
++                list += std::string(name ? name : "") + "\n";
++        return put(out, capacity, list);
++    }
++    if (k == "upscaler.fsrIndex")
++        return put(out, capacity, std::to_string(config->FfxUpscalerIndex.value_or_default()));
+     return -1;
+ }
+ 
+@@ -401,6 +414,23 @@ int __cdecl controlSet(const char* key, const char* value)
+         OptiShadeSnapshot::Request(value);
+         return 0;
+     }
++    if (k == "upscaler.fsrIndex")
++    {
++        // OptiShade: another FSR version, made the next frame (as Fusion Engine's own menu does it).
++        auto& state = State::Instance();
++        IFeature* feature = state.currentFeature;
++        if (feature == nullptr || i < 0 || size_t(i) >= state.ffxUpscalerVersionIds.size() ||
++            (feature->GetUpscalerType() != Upscaler::FFX && feature->GetUpscalerType() != Upscaler::FFX_on12))
++            return -1;
++        if (config->FfxUpscalerIndex.value_or_default() != i)
++        {
++            config->FfxUpscalerIndex = i;
++            state.newBackend = feature->GetUpscalerType();
++            for (auto& change : state.changeBackend)
++                change.second = true;
++        }
++        return 0;
++    }
+     if (k == "xp.feed")
+         config->XPlaneFeed = i != 0;
+     else if (k == "xp.jitter")

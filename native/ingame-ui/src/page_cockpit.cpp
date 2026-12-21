@@ -223,6 +223,7 @@ namespace optishade
 			bool shaderFound = false, screenRecorded = false, active = false;
 			std::string activeDetail;   // "DLSS 1707x960 -> 2560x1440"
 			bool tint = false;
+			int enabled = -1;   // the fix on or off as the add-on has it now (its start line, then its own switch); -1 unknown
 			std::string problem;        // the latest plain-language problem, if any
 			std::vector<std::string> warnings;
 		};
@@ -350,6 +351,14 @@ namespace optishade
 				}
 				else if (starts(line, "setting tint="))
 					log.tint = line.size() > 13 && line[13] == '1';
+				else if (starts(line, "setting overlay="))
+					log.enabled = line.size() > 16 && line[16] == '1' ? 1 : 0;
+				else if (starts(line, "addon path="))
+				{
+					const std::string on = field(line, "enabled=");
+					if (!on.empty())
+						log.enabled = on == "1" ? 1 : 0;
+				}
 				else if (starts(line, "WARNING only DLSS Frame Generation"))
 					log.frameGenOnly = true;
 				if (starts(line, "WARNING ") || starts(line, "ERROR "))
@@ -365,6 +374,18 @@ namespace optishade
 				log.problem.clear();
 			g_log = log;
 		}
+
+		// The add-on reads [overlay] and [advanced] (older OptiShade wrote these keys above any section, where the
+		// add-on never looks).
+		template <typename Ini>
+		std::string setting(const Ini &ini, const char *section, const char *key)
+		{
+			const std::string value = ini.get(section, key, "");
+			return value.empty() ? ini.get("", key, "") : value;
+		}
+
+		// A setting was changed in this game session: it applies from the next start (the add-on reads its file once).
+		bool g_changedThisRun = false;
 
 		void open_url(const char *url) { ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL); }
 
@@ -452,11 +473,12 @@ namespace optishade
 		const CockpitLog &log = g_log;
 
 		bool changed = false;
-		bool enabled = to_bool(g_ini.get("", "enabled", ""), true);
-		bool extra = to_bool(g_ini.get("", "extra_smoothing", ""), false);
-		int smoothing = to_int(g_ini.get("", "line_smoothing", ""), 35);
-		bool jitterPositive = to_bool(g_ini.get("", "jitter_positive", ""), true);
-		int strength = to_int(g_ini.get("", "glass_strength", ""), 100);
+		const bool changedThisRun = g_changedThisRun;
+		bool enabled = to_bool(setting(g_ini, "overlay", "enabled"), true);
+		bool extra = to_bool(setting(g_ini, "overlay", "extra_smoothing"), false);
+		int smoothing = to_int(setting(g_ini, "overlay", "line_smoothing"), 35);
+		bool jitterPositive = to_bool(setting(g_ini, "overlay", "jitter_positive"), true);
+		int strength = to_int(setting(g_ini, "advanced", "glass_strength"), 100);
 
 		// Name, links and the one-line status, as in the add-on's own panel.
 		ui::card("##glassabout", "Glass Cockpit DLSS Fix", nullptr, [&] {
@@ -473,7 +495,7 @@ namespace optishade
 			ui::Tone tone = ui::Tone::warn;
 			if (log.file.empty())
 				summary = tr("Waiting for the add-on. It reports once the sim has started with it.");
-			else if (!enabled)
+			else if (log.enabled == 0 || (log.enabled < 0 && !enabled))
 				summary = tr("Off (press Ctrl+Shift+F9 to turn on)");
 			else if (log.active)
 			{
@@ -490,11 +512,11 @@ namespace optishade
 			ui::status_row(ui::Icon::cockpit, tr("Status"), summary.c_str(), tone);
 		});
 
-		ui::card("##glasssettings", tr("Settings"), tr("Changes show in the sim within a second"), [&] {
+		ui::card("##glasssettings", tr("Settings"), tr("The add-on reads these when the sim starts"), [&] {
 			ui::setting_row(tr("Fix enabled  (Ctrl+Shift+F9)"), nullptr, [&] {
 				if (ui::switch_pill("##glasson", &enabled))
 				{
-					g_ini.set("", "enabled", enabled ? "1" : "0");
+					g_ini.set("overlay", "enabled", enabled ? "1" : "0");
 					changed = true;
 				}
 			});
@@ -503,7 +525,7 @@ namespace optishade
 			ui::setting_row(tr("Line smoothing"), tr("Smooths stair steps on thin slanted lines, like DLSS did. 0 = sharpest, 35 = default, 50 = softest."), [&] {
 				if (ui::track_int("##smoothing", &smoothing, 0, extra ? 100 : 50, smoothing ? "%d%%" : tr("off (sharpest)")))
 				{
-					g_ini.set("", "line_smoothing", std::to_string(smoothing));
+					g_ini.set("overlay", "line_smoothing", std::to_string(smoothing));
 					changed = true;
 				}
 			});
@@ -511,9 +533,9 @@ namespace optishade
 			ui::setting_row(tr("Allow smoothing above 50%"), tr("Lets line smoothing go up to 100%."), [&] {
 				if (ui::switch_pill("##extra", &extra))
 				{
-					g_ini.set("", "extra_smoothing", extra ? "1" : "0");
+					g_ini.set("overlay", "extra_smoothing", extra ? "1" : "0");
 					if (!extra && smoothing > 50)
-						g_ini.set("", "line_smoothing", "50");
+						g_ini.set("overlay", "line_smoothing", "50");
 					changed = true;
 				}
 			});
@@ -526,6 +548,8 @@ namespace optishade
 			ImGui::EndDisabled();
 			if (!jitterPositive || strength != 100)
 				ImGui::TextColored(ui::colors().warn, "%s", tr("Some advanced settings are changed (see Advanced below)"));
+			if (changedThisRun)
+				ImGui::TextColored(ui::colors().warn, "%s", tr("Changed: this applies the next time the sim starts. Ctrl+Shift+F9 switches the fix on or off straight away."));
 		});
 
 		ui::card("##glasschecks", tr("Checks"), nullptr, [&] {
@@ -579,7 +603,7 @@ namespace optishade
 				bool flipped = !jitterPositive;
 				if (ui::switch_pill("##jitter", &flipped))
 				{
-					g_ini.set("", "jitter_positive", flipped ? "0" : "1");
+					g_ini.set("overlay", "jitter_positive", flipped ? "0" : "1");
 					changed = true;
 				}
 			});
@@ -587,15 +611,15 @@ namespace optishade
 			ui::setting_row(tr("Glass layer"), tr("How much of the sim's glass effects (dirt, glare, reflections, shadows) is kept on fixed screens. 100 = all (default). Lower values can help if quickly changing numbers leave a milky trail."), [&] {
 				if (ui::track_int("##strength", &strength, 0, 100, "%d%%"))
 				{
-					g_ini.set("", "glass_strength", std::to_string(strength));
+					g_ini.set("advanced", "glass_strength", std::to_string(strength));
 					changed = true;
 				}
 			});
 			ImGui::Separator();
 			if (ui::button(with_id(tr("Reset to defaults"), "reset-defaults").c_str()))
 			{
-				g_ini.set("", "jitter_positive", "1");
-				g_ini.set("", "glass_strength", "100");
+				g_ini.set("overlay", "jitter_positive", "1");
+				g_ini.set("advanced", "glass_strength", "100");
 				changed = true;
 			}
 			ImGui::EndDisabled();
@@ -605,7 +629,10 @@ namespace optishade
 		});
 
 		if (changed)
+		{
 			g_unsaved = true;
+			g_changedThisRun = true;
+		}
 		// Written once a slider is let go, not on every step.
 		if (g_unsaved && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
 		{

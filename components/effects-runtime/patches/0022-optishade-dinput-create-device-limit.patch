@@ -1,0 +1,55 @@
+diff --git a/source/windows/dinput8.cpp b/source/windows/dinput8.cpp
+index 5e42a7ba..190d49ab 100644
+--- a/source/windows/dinput8.cpp
++++ b/source/windows/dinput8.cpp
+@@ -73,6 +73,12 @@ IDirectInputDevice8_GetDeviceState_Impl(9, W)
+ IDirectInputDevice8_GetDeviceData_Impl(10, A)
+ IDirectInputDevice8_GetDeviceData_Impl(10, W)
+ 
++// OptiShade: how deep DirectInput calls go on one thread (see DirectInput8Create below); CreateDevice counts too, as
++// a wheel's driver can open its device again from inside the game's CreateDevice call.
++static thread_local unsigned int s_optishade_dinput_depth = 0;
++static constexpr unsigned int OPTISHADE_DINPUT_MAX_DEPTH = 8;
++struct optishade_dinput_depth_guard { optishade_dinput_depth_guard() { ++s_optishade_dinput_depth; } ~optishade_dinput_depth_guard() { --s_optishade_dinput_depth; } };
++
+ #define IDirectInput8_CreateDevice_Impl(vtable_index, encoding) \
+ 	HRESULT STDMETHODCALLTYPE IDirectInput8##encoding##_CreateDevice(IDirectInput8##encoding *pDI, REFGUID rguid, LPDIRECTINPUTDEVICE8##encoding *lplpDirectInputDevice, LPUNKNOWN pUnkOuter) \
+ 	{ \
+@@ -81,6 +87,19 @@ IDirectInputDevice8_GetDeviceData_Impl(10, W)
+ 			"Redirecting IDirectInput8" #encoding "::CreateDevice(this = %p, rguid = %s, lplpDirectInputDevice = %p, pUnkOuter = %p) ...", \
+ 			pDI, reshade::log::iid_to_string(rguid).c_str(), lplpDirectInputDevice, pUnkOuter); \
+ 		\
++		if (s_optishade_dinput_depth >= OPTISHADE_DINPUT_MAX_DEPTH) \
++		{ \
++			static bool s_said = false; \
++			if (!s_said) \
++			{ \
++				s_said = true; \
++				reshade::log::message(reshade::log::level::warning, "IDirectInput8" #encoding "::CreateDevice was started %u levels deep on one thread (a controller's software opening itself again): refused, so the game doesn't run out of stack.", s_optishade_dinput_depth); \
++			} \
++			if (lplpDirectInputDevice != nullptr) \
++				*lplpDirectInputDevice = nullptr; \
++			return DIERR_GENERIC; \
++		} \
++		const optishade_dinput_depth_guard depth_guard; \
+ 		const HRESULT hr = reshade::hooks::call(IDirectInput8##encoding##_CreateDevice, reshade::hooks::vtable_from_instance(pDI) + vtable_index)(pDI, rguid, lplpDirectInputDevice, pUnkOuter); \
+ 		if (SUCCEEDED(hr)) \
+ 		{ \
+@@ -115,8 +134,6 @@ IDirectInput8_CreateDevice_Impl(3, W)
+ // opened, and that opens the same device again. Through this hook such a loop never ends, and the game's thread runs out
+ // of stack. Nothing legitimate starts DirectInput this many levels deep on one thread, so past that it is refused, as
+ // DirectInput itself refuses what it can't do: the loop stops and the game carries on with the devices that opened.
+-static thread_local unsigned int s_optishade_dinput_depth = 0;
+-static constexpr unsigned int OPTISHADE_DINPUT_MAX_DEPTH = 8;
+ 
+ extern "C" HRESULT WINAPI DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, REFIID riidltf, LPVOID *ppvOut, LPUNKNOWN pUnkOuter)
+ {
+@@ -132,7 +149,7 @@ extern "C" HRESULT WINAPI DirectInput8Create(HINSTANCE hinst, DWORD dwVersion, R
+ 			*ppvOut = nullptr;
+ 		return DIERR_GENERIC;
+ 	}
+-	struct depth_guard { depth_guard() { ++s_optishade_dinput_depth; } ~depth_guard() { --s_optishade_dinput_depth; } } const guard;
++	const optishade_dinput_depth_guard guard;
+ 
+ 	reshade::log::message(
+ 		reshade::log::level::info,

@@ -1,0 +1,66 @@
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+index d8194431..40ec4f22 100644
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -674,6 +674,7 @@ class Config
+     CustomOptional<bool> XPlaneJitter { false };    // OptiShade: X-Plane's own jitter for DLAA (stage 3)
+     CustomOptional<int> XPlaneJitterSign { 1 };     // OptiShade: the sign DLSS is given it with
+     CustomOptional<bool> XPlaneFsr { false };       // OptiShade: X-Plane's FSR step watched (stage 4, only looks)
++    std::optional<bool> DxgiSpoofingNextStart;       // OptiShade: the menu's choice, saved for the next start only
+     CustomOptional<bool> FGUseMutexForSwapchain { true };
+     CustomOptional<bool> FGMakeMVCopy { true };
+     CustomOptional<bool> FGMakeDepthCopy { true };
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index dc57877b..a8e79d22 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -1757,7 +1757,10 @@ bool Config::SaveIni(std::filesystem::path destination)
+ 
+     // Spoofing
+     {
+-        ini.SetValue("Spoofing", "Dxgi", GetBoolValue(Instance()->DxgiSpoofing.value_for_config()).c_str());
++        // OptiShade: the menu's choice for the next start, while this session keeps what it started with.
++        const auto dxgiNext = Instance()->DxgiSpoofingNextStart;
++        ini.SetValue("Spoofing", "Dxgi",
++                     GetBoolValue(dxgiNext.has_value() ? dxgiNext : Instance()->DxgiSpoofing.value_for_config()).c_str());
+         ini.SetValue("Spoofing", "DxgiFactoryWrapping",
+                      GetBoolValue(Instance()->DxgiFactoryWrapping.value_for_config()).c_str());
+         ini.SetValue("Spoofing", "DxgiBlacklist", Instance()->DxgiBlacklist.value_for_config_or("auto").c_str());
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index de35e471..9672cf0f 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -21,6 +21,7 @@
+ #include <misc/optishade_shown.h>
+ #include <misc/optishade_model_size.h>
+ #include <misc/optishade_snapshot.h>
++#include <misc/IdentifyGpu.h>
+ #include <hooks/Streamline_Hooks.h>
+ #include "input/input_system_internal.h"
+ 
+@@ -401,6 +402,15 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+     }
+     if (k == "upscaler.fsrIndex")
+         return put(out, capacity, std::to_string(config->FfxUpscalerIndex.value_or_default()));
++    // OptiShade: who really made the graphics card (empty when unknown), and whether the game is shown an NVIDIA one.
++    if (k == "card.maker")
++    {
++        static const uint32_t vendor = IdentifyGpu::getPrimaryGpu().vendorId;
++        return put(out, capacity, vendor == VendorId::Nvidia ? "NVIDIA" : vendor == VendorId::AMD ? "AMD"
++                                  : vendor == VendorId::Intel ? "Intel" : "");
++    }
++    if (k == "card.spoof")
++        return put(out, capacity, config->DxgiSpoofingNextStart.value_or(config->DxgiSpoofing.value_or_default()) ? "1" : "0");
+     return -1;
+ }
+ 
+@@ -442,6 +452,9 @@ int __cdecl controlSet(const char* key, const char* value)
+         config->XPlaneJitter = i != 0;
+     else if (k == "xp.fsr")
+         config->XPlaneFsr = i != 0;
++    // OptiShade: from the next start, as the game asks about its graphics card when it starts.
++    else if (k == "card.spoof")
++        config->DxgiSpoofingNextStart = i != 0;
+     else if (k == "nr.enabled")
+         config->DlssNrEnabled = i != 0;
+     else if (k == "nr.style")

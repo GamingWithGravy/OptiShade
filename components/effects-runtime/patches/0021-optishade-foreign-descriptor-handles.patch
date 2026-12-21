@@ -1,0 +1,23 @@
+diff --git a/source/d3d12/d3d12_impl_device.cpp b/source/d3d12/d3d12_impl_device.cpp
+--- a/source/d3d12/d3d12_impl_device.cpp
++++ b/source/d3d12/d3d12_impl_device.cpp
+@@ -2325,9 +2325,16 @@ void D3D12DescriptorHeap::initialize_descriptor_base_handle(size_t heap_index)
+ D3D12_CPU_DESCRIPTOR_HANDLE reshade::d3d12::device_impl::convert_to_original_cpu_descriptor_handle(D3D12_CPU_DESCRIPTOR_HANDLE handle) const
+ {
+ 	const size_t heap_index = (handle.ptr >> heap_index_start) & 0xFFFFFFF;
+-	assert(heap_index < _descriptor_heaps.size() && _descriptor_heaps[heap_index] != nullptr);
+-
+-	return { _descriptor_heaps[heap_index]->_orig_base_cpu_handle.ptr + (handle.ptr & (((1ull << heap_index_start) - 1) ^ 0x7)) };
++	// OptiShade: a handle from a heap made on the device without this runtime in between (an upscaler opened with the
++	// real device, recording on a command list this runtime wraps) isn't one of ours: it is already the original, and
++	// looking it up read a table that was never allocated (Microsoft Flight Simulator 2020 crashed as DLSS started).
++	if (heap_index >= _descriptor_heaps.size())
++		return handle;
++	D3D12DescriptorHeap *const heap = _descriptor_heaps[heap_index];
++	if (heap == nullptr)
++		return handle;
++
++	return { heap->_orig_base_cpu_handle.ptr + (handle.ptr & (((1ull << heap_index_start) - 1) ^ 0x7)) };
+ }
+ #endif
+ 

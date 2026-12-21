@@ -18,7 +18,8 @@ namespace optishade::i18n
 		Form form_for(const char *code, long long n)
 		{
 			const long long mod10 = n % 10, mod100 = n % 100;
-			if (!std::strcmp(code, "fr"))
+			// Brazilian Portuguese counts 0 like 1 (as French does); European Portuguese doesn't (the rule below).
+			if (!std::strcmp(code, "fr") || !std::strcmp(code, "pt-BR"))
 				return n == 0 || n == 1 ? one : other;
 			if (!std::strcmp(code, "pl"))
 				return n == 1 ? one : (mod10 >= 2 && mod10 <= 4 && !(mod100 >= 12 && mod100 <= 14)) ? few : many;

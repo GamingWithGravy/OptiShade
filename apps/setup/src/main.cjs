@@ -11,6 +11,7 @@ const { spawn } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { BrowserWindow, dialog, ipcMain, shell, utilityProcess } = require('electron');
 const setup = require('@optishade/app-setup');
+const appUpdate = require('@optishade/app-update');
 const { queryValue } = require('@optishade/win-registry');
 const { createPreviousRelease, findInOwnProcess, listOf } = require('@optishade/previous-release');
 const { t } = require('@optishade/i18n');
@@ -172,14 +173,45 @@ function startSetup({ app, sourceDir, localPaths, language = null }) {
     if (state.installing) throw new Error(t('Setup is already installing.'));
     state.installing = true;
     try {
+      // The version installed before (none: a fresh install), for the launcher's patch notes at its first start.
+      const before = await currentInstall().catch(() => null);
+      // The newest released OptiShade when it is newer than this Setup's own, so an older Setup still installs the
+      // latest (checked against GitHub's published SHA-256, as updates are). Anything wrong: this Setup's own version.
+      let from = sourceDir;
+      const work = path.join(localPaths.temp || path.join(localPaths.root, 'temp'), 'setup-newest');
+      try {
+        const found = await appUpdate.checkForAppUpdate({ currentVersion: app.getVersion() });
+        if (found?.newer && found.latest) {
+          log(`Version ${found.latest.version} is released: getting it instead of ${app.getVersion()}`);
+          let shown = -1;
+          const zip = await appUpdate.downloadAppUpdate({
+            latest: found.latest,
+            dir: work,
+            onBytes: (got, total) => {
+              const percent = Math.floor((got / total) * 100);
+              if (percent === shown) return;
+              shown = percent;
+              window?.webContents.send('setup:progress', { phase: 'download', done: got, total, version: found.latest.version });
+            },
+          });
+          from = await appUpdate.unpackAppUpdate({ zipPath: zip, into: path.join(work, 'files') });
+          log(`Version ${found.latest.version} downloaded and checked`);
+        }
+      } catch (error) {
+        log(`The newest version couldn't be got (${error.message}): installing ${app.getVersion()}`);
+        from = sourceDir;
+      }
       const result = await setup.installApp({
-        sourceDir,
+        sourceDir: from,
         targetDir: state.targetDir,
         shortcuts: { startMenu: Boolean(startMenu), desktop: Boolean(onDesktop) },
         desktop,
         onProgress: (progress) => window?.webContents.send('setup:progress', progress),
       });
       state.installedExe = path.join(state.targetDir, 'OptiShade.exe');
+      await require('node:fs/promises').rm(work, { recursive: true, force: true }).catch(() => {});
+      // Over an older version: the launcher shows what's new once. A fresh install: nothing to show.
+      await language?.settings?.write({ lastVersion: before?.version || result.version || app.getVersion() }).catch(() => {});
       return { result: { ...result, targetDir: state.targetDir } };
     } finally {
       state.installing = false;

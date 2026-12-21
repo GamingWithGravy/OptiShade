@@ -1,0 +1,61 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+index 654b50b..86249aa 100644
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -863,16 +863,30 @@ static bool IsHeadset(void *object)
+ }
+ static ULONGLONG g_headset_at = 0;   // its effects were rendered last
+ 
++// OptiShade: a Flight Simulator view on another display only gets the look; the feed stays on the game's own window.
++static bool IsExtraView(reshade::api::effect_runtime *rt)
++{
++    using Ask = bool (*)(void *);
++    static const auto ask = reinterpret_cast<Ask>(GetProcAddress(reshade::internal::get_reshade_module_handle(), "OptiShadeIsExtraView"));
++    return ask != nullptr && rt != nullptr && ask(rt);
++}
++static bool IsExtraViewSwapchain(reshade::api::swapchain *sc)
++{
++    using Ask = bool (*)(void *);
++    static const auto ask = reinterpret_cast<Ask>(GetProcAddress(reshade::internal::get_reshade_module_handle(), "OptiShadeIsExtraViewWindow"));
++    return ask != nullptr && sc != nullptr && ask(sc->get_hwnd());
++}
++
+ static void OnInitSwapchain(reshade::api::swapchain *sc, bool)
+ {
+-    if (IsHeadset(sc)) return;   // OptiShade
++    if (IsHeadset(sc) || IsExtraViewSwapchain(sc)) return;   // OptiShade
+     g_swapchain = sc;
+     Log("[feed] swapchain colour space: %s", ColorSpaceName(PresentColorSpace()));
+ }
+ 
+ static void OnDestroySwapchain(reshade::api::swapchain *sc, bool)
+ {
+-    if (IsHeadset(sc)) return;   // OptiShade
++    if (IsHeadset(sc) || IsExtraViewSwapchain(sc)) return;   // OptiShade
+     if (g_swapchain == sc) g_swapchain = nullptr;
+ }
+ 
+@@ -8803,6 +8817,7 @@ static void ResolveHandles(reshade::api::effect_runtime *rt)
+ // Only the overlay page stays, so the checkbox can undo it.
+ static void OnInitEffectRuntime(reshade::api::effect_runtime *rt)
+ {
++    if (IsExtraView(rt)) return;   // OptiShade
+     if (g_cfg.enabled) FeedVkFramePresentInstall(rt);
+     if (!g_cfg.enabled) return;
+     RuntimeSlot *slot = TrackRuntime(rt);
+@@ -8882,6 +8897,7 @@ static void OnDestroyEffectRuntime(reshade::api::effect_runtime *rt)
+ 
+ static void OnReloadedEffects(reshade::api::effect_runtime *rt)
+ {
++    if (IsExtraView(rt)) return;   // OptiShade
+     if (!g_cfg.enabled) return;
+     RuntimeSlot *slot = TrackRuntime(rt);
+     if (rt == g.runtime || g.runtime == nullptr || (g.technique.handle == 0 && slot->technique.handle != 0))
+@@ -8968,6 +8984,7 @@ static void OnRenderTechnique(reshade::api::effect_runtime *rt, reshade::api::ef
+                               reshade::api::command_list *cl, reshade::api::resource_view rtv,
+                               reshade::api::resource_view /*rtv_srgb*/)
+ {
++    if (IsExtraView(rt)) return;   // OptiShade
+     if (IsHeadset(rt)) g_headset_at = GetTickCount64();   // OptiShade
+     else if (g_headset_at != 0 && GetTickCount64() - g_headset_at < 3000) return;
+     if (!g_cfg.enabled) return;

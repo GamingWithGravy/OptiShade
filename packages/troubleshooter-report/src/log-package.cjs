@@ -55,7 +55,7 @@ async function tail(file, limit) {
 const safeName = (name) => String(name).replace(/[^A-Za-z0-9 ._()-]/g, '_').slice(0, 80) || 'file';
 
 // The settings in use, so a report about the picture can be compared with an earlier one. UTF-16 files are written as UTF-8.
-const SETTINGS = ['OptiShade/Fusion.ini', 'OptiShade/OptiShadeEffects.ini', 'OptiShade/OptiShadePrefs.ini', 'OptiShade/OptiShade.ini', 'OptiShade/View.ini', 'OptiShade/dlss5-feed.cfg', 'RTXMFG-Universal.json', 'RTXMFG-Universal.status.json', 'FS24NativeTonemapper.ini'];
+const SETTINGS = ['OptiShade/Fusion.ini', 'OptiShade/OptiShadeEffects.ini', 'OptiShade/OptiShadePrefs.ini', 'OptiShade/OptiShade.ini', 'OptiShade/View.ini', 'OptiShade/dlss5-feed.cfg', 'OptiShade/glass-cockpit-dlss-fix.ini', 'OptiShade/Plugins/dlssg_sm86.ini', 'RTXMFG-Universal.json', 'RTXMFG-Universal.status.json', 'FS24NativeTonemapper.ini'];
 const SETTINGS_BYTES = 256 * 1024;
 
 async function settingsFiles(exeDir) {
@@ -110,9 +110,12 @@ async function stallDumps(report) {
   const found = [];
   for (const game of report.games || []) {
     if (!game.exeDir) continue;
-    const file = path.join(game.exeDir, 'OptiShade', 'Fusion-stall.dmp');
-    const stat = await fs.stat(file).catch(() => null);
-    if (stat?.isFile() && stat.mtimeMs >= Date.now() - DUMP_DAYS * 86_400_000) found.push({ name: `Stopped showing frames - ${game.name}.dmp`, file, size: stat.size, at: Infinity });
+    // Fusion Engine's own dump of a hang, and the neural feed add-on's dump of a crash it caught.
+    for (const [name, label] of [['Fusion-stall.dmp', 'Stopped showing frames'], ['dlss5-feed-crash.dmp', 'Neural feed crash']]) {
+      const file = path.join(game.exeDir, 'OptiShade', name);
+      const stat = await fs.stat(file).catch(() => null);
+      if (stat?.isFile() && stat.mtimeMs >= Date.now() - DUMP_DAYS * 86_400_000) found.push({ name: `${label} - ${game.name}.dmp`, file, size: stat.size, at: Infinity });
+    }
   }
   return found;
 }
@@ -144,6 +147,58 @@ async function crashDumps(exeNames, crashDir, first = []) {
  *   translator?: {t: Function, tn: Function}}} input translator: Report.txt's labels (English by default)
  * @returns {Promise<{file: string, size: number, logs: number, dumps: number, dumpsSkipped: number}>}
  */
+// The traffic livery tool for VATSIM (FSLTL): where each Flight Simulator's settings file says its packages are,
+// whether the tool's base package is in that Community folder (and whether it is a link to elsewhere), and the tool's
+// own settings and newest logs. Its common problems are a Community folder it can't find (two sims' settings files)
+// and packages installed in two different ways. Null when the tool isn't on this PC.
+const SIM_SETTINGS = [
+  ['MSFS 2020 (Microsoft Store)', ['LOCALAPPDATA', 'Packages', 'Microsoft.FlightSimulator_8wekyb3d8bbwe', 'LocalCache', 'UserCfg.opt']],
+  ['MSFS 2020 (Steam)', ['APPDATA', 'Microsoft Flight Simulator', 'UserCfg.opt']],
+  ['MSFS 2024 (Microsoft Store)', ['LOCALAPPDATA', 'Packages', 'Microsoft.Limitless_8wekyb3d8bbwe', 'LocalCache', 'UserCfg.opt']],
+  ['MSFS 2024 (Steam)', ['APPDATA', 'Microsoft Flight Simulator 2024', 'UserCfg.opt']],
+];
+async function trafficLiveries(env = process.env) {
+  const injector = path.join(env.APPDATA || '', 'fsltl-trafic-injector');
+  const lines = [];
+  let found = Boolean(await fs.stat(injector).catch(() => null));
+  let settingsFiles = 0;
+  for (const [label, [base, ...rest]] of SIM_SETTINGS) {
+    if (!env[base]) continue;
+    const file = path.join(env[base], ...rest);
+    const text = await fs.readFile(file, 'utf8').catch(() => null);
+    if (text === null) continue;
+    settingsFiles += 1;
+    const packages = /^\s*InstalledPackagesPath\s+"([^"]+)"/m.exec(text)?.[1] || null;
+    lines.push(`${label}: ${file}`, `  packages: ${packages || '(not set in the file)'}`);
+    if (!packages) continue;
+    const community = path.join(packages, 'Community');
+    for (const name of ['fsltl-traffic-base', 'fsltl-traffic-liveries-v2', 'fsltl-traffic-liveries']) {
+      const stat = await fs.lstat(path.join(community, name)).catch(() => null);
+      if (!stat) continue;
+      found = true;
+      lines.push(`  ${name}: ${stat.isSymbolicLink() ? `a link to ${await fs.readlink(path.join(community, name)).catch(() => '?')}` : 'a folder in Community'}`);
+    }
+    const count = (await fs.readdir(community).catch(() => [])).length;
+    lines.push(`  Community folder: ${count} entries`);
+  }
+  if (!found) return null;
+  if (settingsFiles > 1) lines.push('', 'Note: more than one Flight Simulator settings file. The traffic tool can pick the wrong one and miss its liveries (its own help says to rename the one of the sim not in use).');
+  const files = [];
+  const config = await fs.readFile(path.join(injector, 'fsltl-trafficinjector-config.json'), 'utf8').catch(() => null);
+  if (config !== null) files.push({ name: 'fsltl-trafficinjector-config.json', text: config });
+  const logDir = path.join(injector, 'Logs');
+  const logs = [];
+  for (const name of await fs.readdir(logDir).catch(() => [])) {
+    const stat = await fs.stat(path.join(logDir, name)).catch(() => null);
+    if (stat?.isFile()) logs.push({ name, at: stat.mtimeMs });
+  }
+  for (const { name } of logs.sort((a, b) => b.at - a.at).slice(0, 2)) {
+    const part = await tail(path.join(logDir, name), LOG_BYTES);
+    if (part) files.push({ name, text: part.text });
+  }
+  return { summary: `Traffic liveries (FSLTL), as found on this PC (read only):\n\n${lines.join('\n')}\n`, files };
+}
+
 async function createLogPackage({ report, destination, description = '', includeDumps = false, exeNames = [], launcherLogsDir = null, hardware = null, workDir, home = os.homedir(),
   crashDir = path.join(process.env.LOCALAPPDATA || '', 'CrashDumps'), streamlineDir = path.join(process.env.ProgramData || 'C:\\ProgramData', 'NVIDIA', 'Streamline'), tarPath = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'), translator = ENGLISH }) {
   if (String(description).length > 12000) throw new Error(t('That description is too long. Keep it under {count} characters.', { count: '12,000' }));
@@ -209,12 +264,27 @@ async function createLogPackage({ report, destination, description = '', include
       }
     }
 
+    // AtmosphereMod's own install log (its shader build), when a game has it.
+    if (report.games.some((game) => game.atmosphere)) {
+      const part = await tail(path.join(process.env.LOCALAPPDATA || '', 'AtmosphereMod', 'logs', 'install.log'), LOG_BYTES);
+      if (part) { await write('Logs/AtmosphereMod/install.log.txt', part.text); logs += 1; }
+    }
+
     // FS24 Native Tonemapper's own diagnostics (beside the game EXE, where its installer puts it), when it is there.
     for (const game of report.games) {
       const part = await tail(path.join(game.exeDir, 'FS24NativeTonemapper-diagnostics.txt'), LOG_BYTES);
       if (!part) continue;
       await write(`Logs/${safeName(game.name)}/FS24NativeTonemapper-diagnostics.txt`, part.text);
       logs += 1;
+    }
+
+    // The traffic livery tool for VATSIM, when a Flight Simulator is in the report and the tool is on this PC.
+    if (report.games.some((game) => /Flight Simulator/i.test(game.name))) {
+      const traffic = await trafficLiveries().catch(() => null);
+      if (traffic) {
+        await write('Logs/Traffic liveries/Community folders.txt', traffic.summary);
+        for (const file of traffic.files) { await write(`Logs/Traffic liveries/${safeName(file.name)}.txt`, file.text); logs += 1; }
+      }
     }
 
     // Crash dumps (only when ticked): copied as they are, they can contain memory contents.
@@ -246,4 +316,4 @@ async function createLogPackage({ report, destination, description = '', include
   }
 }
 
-module.exports = { createLogPackage };
+module.exports = { createLogPackage, trafficLiveries };

@@ -1,0 +1,103 @@
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index ce56ea39..818984cc 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -178,6 +178,9 @@ std::vector<std::pair<uint64_t, Live>> oldLives;
+ VkImage liveImage = VK_NULL_HANDLE;
+ OptiShadeXPlaneFrame current;
+ bool currentValid = false, feedWas = false, freshStart = true, inCockpit = false;
++// OptiShade (only noted): the drawn camera's X-Plane frame against the one before, frame by frame.
++int drawnCycleBefore = -1;
++uint64_t drawnInStep = 0, drawnRepeated = 0, drawnSkipped = 0;
+ Pose lastPose;
+ uint64_t lastPoseFrame = 0, given = 0, missed = 0, jumps = 0;
+ ULONGLONG lastSaid = 0;
+@@ -932,6 +935,53 @@ bool Analyse(uint32_t number)
+         "%.1f%%.",
+         ConventionName(best / 2), best & 1 ? ", upside down" : "", bestLag, 100.0 * bestAnswer.agree, bestAnswer.points,
+         100.0 * bestAnswer.median, 100.0 * same.agree);
++    // OptiShade (only noted, nothing is changed by it): at speed, how each camera fits at each entry before or after the
++    // frame's own, and X-Plane's own frame numbers of the two pictures, to see which camera a fast picture belongs to.
++    if (fast)
++    {
++        const int way = liveConvention >= 0 ? liveConvention * 2 + (liveFlipped ? 1 : 0) : best;
++        struct Try
++        {
++            double agree;
++            int source, lag;
++        };
++        std::vector<Try> tries;
++        double inUse = -1.0;
++        for (int source = 0; source < SOURCES; ++source)
++            for (int lag = -8; lag <= 8; ++lag)
++            {
++                Pose pa, pb;
++                if (!PoseOf(a.shot, source, lag, pa) || !PoseOf(b.shot, source, lag, pb))
++                    continue;
++                const auto answer = Check(a, b, pa, pb, way / 2, way & 1, which, 0, 0.0);
++                if (answer.points < 200)
++                    continue;
++                tries.push_back({ answer.agree, source, lag });
++                if (source == liveSource && lag == 0)
++                    inUse = answer.agree;
++            }
++        std::sort(tries.begin(), tries.end(), [](const Try& x, const Try& y) { return x.agree > y.agree; });
++        std::string top;
++        for (size_t i = 0; i < tries.size() && i < 5; ++i)
++        {
++            char one[80];
++            snprintf(one, sizeof(one), " %s %+d %.1f%%,", SourceName(tries[i].source), tries[i].lag,
++                     100.0 * tries[i].agree);
++            top += one;
++        }
++        if (!top.empty())
++            top.pop_back();
++        const auto cycleOf = [](int kind, uint32_t sequence)
++        {
++            Camera c {};
++            return sequence != 0 && At(kind, sequence, c) ? int(c.cycle) : -1;
++        };
++        Log("  At speed (only noted): in use %s %s; best%s. X-Plane's frames: flight loop %d and %d, drawn %d and %d.",
++            liveSource >= 0 ? SourceName(liveSource) : "none",
++            inUse < 0.0 ? "not there" : (std::to_string(int(100.0 * inUse + 0.5)) + "%").c_str(),
++            top.empty() ? " none" : top.c_str(), cycleOf(0, a.shot.loop), cycleOf(0, b.shot.loop),
++            cycleOf(1, a.shot.asked), cycleOf(1, b.shot.asked));
++    }
+     // Nothing moved between the two pictures: every way of keeping depth agrees, so the pair can't tell them apart.
+     if (same.agree >= 0.95)
+     {
+@@ -1131,6 +1181,23 @@ void CurrentFrame(bool asked, const Shot& shot)
+         return;
+     }
+     l.shot.asked = asked ? shot.asked : 0;
++    // OptiShade (only noted): X-Plane's frame number of the drawn camera against the one before, each frame.
++    if (l.shot.asked != 0)
++    {
++        Camera c {};
++        if (At(1, l.shot.asked, c))
++        {
++            // X-Plane's frame number goes up by 2 a frame: 2 is in step.
++            const int step = drawnCycleBefore >= 0 ? int(c.cycle) - drawnCycleBefore : 2;
++            if (step == 0)
++                ++drawnRepeated;
++            else if (step > 2)
++                ++drawnSkipped;
++            else
++                ++drawnInStep;
++            drawnCycleBefore = int(c.cycle);
++        }
++    }
+     Pose now;
+     if (!PoseOf(l.shot, liveSource, 0, now))
+     {
+@@ -2056,7 +2123,9 @@ void OptiShadeXPlane::Present()
+     {
+         lastSaid = tick;
+         Log("Depth and motion given %llu times, missed %llu, jumps %llu; jitter: %s, %llu frames shifted, %zu pipelines "
+-            "with a fixed viewport.", given, missed, jumps, jitterText.c_str(), shiftedFrames, fixedViewport.size());
++            "with a fixed viewport. Drawn camera: %llu frames in step, %llu the same frame again, %llu a frame skipped.",
++            given, missed, jumps, jitterText.c_str(), shiftedFrames, fixedViewport.size(), drawnInStep, drawnRepeated,
++            drawnSkipped);
+     }
+     char reading[512];
+     if (OptiShadeXPlaneMotion::Reading(reading, sizeof(reading)))

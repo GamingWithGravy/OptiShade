@@ -696,8 +696,12 @@ int main(int argc, char **argv)
 		{
 			parameters->Set(NVSDK_NGX_Parameter_Color, color);
 			parameters->Set(NVSDK_NGX_Parameter_Output, output);
-			parameters->Set(NVSDK_NGX_Parameter_Depth, depth);
-			parameters->Set(NVSDK_NGX_Parameter_MotionVectors, motion);
+			// OPTISHADE_TEST_BAD_DLSS=1: DLSS is given the colour picture as its depth (not what it was opened for), as a
+			// game whose DLSS fails every frame does (0xBAD00005), to see Fusion Engine's fallback.
+			// 2: no depth at all, 3: no motion.
+			const float bad = number("OPTISHADE_TEST_BAD_DLSS", 0);
+			parameters->Set(NVSDK_NGX_Parameter_Depth, bad == 1 ? color : bad == 2 ? static_cast<ID3D12Resource *>(nullptr) : depth);
+			parameters->Set(NVSDK_NGX_Parameter_MotionVectors, bad == 3 ? static_cast<ID3D12Resource *>(nullptr) : motion);
 			parameters->Set(NVSDK_NGX_Parameter_Jitter_Offset_X, 0.f);
 			parameters->Set(NVSDK_NGX_Parameter_Jitter_Offset_Y, 0.f);
 			parameters->Set(NVSDK_NGX_Parameter_MV_Scale_X, 1.f);

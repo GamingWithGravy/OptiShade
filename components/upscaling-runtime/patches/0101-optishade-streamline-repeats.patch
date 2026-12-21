@@ -1,0 +1,56 @@
+diff --git a/OptiScaler/hooks/Streamline_Hooks.cpp b/OptiScaler/hooks/Streamline_Hooks.cpp
+--- a/OptiScaler/hooks/Streamline_Hooks.cpp
++++ b/OptiScaler/hooks/Streamline_Hooks.cpp
+@@ -86,12 +86,52 @@ char* StreamlineHooks::trimStreamlineLog(const char* msg)
+     return result;
+ }
+ 
++// OptiShade: the game's Streamline can repeat one message every frame (18,000 times in one session), and each copy was
++// written to the log from the frame thread. The same message (numbers aside) is written once every 30 seconds, with
++// how many were left out since.
++static bool OptiShadeSlRepeat(const char* msg, unsigned int& leftOut)
++{
++    std::string key;
++    for (const char* c = msg; *c && key.size() < 96; ++c)
++        if (*c < '0' || *c > '9')
++            key.push_back(*c);
++    struct Seen
++    {
++        ULONGLONG at = 0;
++        unsigned int skipped = 0;
++    };
++    static std::mutex lock;
++    static std::unordered_map<std::string, Seen> seen;
++    std::scoped_lock guard(lock);
++    if (seen.size() > 512)
++        seen.clear();
++    auto& entry = seen[key];
++    const ULONGLONG now = GetTickCount64();
++    if (entry.at != 0 && now - entry.at < 30000)
++    {
++        ++entry.skipped;
++        return true;
++    }
++    leftOut = entry.skipped;
++    entry.at = now;
++    entry.skipped = 0;
++    return false;
++}
++
+ void StreamlineHooks::streamlineLogCallback(sl::LogType type, const char* msg)
+ {
+     if (msg == nullptr || State::Instance().isShuttingDown)
+         return;
+ 
+     char* trimmed_msg = trimStreamlineLog(msg);
++    unsigned int leftOut = 0;
++    if (trimmed_msg != nullptr && OptiShadeSlRepeat(trimmed_msg, leftOut))
++    {
++        free(trimmed_msg);
++        trimmed_msg = nullptr;
++    }
++    if (trimmed_msg != nullptr && leftOut > 0)
++        LOG_INFO("(the next message came {} more times in the last 30 seconds)", leftOut);
+     if (trimmed_msg != nullptr)
+     {
+         switch (type)

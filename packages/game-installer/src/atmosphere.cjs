@@ -204,7 +204,10 @@ async function compileAtmosphereShaders({ release, simDir, dataDir = atmosphereD
   log.write(`AtmosphereMod ${release.version}, set up by OptiShade, ${new Date().toISOString()}\nsim ${simDir}\npak ${pak}\nregister space ${registerSpace}\n\n`);
   try {
     // (-X utf8: the bundled Python ignores PYTHONIOENCODING)
-    const extracted = await runImpl(python, ['-X', 'utf8', path.join(installer, 'extract_pak.py'), '--pak', pak, '--out', path.join(work, 'extracted')], { cwd: installer, log });
+    // --manifest (0.10 on): only the shaders the manifest patches are written out, as the author's installer asks.
+    const extractor = path.join(installer, 'extract_pak.py');
+    const byManifest = (await fs.readFile(extractor, 'utf8').catch(() => '')).includes('"--manifest"');
+    const extracted = await runImpl(python, ['-X', 'utf8', extractor, '--pak', pak, '--out', path.join(work, 'extracted'), ...(byManifest ? ['--manifest', path.join(work, 'shaders', 'manifest.json')] : [])], { cwd: installer, log });
     if (extracted !== 0) throw new Error(t('The sim\u2019s shaders couldn\u2019t be read. See {file}.', { file: '%LOCALAPPDATA%\\AtmosphereMod\\logs\\install.log' }));
     onStep('shaders', 'running', t('Compiling the patched shaders (several minutes, one at a time)'));
     // The author's patcher, called the way his installer calls it, with the release's own compiler.
@@ -213,7 +216,10 @@ async function compileAtmosphereShaders({ release, simDir, dataDir = atmosphereD
       'from pathlib import Path',
       'sys.path.insert(0, sys.argv[1])',
       'import patch_dxil',
-      'failed = patch_dxil.patch_all(root=Path(sys.argv[2]), dxc=Path(sys.argv[3]), strict=False, workers=1, mod_space=int(sys.argv[4]))',
+      'import inspect',
+      // developer=False (0.10 on), as the author's installer passes it; older patchers don't have it.
+      'extra = {"developer": False} if "developer" in inspect.signature(patch_dxil.patch_all).parameters else {}',
+      'failed = patch_dxil.patch_all(root=Path(sys.argv[2]), dxc=Path(sys.argv[3]), strict=False, workers=1, mod_space=int(sys.argv[4]), **extra)',
       'print("OPTISHADE-FAILED", failed)',
     ].join('\n');
     let failed = 0;
@@ -233,10 +239,19 @@ async function compileAtmosphereShaders({ release, simDir, dataDir = atmosphereD
     await fs.mkdir(shaders, { recursive: true });
     const built = path.join(work, 'build', 'shaders');
     let patched = 0;
-    for (const name of await fs.readdir(built).catch(() => [])) {
-      if (!name.toLowerCase().endsWith('.cso')) continue;
-      await fs.rename(path.join(built, name), path.join(shaders, name));
-      patched += 1;
+    for (const entry of await fs.readdir(built, { withFileTypes: true }).catch(() => [])) {
+      if (entry.isFile() && entry.name.toLowerCase().endsWith('.cso')) {
+        await fs.rename(path.join(built, entry.name), path.join(shaders, entry.name));
+        patched += 1;
+      } else if (entry.isDirectory()) {
+        // The cloud renderer's other shader sets (0.10 on: sides, lights, full), each in its own folder as the
+        // author's installer puts them: the add-on runs the one with the features that are on.
+        for (const name of (await fs.readdir(path.join(built, entry.name)).catch(() => [])).filter((item) => item.toLowerCase().endsWith('.cso'))) {
+          await fs.mkdir(path.join(shaders, entry.name), { recursive: true });
+          await fs.rename(path.join(built, entry.name, name), path.join(shaders, entry.name, name));
+          patched += 1;
+        }
+      }
     }
     // The release's own replacement shaders, for the variants this sim has.
     for (const name of await fs.readdir(path.join(payload, 'shaders')).catch(() => [])) {
@@ -324,6 +339,26 @@ async function removeEfbApp(record) {
   return { removed, kept };
 }
 
+/**
+ * When the last game drops AtmosphereMod: what OptiShade built in AtmosphereMod's data folder (the compiled shaders,
+ * the shader list, the default settings copies and OptiShade's build stamp). The player's tunables.ini and own presets
+ * stay. Nothing is removed when the author's own installer has used the folder since OptiShade built it: then the
+ * shaders are its own.
+ */
+async function removeAtmosphereBuild(dataDir = atmosphereDataDir()) {
+  const stamp = path.join(dataDir, 'optishade-compiled.json');
+  const builtAt = await fs.stat(stamp).then((stat) => stat.mtimeMs).catch(() => 0);
+  if (!builtAt) return { removed: false, reason: 'not built by OptiShade' };
+  const authorRan = await fs.stat(path.join(dataDir, 'install.json')).then((stat) => stat.mtimeMs).catch(() => 0);
+  if (authorRan > builtAt) return { removed: false, reason: "the author's installer has used it since" };
+  await fs.rm(path.join(dataDir, 'shaders'), { recursive: true, force: true });
+  for (const name of ['shader_names.tsv', 'tunables.default.ini', path.join('presets', 'Default.ini'), 'optishade-compiled.json']) {
+    await fs.rm(path.join(dataDir, name), { force: true });
+  }
+  await fs.rmdir(path.join(dataDir, 'presets')).catch(() => {});
+  return { removed: true };
+}
+
 /** The [ATMOSPHEREMOD] keys the add-on reads from the effects runtime's settings file, in order. */
 function atmosphereValues({ dataDir, tunables, registerSpace = DEFAULT_SPACE }) {
   return [
@@ -345,6 +380,7 @@ module.exports = {
   compileAtmosphereShaders,
   setUpEfbApp,
   removeEfbApp,
+  removeAtmosphereBuild,
   atmosphereSettings,
   atmosphereValues,
   atmosphereDataDir,

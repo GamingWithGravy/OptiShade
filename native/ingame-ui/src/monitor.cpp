@@ -220,7 +220,10 @@ namespace optishade::monitor
 					std::snprintf(line, sizeof(line), tr("Headset %.0f FPS"), headset);
 				add(line);
 			}
-			std::snprintf(line, sizeof(line), tr("%.0f FPS   %.1f ms"), r.fps, r.frameMs);
+			if (settings.fpsOnly)
+				std::snprintf(line, sizeof(line), tr("%.0f FPS"), r.fps);
+			else
+				std::snprintf(line, sizeof(line), tr("%.0f FPS   %.1f ms"), r.fps, r.frameMs);
 			add(line);
 		}
 		const int level = settings.hardwareMonitor;
@@ -333,16 +336,43 @@ namespace optishade::monitor
 		panels::counter(at, size); // for the headset's panel
 		ImDrawList *draw = ImGui::GetForegroundDrawList();
 		// The rail's near-black, leaf corners and the duotone bar down the left, like the menu's page list.
-		ui::leaf(draw, at, ImVec2(at.x + size.x, at.y + size.y), ImGui::ColorConvertFloat4ToU32(ImVec4(c.sidebar.x, c.sidebar.y, c.sidebar.z, 0.86f)), u * 0.9f);
-		ui::leaf_line(draw, at, ImVec2(at.x + size.x, at.y + size.y), ImGui::ColorConvertFloat4ToU32(movable && (overBox || moving || resizing) ? c.accent : c.line), u * 0.9f);
-		ui::duo(draw, ImVec2(at.x + u * 0.4f, at.y + u * 0.6f), ImVec2(at.x + u * 0.58f, at.y + size.y - u * 0.6f), u * 0.09f, 1.0f, true);
-		if (movable)
+		// Background: solid, see-through, or none (numbers only: the outline and grip show only while the mouse is over it
+		// with the menu open, to move or resize it).
+		const int background = std::clamp(settings.overlayBackground, 0, 2);
+		const bool handles = movable && (background < 2 || overBox || moving || resizing);
+		if (background < 2)
+		{
+			const float alpha = background == 0 ? 0.86f : 0.38f;
+			ui::leaf(draw, at, ImVec2(at.x + size.x, at.y + size.y), ImGui::ColorConvertFloat4ToU32(ImVec4(c.sidebar.x, c.sidebar.y, c.sidebar.z, alpha)), u * 0.9f);
+		}
+		if (background < 2 || handles)
+			ui::leaf_line(draw, at, ImVec2(at.x + size.x, at.y + size.y), ImGui::ColorConvertFloat4ToU32(movable && (overBox || moving || resizing) ? c.accent : c.line), u * 0.9f);
+		if (background == 0)
+			ui::duo(draw, ImVec2(at.x + u * 0.4f, at.y + u * 0.6f), ImVec2(at.x + u * 0.58f, at.y + size.y - u * 0.6f), u * 0.09f, 1.0f, true);
+		if (handles)
 		{
 			// The resize grip in the bottom-right corner.
 			const ImVec2 corner2(at.x + size.x - u * 0.3f, at.y + size.y - u * 0.3f);
 			draw->AddTriangleFilled(corner2, ImVec2(corner2.x - u * 0.7f, corner2.y), ImVec2(corner2.x, corner2.y - u * 0.7f), ImGui::ColorConvertFloat4ToU32(overGrip || resizing ? c.accent : c.lineStrong));
 		}
 		const float left = at.x + u * 1.1f;
+		// Text with no background behind it gets a dark edge, so it reads over a bright sky.
+		if (background == 2)
+		{
+			const ImU32 shade = IM_COL32(0, 0, 0, 200);
+			const float d = std::max(1.0f, u * 0.08f);
+			for (int i = 0; i < count; ++i)
+			{
+				const float y = at.y + u * 0.45f + i * u * 1.3f + (fpsFirst && i > 0 ? u * 0.15f : 0.0f);
+				for (const ImVec2 off : { ImVec2(d, d), ImVec2(-d, d), ImVec2(d, -d), ImVec2(-d, -d) })
+				{
+					if (i == 0 && fpsFirst)
+						ui::strong_text(draw, fpsSize, ImVec2(left + off.x, y - u * 0.05f + off.y), shade, lines[i].c_str());
+					else
+						draw->AddText(font, u, ImVec2(left + off.x, y + off.y), shade, lines[i].c_str());
+				}
+			}
+		}
 		for (int i = 0; i < count; ++i)
 		{
 			const float y = at.y + u * 0.45f + i * u * 1.3f + (fpsFirst && i > 0 ? u * 0.15f : 0.0f);

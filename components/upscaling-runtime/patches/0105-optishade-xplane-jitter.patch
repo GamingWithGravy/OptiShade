@@ -1,0 +1,519 @@
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index 33375051..5f70f175 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -20,6 +20,7 @@
+ #include <map>
+ #include <mutex>
+ #include <unordered_map>
++#include <unordered_set>
+ #include <vector>
+ 
+ using namespace OptiShadeXPlaneCamera;
+@@ -120,6 +121,8 @@ struct Live
+     uint32_t width = 0, height = 0;
+     uint64_t frame = UINT64_MAX;
+     Shot shot;
++    bool jittered = false;
++    float jitterX = 0.0f, jitterY = 0.0f;
+ };
+ 
+ std::mutex lock;
+@@ -177,6 +180,35 @@ uint64_t lastPoseFrame = 0, given = 0, missed = 0, jumps = 0;
+ ULONGLONG lastSaid = 0;
+ std::string feedText;
+ 
++// Stage 3: X-Plane's own jitter. X-Plane's scene passes (the ones with the depth in use) are drawn shifted by a part of a
++// pixel, a different part each frame, by adding it to the viewports the game sets; DLSS is told the same shift, so it
++// can rebuild detail across frames (DLAA). Only with the game's depth and motion in use, outside views, one sample per
++// pixel, and only while every pipeline drawn in those passes takes its viewport from the game's calls.
++struct Recording
++{
++    bool scene = false;
++    uint32_t first = 0;
++    bool withCount = false;
++    std::vector<VkViewport> last; // the game's, unshifted
++};
++std::unordered_map<VkCommandBuffer, Recording> recordings;
++std::unordered_set<VkPipeline> fixedViewport; // pipelines with their viewport built in
++bool jitterNow = false, jitterRefused = false;
++float jitterX = 0.0f, jitterY = 0.0f;
++uint32_t jitterIndex = 0;
++uint64_t shiftedNow = 0, shiftedFrames = 0, fixedSeen = 0;
++std::string jitterText = "Off";
++PFN_vkCmdSetViewport realSetViewport = nullptr;
++PFN_vkCmdSetViewportWithCount realSetViewportWithCount = nullptr;
++
++void PutViewports(VkCommandBuffer commands, const Recording& r, const VkViewport* viewports)
++{
++    if (r.withCount && realSetViewportWithCount != nullptr)
++        realSetViewportWithCount(commands, uint32_t(r.last.size()), viewports);
++    else if (!r.withCount && realSetViewport != nullptr)
++        realSetViewport(commands, r.first, uint32_t(r.last.size()), viewports);
++}
++
+ FILE* logFile = nullptr;
+ std::string lastTable;
+ int tables = 0;
+@@ -543,6 +575,9 @@ void RecordLive(VkCommandBuffer commands, const Use& use, const Image& image)
+             &b);
+     l.frame = frame;
+     l.shot = Now();
++    l.jittered = jitterNow;
++    l.jitterX = jitterX;
++    l.jitterY = jitterY;
+ }
+ 
+ void FreeLive(Live& l)
+@@ -1082,6 +1117,9 @@ void CurrentFrame(bool asked, const Shot& shot)
+     current.flipped = liveFlipped;
+     current.jumped = jumped;
+     current.near_ = livePart;
++    current.jittered = l.jittered;
++    current.jitterX = l.jitterX;
++    current.jitterY = l.jitterY;
+     current.now = now;
+     current.before = jumped ? now : lastPose;
+     currentValid = true;
+@@ -1090,6 +1128,90 @@ void CurrentFrame(bool asked, const Shot& shot)
+     lastPoseFrame = frame;
+ }
+ 
++// ---- stage 3: jitter ----
++
++float Halton(uint32_t index, uint32_t base)
++{
++    float f = 1.0f, r = 0.0f;
++    for (; index > 0; index /= base)
++    {
++        f /= float(base);
++        r += f * float(index % base);
++    }
++    return r;
++}
++
++// For the frame about to be recorded. Called with the lock held, after ChooseLive.
++void ChooseJitter()
++{
++    const bool was = jitterNow;
++    jitterNow = false;
++    if (!Config::Instance()->XPlaneJitter.value_or_default())
++        jitterText = "Off";
++    else if (jitterRefused)
++        jitterText = "Not possible: X-Plane draws part of its scene with a fixed viewport";
++    else if (liveImage == VK_NULL_HANDLE)
++        jitterText = "Needs X-Plane's depth and motion in use (above)";
++    else if (images[liveImage].samples != VK_SAMPLE_COUNT_1_BIT)
++        jitterText = "Turn anti-aliasing (MSAA) off in X-Plane's graphics settings";
++    else if (inCockpit)
++        jitterText = "Outside views only, for now";
++    else
++    {
++        jitterNow = true;
++        jitterText = "In use";
++    }
++    if (jitterNow)
++    {
++        // Halton 2, 3, 8 steps: what DLSS asks for at the picture's own size.
++        jitterIndex = jitterIndex % 8 + 1;
++        jitterX = Halton(jitterIndex, 2) - 0.5f;
++        jitterY = Halton(jitterIndex, 3) - 0.5f;
++    }
++    else
++        jitterX = jitterY = 0.0f;
++    if (was != jitterNow)
++        Log("X-Plane's own jitter: %s (%s).", jitterNow ? "on" : "off", jitterText.c_str());
++}
++
++// A scene pass starts or ends in this command buffer. Called with the lock held.
++void SceneBegins(VkCommandBuffer commands, bool scene)
++{
++    auto& r = recordings[commands];
++    r.scene = scene;
++    if (!scene || !jitterNow || r.last.empty())
++        return;
++    auto shifted = r.last;
++    for (auto& v : shifted)
++    {
++        v.x += jitterX;
++        v.y += jitterY;
++    }
++    PutViewports(commands, r, shifted.data());
++    ++shiftedNow;
++}
++
++void SceneEnds(VkCommandBuffer commands)
++{
++    auto it = recordings.find(commands);
++    if (it == recordings.end() || !it->second.scene)
++        return;
++    it->second.scene = false;
++    // What comes after (X-Plane's panels, its menus) is drawn where the game put it.
++    if (jitterNow && !it->second.last.empty())
++        PutViewports(commands, it->second, it->second.last.data());
++}
++
++bool IsScene(const std::vector<Use>& list)
++{
++    if (liveImage == VK_NULL_HANDLE)
++        return false;
++    for (const auto& u : list)
++        if (u.image == liveImage && !u.resolved)
++            return true;
++    return false;
++}
++
+ // ---- once a frame ----
+ 
+ void Table()
+@@ -1241,6 +1363,11 @@ template <int V> struct Original
+     static inline PFN_vkCmdEndRendering CmdEndRendering = nullptr;
+     static inline PFN_vkBeginCommandBuffer BeginCommandBuffer = nullptr;
+     static inline PFN_vkDestroyDevice DestroyDevice = nullptr;
++    static inline PFN_vkCmdSetViewport CmdSetViewport = nullptr;
++    static inline PFN_vkCmdSetViewportWithCount CmdSetViewportWithCount = nullptr;
++    static inline PFN_vkCreateGraphicsPipelines CreateGraphicsPipelines = nullptr;
++    static inline PFN_vkDestroyPipeline DestroyPipeline = nullptr;
++    static inline PFN_vkCmdBindPipeline CmdBindPipeline = nullptr;
+ };
+ 
+ bool WantsCopy(const VkImageCreateInfo* info)
+@@ -1495,6 +1622,7 @@ void Began(VkCommandBuffer commands, const VkRenderPassBeginInfo* info)
+         use.resolved = index == pass->second.resolve;
+         list.push_back(use);
+     }
++    SceneBegins(commands, IsScene(list));
+     if (!list.empty())
+         open[commands] = std::move(list);
+ }
+@@ -1526,6 +1654,7 @@ template <int V> VKAPI_ATTR void VKAPI_CALL CmdEndRenderPass(VkCommandBuffer com
+     Original<V>::CmdEndRenderPass(commands);
+     std::scoped_lock guard(lock);
+     Ended(commands);
++    SceneEnds(commands);
+ }
+ 
+ template <int V>
+@@ -1534,6 +1663,7 @@ VKAPI_ATTR void VKAPI_CALL CmdEndRenderPass2(VkCommandBuffer commands, const VkS
+     Original<V>::CmdEndRenderPass2(commands, info);
+     std::scoped_lock guard(lock);
+     Ended(commands);
++    SceneEnds(commands);
+ }
+ 
+ template <int V>
+@@ -1569,6 +1699,7 @@ VKAPI_ATTR void VKAPI_CALL CmdBeginRendering(VkCommandBuffer commands, const VkR
+             use.resolved = resolved;
+             list.push_back(use);
+         }
++        SceneBegins(commands, IsScene(list));
+         if (!list.empty())
+             open[commands] = std::move(list);
+     }
+@@ -1580,6 +1711,7 @@ template <int V> VKAPI_ATTR void VKAPI_CALL CmdEndRendering(VkCommandBuffer comm
+     Original<V>::CmdEndRendering(commands);
+     std::scoped_lock guard(lock);
+     Ended(commands);
++    SceneEnds(commands);
+ }
+ 
+ // A pass left open when the recording was given up.
+@@ -1589,10 +1721,120 @@ VKAPI_ATTR VkResult VKAPI_CALL BeginCommandBuffer(VkCommandBuffer commands, cons
+     {
+         std::scoped_lock guard(lock);
+         open.erase(commands);
++        recordings.erase(commands);
+     }
+     return Original<V>::BeginCommandBuffer(commands, info);
+ }
+ 
++// Stage 3: the viewport the game sets, shifted inside a scene pass while the jitter is in use.
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdSetViewport(VkCommandBuffer commands, uint32_t first, uint32_t count,
++                                          const VkViewport* viewports)
++{
++    VkViewport shifted[16];
++    bool shift = false;
++    if (viewports != nullptr && count > 0 && count <= 16)
++    {
++        std::scoped_lock guard(lock);
++        auto& r = recordings[commands];
++        r.first = first;
++        r.withCount = false;
++        r.last.assign(viewports, viewports + count);
++        if (r.scene && jitterNow)
++        {
++            for (uint32_t i = 0; i < count; ++i)
++            {
++                shifted[i] = viewports[i];
++                shifted[i].x += jitterX;
++                shifted[i].y += jitterY;
++            }
++            shift = true;
++            ++shiftedNow;
++        }
++    }
++    Original<V>::CmdSetViewport(commands, first, count, shift ? shifted : viewports);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdSetViewportWithCount(VkCommandBuffer commands, uint32_t count, const VkViewport* viewports)
++{
++    VkViewport shifted[16];
++    bool shift = false;
++    if (viewports != nullptr && count > 0 && count <= 16)
++    {
++        std::scoped_lock guard(lock);
++        auto& r = recordings[commands];
++        r.first = 0;
++        r.withCount = true;
++        r.last.assign(viewports, viewports + count);
++        if (r.scene && jitterNow)
++        {
++            for (uint32_t i = 0; i < count; ++i)
++            {
++                shifted[i] = viewports[i];
++                shifted[i].x += jitterX;
++                shifted[i].y += jitterY;
++            }
++            shift = true;
++            ++shiftedNow;
++        }
++    }
++    Original<V>::CmdSetViewportWithCount(commands, count, shift ? shifted : viewports);
++}
++
++template <int V>
++VKAPI_ATTR VkResult VKAPI_CALL CreateGraphicsPipelines(VkDevice d, VkPipelineCache cache, uint32_t count,
++                                                      const VkGraphicsPipelineCreateInfo* infos,
++                                                      const VkAllocationCallbacks* a, VkPipeline* pipelines)
++{
++    const VkResult result = Original<V>::CreateGraphicsPipelines(d, cache, count, infos, a, pipelines);
++    if (d != device || infos == nullptr || pipelines == nullptr || (result != VK_SUCCESS && result != VK_PIPELINE_COMPILE_REQUIRED))
++        return result;
++    std::scoped_lock guard(lock);
++    for (uint32_t i = 0; i < count; ++i)
++    {
++        if (pipelines[i] == VK_NULL_HANDLE || infos[i].pViewportState == nullptr)
++            continue;
++        bool dynamic = false;
++        if (const auto* states = infos[i].pDynamicState)
++            for (uint32_t j = 0; j < states->dynamicStateCount; ++j)
++                dynamic |= states->pDynamicStates[j] == VK_DYNAMIC_STATE_VIEWPORT ||
++                           states->pDynamicStates[j] == VK_DYNAMIC_STATE_VIEWPORT_WITH_COUNT;
++        if (!dynamic)
++            fixedViewport.insert(pipelines[i]);
++    }
++    return result;
++}
++
++template <int V> VKAPI_ATTR void VKAPI_CALL DestroyPipeline(VkDevice d, VkPipeline pipeline, const VkAllocationCallbacks* a)
++{
++    {
++        std::scoped_lock guard(lock);
++        fixedViewport.erase(pipeline);
++    }
++    Original<V>::DestroyPipeline(d, pipeline, a);
++}
++
++template <int V>
++VKAPI_ATTR void VKAPI_CALL CmdBindPipeline(VkCommandBuffer commands, VkPipelineBindPoint point, VkPipeline pipeline)
++{
++    if (point == VK_PIPELINE_BIND_POINT_GRAPHICS)
++    {
++        std::scoped_lock guard(lock);
++        if (auto it = recordings.find(commands);
++            it != recordings.end() && it->second.scene && fixedViewport.contains(pipeline))
++        {
++            // Part of the scene would stay where it is while the rest moves: the jitter isn't used again this run.
++            if (++fixedSeen == 1)
++                Log("X-Plane draws part of its scene with a viewport built into the pipeline: its own jitter can't be "
++                    "used, DLSS goes on without it.");
++            if (!jitterRefused && Config::Instance()->XPlaneJitter.value_or_default())
++                jitterRefused = true;
++        }
++    }
++    Original<V>::CmdBindPipeline(commands, point, pipeline);
++}
++
+ template <int V> VKAPI_ATTR void VKAPI_CALL DestroyDevice(VkDevice d, const VkAllocationCallbacks* a)
+ {
+     if (d == device && d != VK_NULL_HANDLE)
+@@ -1652,6 +1894,11 @@ template <int V> PFN_vkVoidFunction Find(std::string_view name, PFN_vkVoidFuncti
+     OPTISHADE_WRAP(CmdEndRendering)
+     OPTISHADE_WRAP(BeginCommandBuffer)
+     OPTISHADE_WRAP(DestroyDevice)
++    OPTISHADE_WRAP(CmdSetViewport)
++    OPTISHADE_WRAP(CmdSetViewportWithCount)
++    OPTISHADE_WRAP(CreateGraphicsPipelines)
++    OPTISHADE_WRAP(DestroyPipeline)
++    OPTISHADE_WRAP(CmdBindPipeline)
+ #undef OPTISHADE_WRAP
+     return original;
+ }
+@@ -1684,6 +1931,11 @@ PFN_vkVoidFunction OptiShadeXPlane::Wrap(VkDevice from, const char* name, PFN_vk
+     if (!Wanted() || name == nullptr || original == nullptr)
+         return original;
+     std::string_view plain(name);
++    // The extension's name of the viewport call that is core from Vulkan 1.3.
++    if (plain == "vkCmdSetViewportWithCountEXT")
++        return from == VK_NULL_HANDLE ? Find<1>("vkCmdSetViewportWithCount", original)
++               : from == device       ? Find<3>("vkCmdSetViewportWithCount", original)
++                                      : original;
+     const bool khr = plain.ends_with("KHR");
+     if (khr)
+     {
+@@ -1720,7 +1972,8 @@ void OptiShadeXPlane::Present()
+     if (const auto tick = GetTickCount64(); liveImage != VK_NULL_HANDLE && tick - lastSaid > 15000)
+     {
+         lastSaid = tick;
+-        Log("Depth and motion given %llu times, missed %llu, jumps %llu.", given, missed, jumps);
++        Log("Depth and motion given %llu times, missed %llu, jumps %llu; jitter: %s, %llu frames shifted, %zu pipelines "
++            "with a fixed viewport.", given, missed, jumps, jitterText.c_str(), shiftedFrames, fixedViewport.size());
+     }
+     char reading[512];
+     if (OptiShadeXPlaneMotion::Reading(reading, sizeof(reading)))
+@@ -1737,6 +1990,14 @@ void OptiShadeXPlane::Present()
+         Table();
+     }
+     ChooseLive();
++    if (jitterNow && shiftedNow > 0)
++        ++shiftedFrames;
++    shiftedNow = 0;
++    if (realSetViewport == nullptr)
++        realSetViewport = Real<PFN_vkCmdSetViewport>("vkCmdSetViewport");
++    if (realSetViewportWithCount == nullptr)
++        realSetViewportWithCount = Real<PFN_vkCmdSetViewportWithCount>("vkCmdSetViewportWithCount");
++    ChooseJitter();
+     storedBefore = std::move(storedNow);
+     storedNow.clear();
+     used.clear();
+@@ -1811,6 +2072,12 @@ std::string OptiShadeXPlane::FeedText()
+     return feedText;
+ }
+ 
++std::string OptiShadeXPlane::JitterText()
++{
++    std::scoped_lock guard(lock);
++    return jitterText;
++}
++
+ bool OptiShadeXPlane::Inputs(ID3D12GraphicsCommandList* commands, bool inverted, ID3D12Resource** depth,
+                              ID3D12Resource** motion, uint32_t& width, uint32_t& height, bool& jumped)
+ {
+@@ -1847,6 +2114,28 @@ void OptiShadeXPlane::Upscaler(ID3D12GraphicsCommandList* commands, NVSDK_NGX_Pa
+     bool jumped = false;
+     if (!Inputs(commands, inverted, &depth, &motion, width, height, jumped))
+         return;
++    bool jittered = false;
++    float jx = 0.0f, jy = 0.0f;
++    {
++        std::scoped_lock guard(lock);
++        jittered = current.jittered;
++        jx = current.jitterX;
++        jy = current.jitterY;
++    }
++    if (jittered)
++    {
++        // The shift the scene was drawn with, in pixels (x right, y down), as DLSS asks.
++        const float sign = Config::Instance()->XPlaneJitterSign.value_or_default() < 0 ? -1.0f : 1.0f;
++        parameters->Set(NVSDK_NGX_Parameter_Jitter_Offset_X, sign * jx);
++        parameters->Set(NVSDK_NGX_Parameter_Jitter_Offset_Y, sign * jy);
++        static int told = 0;
++        if (told < 3)
++        {
++            ++told;
++            std::scoped_lock guard(lock);
++            Log("DLSS given X-Plane's jitter: %.4f, %.4f pixels.", sign * jx, sign * jy);
++        }
++    }
+     parameters->Set(NVSDK_NGX_Parameter_Depth, depth);
+     parameters->Set(NVSDK_NGX_Parameter_MotionVectors, motion);
+     parameters->Set(NVSDK_NGX_Parameter_MV_Scale_X, 1.0f);
+diff --git a/OptiScaler/misc/optishade_xplane.h b/OptiScaler/misc/optishade_xplane.h
+index 66893573..4c856044 100644
+--- a/OptiScaler/misc/optishade_xplane.h
++++ b/OptiScaler/misc/optishade_xplane.h
+@@ -32,6 +32,8 @@ std::string CameraText();
+ std::string DepthText();
+ std::string FitText();
+ std::string FeedText();
++// Stage 3: X-Plane's own jitter, so DLSS works as DLAA on X-Plane's picture ([XPlane] Jitter).
++std::string JitterText();
+ 
+ // Depth and motion of the frame being shown, recorded into a DirectX 12 list. False: not in use, or not for this frame.
+ bool Inputs(ID3D12GraphicsCommandList* commands, bool inverted, ID3D12Resource** depth, ID3D12Resource** motion,
+diff --git a/OptiScaler/misc/optishade_xplane_motion.h b/OptiScaler/misc/optishade_xplane_motion.h
+index 88d8dd74..0962a2fc 100644
+--- a/OptiScaler/misc/optishade_xplane_motion.h
++++ b/OptiScaler/misc/optishade_xplane_motion.h
+@@ -16,6 +16,8 @@ struct OptiShadeXPlaneFrame
+     bool flipped = false;
+     bool jumped = false; // another place: nothing to follow
+     int near_ = 0;
++    bool jittered = false; // X-Plane's scene was drawn shifted by this much, in pixels (x right, y down)
++    float jitterX = 0.0f, jitterY = 0.0f;
+     OptiShadeXPlaneCamera::Pose now, before;
+ };
+ 
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+index 0e9e5222..74e71f16 100644
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -671,6 +671,8 @@ class Config
+     CustomOptional<bool> FGVulkanPresent { false }; // OptiShade: frame generation in Vulkan games, through DX12
+     CustomOptional<bool> XPlaneDepth { false };     // OptiShade: X-Plane 12's own depth and camera (misc/optishade_xplane.h)
+     CustomOptional<bool> XPlaneFeed { false };      // OptiShade: and use them
++    CustomOptional<bool> XPlaneJitter { false };    // OptiShade: X-Plane's own jitter for DLAA (stage 3)
++    CustomOptional<int> XPlaneJitterSign { 1 };     // OptiShade: the sign DLSS is given it with
+     CustomOptional<bool> FGUseMutexForSwapchain { true };
+     CustomOptional<bool> FGMakeMVCopy { true };
+     CustomOptional<bool> FGMakeDepthCopy { true };
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index d0cc2632..94e452bb 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -71,6 +71,8 @@ bool Config::Reload(std::filesystem::path iniPath)
+             FGVulkanPresent.set_from_config(readBool("FrameGen", "VulkanPresent"));
+             XPlaneDepth.set_from_config(readBool("XPlane", "Depth"));
+             XPlaneFeed.set_from_config(readBool("XPlane", "Feed"));
++            XPlaneJitter.set_from_config(readBool("XPlane", "Jitter"));
++            XPlaneJitterSign.set_from_config(readInt("XPlane", "JitterSign"));
+             FGDebugView.set_from_config(readBool("FrameGen", "DebugView"));
+ 
+             if (auto FGInputString = readString("FrameGen", "FGInput"); FGInputString.has_value())
+@@ -1011,7 +1013,10 @@ bool Config::SaveIni(std::filesystem::path destination)
+         ini.SetValue("FrameGen", "Enabled", GetBoolValue(Instance()->FGEnabled.value_for_config()).c_str());
+         // OptiShade: only in X-Plane, where it was chosen.
+         if (Instance()->XPlaneDepth.value_or_default())
++        {
+             ini.SetValue("XPlane", "Feed", GetBoolValue(Instance()->XPlaneFeed.value_for_config()).c_str());
++            ini.SetValue("XPlane", "Jitter", GetBoolValue(Instance()->XPlaneJitter.value_for_config()).c_str());
++        }
+         ini.SetValue("FrameGen", "VulkanPresent",
+                      GetBoolValue(Instance()->FGVulkanPresent.value_for_config()).c_str());
+         // Discard settings from removed fork-only frame-generation extensions.
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index ba33db31..d4abff2a 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -181,6 +181,10 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+         return put(out, capacity, config->XPlaneFeed.value_or_default() ? "1" : "0");
+     if (k == "xp.use")
+         return put(out, capacity, OptiShadeXPlane::FeedText());
++    if (k == "xp.jitter")
++        return put(out, capacity, config->XPlaneJitter.value_or_default() ? "1" : "0");
++    if (k == "xp.dlaa")
++        return put(out, capacity, OptiShadeXPlane::JitterText());
+     if (k == "nr.pictures")
+         return put(out, capacity, std::to_string(OptiShadeNeuralStatus::pictures.load()));
+     if (k == "nr.coolModel")
+@@ -399,6 +403,8 @@ int __cdecl controlSet(const char* key, const char* value)
+     }
+     if (k == "xp.feed")
+         config->XPlaneFeed = i != 0;
++    else if (k == "xp.jitter")
++        config->XPlaneJitter = i != 0;
+     else if (k == "nr.enabled")
+         config->DlssNrEnabled = i != 0;
+     else if (k == "nr.style")

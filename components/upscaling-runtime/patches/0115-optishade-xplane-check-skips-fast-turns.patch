@@ -1,0 +1,24 @@
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index cd6eee9f..0fdb3d76 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -889,6 +889,19 @@ bool Analyse(uint32_t number)
+         std::hypot(std::hypot(apart.t[0], apart.t[1]), apart.t[2]), now.viewType, now.external ? "outside" : "inside",
+         parked ? "standing" : "moving", now.projection[0], now.projection[5], now.projection[8], now.projection[9],
+         now.projection[10], now.projection[14], now.reverseZ);
++    // The camera turning fast between the two pictures (orbiting the aircraft, say): the check can't line them up, and
++    // 40% or 2% agreeing then is no sign the depth is wrong. Such a pair isn't counted, so the depth stays in use.
++    {
++        const double cosine = std::clamp((apart.r[0] + apart.r[4] + apart.r[8] - 1.0) * 0.5, -1.0, 1.0);
++        const double turned = std::acos(cosine) * 57.29577951308232;
++        const double moved = std::hypot(std::hypot(apart.t[0], apart.t[1]), apart.t[2]);
++        if (turned > 1.5 || moved > 10.0)
++        {
++            Log("  The camera turned %.1f degrees and moved %.1f m between the two pictures: too fast to check, not "
++                "counted.", turned, moved);
++            return true;
++        }
++    }
+ 
+     // How depth is kept, with the flight loop's camera.
+     const Points which = parked ? world : worldOnly;

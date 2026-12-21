@@ -7,6 +7,7 @@
 //   msaa: 8 samples with a stencil and no shaders, drawn as small clears, as dynamic rendering does in X-Plane
 #define VK_USE_PLATFORM_WIN32_KHR
 #define VK_NO_PROTOTYPES
+#include "fsr_shape_spv.h"
 #include <Windows.h>
 #include <dxgi1_2.h>
 #include <vulkan/vulkan.h>
@@ -183,7 +184,9 @@ namespace
 		F(CreateWin32SurfaceKHR) F(CreateSwapchainKHR) F(GetSwapchainImagesKHR) F(AcquireNextImageKHR) F(QueuePresentKHR) F(GetDeviceQueue) F(CreateCommandPool) F(AllocateCommandBuffers)
 		F(CreateImage) F(GetImageMemoryRequirements) F(AllocateMemory) F(BindImageMemory) F(CreateImageView) F(CreateRenderPass2) F(CreateFramebuffer) F(CreateBuffer) F(GetBufferMemoryRequirements)
 		F(BindBufferMemory) F(MapMemory) F(BeginCommandBuffer) F(EndCommandBuffer) F(CmdPipelineBarrier) F(CmdCopyBufferToImage) F(CmdBeginRenderPass) F(CmdEndRenderPass) F(CmdClearAttachments) F(CmdClearColorImage) F(CmdBeginRenderingKHR) F(CmdEndRenderingKHR)
-		F(QueueSubmit) F(CreateFence) F(WaitForFences) F(ResetFences) F(CreateSemaphore) F(DeviceWaitIdle) F(GetPhysicalDeviceSurfaceSupportKHR) F(GetPhysicalDeviceQueueFamilyProperties) F(DestroyDevice)
+		F(QueueSubmit) F(CreateFence) F(WaitForFences) F(ResetFences) F(CreateSemaphore) F(DeviceWaitIdle) F(CmdSetViewport) F(GetPhysicalDeviceSurfaceSupportKHR) F(GetPhysicalDeviceQueueFamilyProperties) F(DestroyDevice)
+		F(CreateSampler) F(CreateDescriptorSetLayout) F(CreatePipelineLayout) F(CreateShaderModule) F(CreateComputePipelines) F(CreateDescriptorPool) F(AllocateDescriptorSets) F(UpdateDescriptorSets)
+		F(CmdBindPipeline) F(CmdBindDescriptorSets) F(CmdDispatch)
 #undef F
 	} vk;
 
@@ -201,7 +204,7 @@ namespace
 int main(int argc, char **argv)
 {
 	const int frames = argc > 1 ? std::atoi(argv[1]) : 600;
-	bool dynamic = false, reversed = true, plugin = true, shot = false, msaa = false, fly = false;
+	bool dynamic = false, reversed = true, plugin = true, shot = false, msaa = false, fly = false, fsr = false;
 	for (int i = 2; i < argc; ++i)
 	{
 		if (!std::strcmp(argv[i], "dynamic")) dynamic = true;
@@ -209,8 +212,10 @@ int main(int argc, char **argv)
 		if (!std::strcmp(argv[i], "noplugin")) plugin = false;
 		if (!std::strcmp(argv[i], "shot")) shot = true;
 		if (!std::strcmp(argv[i], "fly")) fly = true;
+		if (!std::strcmp(argv[i], "outside")) SetEnvironmentVariableW(L"OPTISHADE_TEST_OUTSIDE", L"1");
 		if (!std::strcmp(argv[i], "big")) { W = 2560; H = 1440; }
 		if (!std::strcmp(argv[i], "msaa")) msaa = dynamic = true;
+		if (!std::strcmp(argv[i], "fsr")) fsr = true; // an FSR-shaped upscale and sharpening step, as X-Plane's
 	}
 
 	IDXGIFactory1 *factory = nullptr; // keeps dxgi.dll in, as X-Plane does
@@ -295,7 +300,9 @@ int main(int argc, char **argv)
 #define D(name) vk.name = reinterpret_cast<PFN_vk##name>(vk.GetDeviceProcAddr(device, "vk" #name)); if (!vk.name) std::printf("missing %s\n", #name);
 	D(CreateSwapchainKHR) D(GetSwapchainImagesKHR) D(AcquireNextImageKHR) D(QueuePresentKHR) D(GetDeviceQueue) D(CreateCommandPool) D(AllocateCommandBuffers) D(GetImageMemoryRequirements) D(AllocateMemory) D(BindImageMemory)
 	D(CreateRenderPass2) D(CreateFramebuffer) D(CreateBuffer) D(GetBufferMemoryRequirements) D(BindBufferMemory) D(MapMemory) D(BeginCommandBuffer) D(EndCommandBuffer) D(CmdPipelineBarrier)
-	D(CmdCopyBufferToImage) D(CmdBeginRenderPass) D(CmdEndRenderPass) D(CmdClearAttachments) D(CmdClearColorImage) D(CmdBeginRenderingKHR) D(CmdEndRenderingKHR) D(QueueSubmit) D(CreateFence) D(WaitForFences) D(ResetFences) D(CreateSemaphore) D(DeviceWaitIdle) D(DestroyDevice)
+	D(CmdSetViewport) D(CmdCopyBufferToImage) D(CmdBeginRenderPass) D(CmdEndRenderPass) D(CmdClearAttachments) D(CmdClearColorImage) D(CmdBeginRenderingKHR) D(CmdEndRenderingKHR) D(QueueSubmit) D(CreateFence) D(WaitForFences) D(ResetFences) D(CreateSemaphore) D(DeviceWaitIdle) D(DestroyDevice)
+	D(CreateSampler) D(CreateDescriptorSetLayout) D(CreatePipelineLayout) D(CreateShaderModule) D(CreateComputePipelines) D(CreateDescriptorPool) D(AllocateDescriptorSets) D(UpdateDescriptorSets)
+	D(CmdBindPipeline) D(CmdBindDescriptorSets) D(CmdDispatch)
 
 	VkQueue queue = nullptr;
 	vk.GetDeviceQueue(device, 0, 0, &queue);
@@ -394,6 +401,119 @@ int main(int argc, char **argv)
 		check(vk.AllocateMemory(device, &mai, nullptr, &memory), "AllocateMemory");
 		check(vk.BindBufferMemory(device, buffer, memory, 0), "BindBufferMemory");
 		check(vk.MapMemory(device, memory, 0, VK_WHOLE_SIZE, 0, reinterpret_cast<void **>(&pixels)), "MapMemory");
+	}
+
+	// X-Plane's FSR steps, by shape: upscale from half size, then sharpen at full size, then a later pass (its 2D panels).
+	struct FsrStep
+	{
+		VkImage image = VK_NULL_HANDLE;
+		VkImageView view = VK_NULL_HANDLE, flat = VK_NULL_HANDLE;
+	} fsrImages[4];
+	VkPipeline fsrPipeline = VK_NULL_HANDLE;
+	VkPipelineLayout fsrLayout = VK_NULL_HANDLE;
+	VkDescriptorSet fsrSets[2] = {};
+	if (fsr)
+	{
+		// 0: the scene at half size, 1: upscaled, 2: sharpened, 3: a small picture the later pass draws into.
+		for (int i = 0; i < 4; ++i)
+		{
+			VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+			info.imageType = VK_IMAGE_TYPE_2D;
+			info.format = i == 3 ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R16G16B16A16_SFLOAT;
+			info.extent = { i == 0 ? W / 2 : i == 3 ? 64u : W, i == 0 ? H / 2 : i == 3 ? 64u : H, 1 };
+			info.mipLevels = info.arrayLayers = 1;
+			info.samples = VK_SAMPLE_COUNT_1_BIT;
+			info.usage = i == 0 ? VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
+			             : i == 1 ? VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+			             : i == 2 ? VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT
+			                      : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+			check(vk.CreateImage(device, &info, nullptr, &fsrImages[i].image), "CreateImage fsr");
+			VkMemoryRequirements need = {};
+			vk.GetImageMemoryRequirements(device, fsrImages[i].image, &need);
+			VkMemoryAllocateInfo mai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, need.size, memory_type(gpu, need.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) };
+			VkDeviceMemory memory = VK_NULL_HANDLE;
+			check(vk.AllocateMemory(device, &mai, nullptr, &memory), "AllocateMemory fsr");
+			check(vk.BindImageMemory(device, fsrImages[i].image, memory, 0), "BindImageMemory fsr");
+			VkImageViewCreateInfo v = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+			v.image = fsrImages[i].image;
+			v.viewType = i == 3 ? VK_IMAGE_VIEW_TYPE_2D : VK_IMAGE_VIEW_TYPE_2D_ARRAY;
+			v.format = info.format;
+			v.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+			check(vk.CreateImageView(device, &v, nullptr, &fsrImages[i].view), "CreateImageView fsr");
+		}
+		VkSamplerCreateInfo sampler = { VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO };
+		sampler.magFilter = sampler.minFilter = VK_FILTER_LINEAR;
+		VkSampler linear = VK_NULL_HANDLE;
+		check(vk.CreateSampler(device, &sampler, nullptr, &linear), "CreateSampler");
+		VkBuffer constants = VK_NULL_HANDLE;
+		{
+			VkBufferCreateInfo info = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
+			info.size = 80;
+			info.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
+			check(vk.CreateBuffer(device, &info, nullptr, &constants), "CreateBuffer fsr");
+			VkMemoryRequirements need = {};
+			vk.GetBufferMemoryRequirements(device, constants, &need);
+			VkMemoryAllocateInfo mai = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, nullptr, need.size, memory_type(gpu, need.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT) };
+			VkDeviceMemory memory = VK_NULL_HANDLE;
+			check(vk.AllocateMemory(device, &mai, nullptr, &memory), "AllocateMemory fsr constants");
+			check(vk.BindBufferMemory(device, constants, memory, 0), "BindBufferMemory fsr");
+		}
+		const VkDescriptorSetLayoutBinding bindings[4] = {
+			{ 0, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr },
+			{ 1, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr },
+			{ 2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr },
+			{ 3, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr },
+		};
+		VkDescriptorSetLayoutCreateInfo dsl = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
+		dsl.bindingCount = 4;
+		dsl.pBindings = bindings;
+		VkDescriptorSetLayout setLayout = VK_NULL_HANDLE;
+		check(vk.CreateDescriptorSetLayout(device, &dsl, nullptr, &setLayout), "CreateDescriptorSetLayout");
+		VkPipelineLayoutCreateInfo pl = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
+		pl.setLayoutCount = 1;
+		pl.pSetLayouts = &setLayout;
+		check(vk.CreatePipelineLayout(device, &pl, nullptr, &fsrLayout), "CreatePipelineLayout");
+		VkShaderModuleCreateInfo smi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO };
+		smi.codeSize = sizeof(FSR_SHAPE_SPV);
+		smi.pCode = FSR_SHAPE_SPV;
+		VkShaderModule module = VK_NULL_HANDLE;
+		check(vk.CreateShaderModule(device, &smi, nullptr, &module), "CreateShaderModule");
+		VkComputePipelineCreateInfo cpi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO };
+		cpi.stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, nullptr, 0, VK_SHADER_STAGE_COMPUTE_BIT, module, "main" };
+		cpi.layout = fsrLayout;
+		check(vk.CreateComputePipelines(device, VK_NULL_HANDLE, 1, &cpi, nullptr, &fsrPipeline), "CreateComputePipelines");
+		const VkDescriptorPoolSize sizes[4] = { { VK_DESCRIPTOR_TYPE_SAMPLER, 2 }, { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 2 }, { VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2 }, { VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 2 } };
+		VkDescriptorPoolCreateInfo dp = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
+		dp.maxSets = 2;
+		dp.poolSizeCount = 4;
+		dp.pPoolSizes = sizes;
+		VkDescriptorPool descriptorPool = VK_NULL_HANDLE;
+		check(vk.CreateDescriptorPool(device, &dp, nullptr, &descriptorPool), "CreateDescriptorPool");
+		const VkDescriptorSetLayout both[2] = { setLayout, setLayout };
+		VkDescriptorSetAllocateInfo dsa = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, descriptorPool, 2, both };
+		check(vk.AllocateDescriptorSets(device, &dsa, fsrSets), "AllocateDescriptorSets");
+		for (int set = 0; set < 2; ++set)
+		{
+			const VkDescriptorImageInfo samplerInfo = { linear, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED };
+			const VkDescriptorImageInfo input = { VK_NULL_HANDLE, fsrImages[set].view, set ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL };
+			const VkDescriptorImageInfo output = { VK_NULL_HANDLE, fsrImages[set + 1].view, VK_IMAGE_LAYOUT_GENERAL };
+			const VkDescriptorBufferInfo block = { constants, 0, 80 };
+			VkWriteDescriptorSet writes[4] = {};
+			for (int w = 0; w < 4; ++w)
+			{
+				writes[w].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+				writes[w].dstSet = fsrSets[set];
+				writes[w].dstBinding = uint32_t(w);
+				writes[w].descriptorCount = 1;
+				writes[w].descriptorType = bindings[w].descriptorType;
+			}
+			writes[0].pImageInfo = &samplerInfo;
+			writes[1].pImageInfo = &input;
+			writes[2].pImageInfo = &output;
+			writes[3].pBufferInfo = &block;
+			vk.UpdateDescriptorSets(device, 4, writes, 0, nullptr);
+		}
+		std::printf("fsr: upscale %ux%u to %ux%u, then sharpen, then a later pass\n", W / 2, H / 2, W, H);
 	}
 
 	VkCommandPoolCreateInfo pci = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, nullptr, VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT, 0 };
@@ -524,6 +644,9 @@ int main(int argc, char **argv)
 				info.layerCount = 1;
 				info.pDepthAttachment = &a;
 				vk.CmdBeginRenderingKHR(commands, &info);
+				// As X-Plane does: the viewport set inside the scene pass (stage 3 shifts it).
+				const VkViewport viewport = { 0.0f, 0.0f, float(extent.width), float(extent.height), 0.0f, 1.0f };
+				vk.CmdSetViewport(commands, 0, 1, &viewport);
 				vk.CmdEndRenderingKHR(commands);
 			}
 			else
@@ -566,6 +689,37 @@ int main(int argc, char **argv)
 						}
 				vk.CmdEndRenderingKHR(commands);
 			}
+		}
+		if (fsr)
+		{
+			barrier(fsrImages[0].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+			const VkClearColorValue scene = { { 0.3f, 0.5f, 0.7f, 1.0f } };
+			const VkImageSubresourceRange colour = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+			vk.CmdClearColorImage(commands, fsrImages[0].image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &scene, 1, &colour);
+			barrier(fsrImages[0].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+			barrier(fsrImages[1].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+			barrier(fsrImages[2].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL);
+			vk.CmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, fsrPipeline);
+			for (int set = 0; set < 2; ++set)
+			{
+				vk.CmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, fsrLayout, 0, 1, &fsrSets[set], 0, nullptr);
+				vk.CmdDispatch(commands, (W + 15) / 16, (H + 15) / 16, 1);
+				barrier(fsrImages[1].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL);
+			}
+			// A later pass in the same command buffer, as X-Plane draws its panels after FSR.
+			barrier(fsrImages[3].image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+			VkRenderingAttachmentInfo a = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO };
+			a.imageView = fsrImages[3].view;
+			a.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			a.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+			a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+			VkRenderingInfo info = { VK_STRUCTURE_TYPE_RENDERING_INFO };
+			info.renderArea.extent = { 64, 64 };
+			info.layerCount = 1;
+			info.colorAttachmentCount = 1;
+			info.pColorAttachments = &a;
+			vk.CmdBeginRenderingKHR(commands, &info);
+			vk.CmdEndRenderingKHR(commands);
 		}
 		barrier(backs[index], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 		VkClearColorValue grey = { { 0.2f + 0.1f * float(std::sin(frame * 0.05)), 0.3f, 0.4f, 1.0f } };

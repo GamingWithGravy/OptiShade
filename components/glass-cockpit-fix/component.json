@@ -31,6 +31,17 @@
   "distributionNote": "Fetched from the author's official GitHub release on the user's PC when it is ticked for a game, checked against the pin below, and installed unmodified as OptiShade/glass-cockpit-dlss-fix.addon64. OptiShade keeps the attribution visible on its Glass cockpit page and in Settings > Credits.",
   "releases": [
     {
+      "version": "1.1.1",
+      "tag": "v1.1.1",
+      "published": "2026-12-10",
+      "addon": {
+        "name": "glass-cockpit-dlss-fix.addon64",
+        "url": "https://github.com/IFreemz/msfs2024-glass-cockpit-dlss-fix/releases/download/v1.1.1/glass-cockpit-dlss-fix.addon64",
+        "bytes": 2094592,
+        "sha256": "282fbe508e679772ece528fec9ef1a7cc5e9c16819cd47150ab33d1f8c40a6e7"
+      }
+    },
+    {
       "version": "1.1.0",
       "tag": "v1.1.0",
       "published": "2026-11-07",
@@ -54,7 +65,7 @@
     "game": "FlightSimulator2024.exe",
     "needs": "OptiShade's effects runtime (Image Effects) in the game",
     "installedAs": "OptiShade/glass-cockpit-dlss-fix.addon64",
-    "settingsFile": "OptiShade/glass-cockpit-dlss-fix.ini (written by the add-on; read again within a second of a change)",
+    "settingsFile": "OptiShade/glass-cockpit-dlss-fix.ini ([overlay] and [advanced]; the add-on reads it once at start and writes it back when its own keys or panel change something)",
     "controlledBy": "OptiShade in-game menu, Glass cockpit page, through the add-on's settings file"
   }
 }

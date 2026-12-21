@@ -12,6 +12,7 @@ namespace optishade
 	namespace
 	{
 		constexpr const char *LEVELS[] = { TR_MARK("Off"), TR_MARK("Simple"), TR_MARK("Normal"), TR_MARK("Advanced") };
+		constexpr const char *BACKGROUNDS[] = { TR_MARK("Solid"), TR_MARK("See-through"), TR_MARK("None") };
 		constexpr const char *CORNERS[] = { TR_MARK("Top left"), TR_MARK("Top right"), TR_MARK("Bottom left"), TR_MARK("Bottom right"), TR_MARK("Where you dragged it") };
 
 		// Items are translated where shown; each keeps its place as its ID.
@@ -66,6 +67,14 @@ namespace optishade
 		ui::card("##fps", tr("FPS counter"), tr("Frames per second and frame time"), [&] {
 			ui::setting_row(tr("Show FPS counter"), nullptr, [&] {
 				ui::switch_pill("##fpson", &s.fpsCounter);
+			});
+			ImGui::Separator();
+			ui::setting_row(tr("FPS only"), tr("Leave out the frame time in milliseconds."), [&] {
+				ui::switch_pill("##fpsonly", &s.fpsOnly);
+			});
+			ImGui::Separator();
+			ui::setting_row(tr("Background"), tr("Behind the readout. None shows just the numbers."), [&] {
+				combo("##overlaybg", &s.overlayBackground, BACKGROUNDS, 3);
 			});
 			ImGui::Separator();
 			char fps[64];

@@ -1,0 +1,56 @@
+diff --git a/OptiScaler/misc/FrameLimit.h b/OptiScaler/misc/FrameLimit.h
+index 35f59446..6c4fbc95 100644
+--- a/OptiScaler/misc/FrameLimit.h
++++ b/OptiScaler/misc/FrameLimit.h
+@@ -6,6 +6,8 @@ class PowerGuard
+ {
+   public:
+     static void Frame();
++    // OptiShade: one of the game's own frames (the limiter's call), as against every frame shown with frame generation.
++    static void GameFrame();
+     static void Worked(); // the model made a picture
+     static bool Working(); // and has for a few seconds
+     static float ModelFactor();
+diff --git a/OptiScaler/misc/FrameLimit.cpp b/OptiScaler/misc/FrameLimit.cpp
+index de2914f2..180042e9 100644
+--- a/OptiScaler/misc/FrameLimit.cpp
++++ b/OptiScaler/misc/FrameLimit.cpp
+@@ -131,6 +131,7 @@ struct Nvml
+ Nvml nvml;
+ std::atomic<float> modelFactor { 1.0f };
+ std::atomic<float> fpsCap { 0.0f };
++std::atomic<unsigned int> gameFrames { 0 };
+ std::atomic<int> lastPower { -1 };
+ std::atomic<int> lastTarget { 0 };
+ std::atomic<int> cardLimit { 0 };
+@@ -188,6 +189,8 @@ int PowerGuard::Power() { return lastPower.load(std::memory_order_relaxed); }
+ int PowerGuard::Target() { return lastTarget.load(std::memory_order_relaxed); }
+ int PowerGuard::CardLimit() { return cardLimit.load(std::memory_order_relaxed); }
+ 
++void PowerGuard::GameFrame() { gameFrames.fetch_add(1, std::memory_order_relaxed); }
++
+ void PowerGuard::Frame()
+ {
+     using clock = std::chrono::steady_clock;
+@@ -204,7 +207,12 @@ void PowerGuard::Frame()
+     const float seconds = std::chrono::duration<float>(now - window).count();
+     if (seconds >= 1.0f)
+     {
+-        fps = seconds < 5.0f ? static_cast<float>(frames) / seconds : 0.0f;
++        // The game's own frames where the limiter counts them: with frame generation every shown frame also passes
++        // here, and 3x counted as the game's own made the guard see room that wasn't there (X-Plane: the model made
++        // larger at 471 W of 450 W, and smaller again ten seconds later, a flicker each time).
++        const unsigned int game = gameFrames.exchange(0, std::memory_order_relaxed);
++        const int counted = game > 0 ? static_cast<int>(game) : frames;
++        fps = seconds < 5.0f ? static_cast<float>(counted) / seconds : 0.0f;
+         frames = 0;
+         window = now;
+     }
+@@ -318,6 +326,7 @@ void FrameLimit::frame()
+ 
+ void FrameLimit::sleep(bool fgActive)
+ {
++    PowerGuard::GameFrame(); // OptiShade: called once for each of the game's own frames
+     frame();
+     if (const float guarded = PowerGuard::FpsCap(); guarded > 0.0f)
+     {

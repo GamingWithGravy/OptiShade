@@ -24,7 +24,7 @@ function runtimes() {
 const PLAN = { status: 'ready', mode: 'full', bitness: 64, loader: { file: 'dxgi.dll' }, vulkanPresent: true, components: { neuralFeed: { state: 'available' }, xplane: { state: 'available' } } };
 const PLUGIN = 'Resources/plugins/OptiShadeXPlane/64/win.xpl';
 
-test('X-Plane depth: only its plugin and its one setting are added, nothing else changes', () => {
+test('X-Plane depth: only its plugin and its settings (depth, and depth and motion in use) are added, nothing else changes', () => {
   const runtimesDir = runtimes();
   const components = { imageEffects: true, neuralFeed: true, includedLooks: [] };
   const off = buildFileSet(PLAN, { runtimesDir, effectsLibraryDir: runtimesDir, components });
@@ -33,7 +33,7 @@ test('X-Plane depth: only its plugin and its one setting are added, nothing else
   assert.equal(on.find((file) => file.path === PLUGIN).role, 'xplane-camera');
   const text = (files) => String(files.find((file) => file.path === 'OptiShade/Fusion.ini').content);
   assert.doesNotMatch(text(off), /XPlane/);
-  assert.equal(text(on).replace('[XPlane]\r\nDepth=true\r\n\r\n', ''), text(off));
+  assert.equal(text(on).replace('[XPlane]\r\nDepth=true\r\nFeed=false\r\n\r\n', ''), text(off));
   const same = (files) => files.filter((file) => ![PLUGIN, 'OptiShade/Fusion.ini'].includes(file.path)).map(({ path: name, sha256 }) => [name, sha256]);
   assert.deepEqual(same(on), same(off));
 });
@@ -50,9 +50,12 @@ test('X-Plane depth: taken out again, its setting goes back and the rest stays',
   const file = buildFileSet(PLAN, { runtimesDir, effectsLibraryDir: runtimesDir, components: { imageEffects: true } }).find((item) => item.path === 'OptiShade/Fusion.ini');
   const setting = file.settings.find((item) => item.section === 'XPlane' && item.key === 'Depth');
   assert.equal(setting.update('true'), 'auto');
-  // With the part in, the menu's own switch is the user's; without it, it goes back too.
+  // With the part in, depth and motion are ready but off until the player turns them on; the menu's own switch is the
+  // user's (kept when set); without the part, it goes back too.
   const chosen = buildFileSet(PLAN, { runtimesDir, effectsLibraryDir: runtimesDir, components: { imageEffects: true, xplane: true } }).find((item) => item.path === 'OptiShade/Fusion.ini');
-  assert.ok(!chosen.settings.some((item) => item.section === 'XPlane' && item.key === 'Feed'));
+  const feed = chosen.settings.find((item) => item.section === 'XPlane' && item.key === 'Feed');
+  assert.equal(feed.update(null), 'false');
+  assert.equal(feed.update('true'), 'true', 'the player switched it on in the menu');
   assert.equal(file.settings.find((item) => item.section === 'XPlane' && item.key === 'Feed').update('true'), 'auto');
   assert.equal(setting.update(null), null, 'never written where it was never chosen');
   const text = applyIniSettings(['[XPlane]', 'Depth=true', '[DlssNr]', 'Style=3', ''].join('\r\n'), [setting]);

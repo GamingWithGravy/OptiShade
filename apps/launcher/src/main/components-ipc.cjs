@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { t } = require('@optishade/i18n');
-const { COMPONENTS_DIR, ownAddons, addonUpdates, dlss5File, ownDlssFiles, neuralModel, dlssVersions, createComponentStore, readHeadsetLog } = require('@optishade/game-installer');
+const { COMPONENTS_DIR, ownAddons, addonUpdates, dlss5File, ownDlssFiles, neuralModel, dlssVersions, createComponentStore, readHeadsetLog, toneMapper: toneMapperMod, isGameRunning } = require('@optishade/game-installer');
 
 function readManifest(...parts) {
   try {
@@ -83,6 +83,21 @@ function registerComponentsHandlers({ library, installer, updateStateFile, runti
   });
   change('components:download', (id, onStep) => store.download(id, onStep));
   change('components:remove', (id) => store.remove(id));
+  // The FS24 Native Tonemapper's shaders, prepared again for the sim as it is now (after a sim update), as Play does.
+  ipcMain.handle('tonemapper:prepare', async (event, payload) => {
+    requireTrustedRenderer(event);
+    try {
+      const game = ((await library.getPlanned())?.games || []).find((item) => item.id === String(payload?.gameId || ''));
+      if (!game?.installed || !game.exePath) throw new Error(t('That game isn\'t in the list any more.'));
+      if (await isGameRunning(game.exePath)) throw new Error(t('Close {game} first.', { game: game.name }));
+      const exeDir = path.dirname(game.exePath);
+      if (!(await toneMapperMod.toneMapperState(exeDir))?.byOptiShade) throw new Error(t('OptiShade didn\'t install the FS24 Native Tonemapper in this game.'));
+      const result = await guarded(() => toneMapperMod.prepareShaders({ exeDir, onStep: (_step, _state, detail) => { if (detail && !event.sender.isDestroyed()) event.sender.send('components:progress', { id: 'toneMapper', detail: String(detail).slice(0, 160) }); } }));
+      return { ok: true, failures: result?.failures || 0 };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  });
   ipcMain.handle('components:list', async (event) => {
     requireTrustedRenderer(event);
     try {
@@ -104,7 +119,19 @@ function registerComponentsHandlers({ library, installer, updateStateFile, runti
       for (const game of planned?.games || []) {
         if (game.installed?.headset && game.exePath) headsetLogs[game.id] = await readHeadsetLog(path.dirname(game.exePath));
       }
+      // Microsoft Flight Simulator 2024 installs: whether OptiShade installed the FS24 Native Tonemapper there.
+      const toneMappers = {};
+      const toneStale = {};
+      for (const game of planned?.games || []) {
+        if (game.installed && game.exePath && /^flightsimulator2024\.exe$/i.test(path.basename(game.exePath))) {
+          const state = await toneMapperMod.toneMapperState(path.dirname(game.exePath)).catch(() => null);
+          toneMappers[game.id] = state ? (state.byOptiShade ? 'optishade' : state.present ? 'own' : 'none') : 'none';
+          toneStale[game.id] = Boolean(state?.stale);
+        }
+      }
       const games = (planned?.games || []).map((game) => ({
+        toneMapper: toneMappers[game.id] || null,
+        toneMapperStale: Boolean(toneStale[game.id]),
         versions: versions[game.id] || {},
         id: game.id,
         name: game.name,
@@ -147,7 +174,7 @@ function registerComponentsHandlers({ library, installer, updateStateFile, runti
       const dlss5 = dataDir ? await dlss5File.readDlss5File(dataDir) : null;
       const own = fetchedRuntimesDir ? await ownDlssFiles.readOwnDlssFiles(fetchedRuntimesDir) : {};
       const nvidiaOwn = ownDlssFiles.OWN_DLSS_KINDS.map((kind) => ({ ...kind, version: own[kind.name]?.version || null, from: own[kind.name]?.from || null, yours: Boolean(own[kind.name]) }));
-      return { ok: true, headsetView: fs.existsSync(path.join(runtimesDir, 'headset-view', 'OptiShadeView.asi')), store: await store.list(), core: coreComponents(), packs: effectPacks(), addons, ownAddons: yours, games, updates, checkedAt: state?.checkedAt || null, dlss5: dlss5 ? { version: dlss5.version, from: dlss5.from } : null, nvidiaOwn, dlssVersion: (fetchedRuntimesDir && (await dlssVersions.readChosenDlssVersion(fetchedRuntimesDir))?.version) || null, neuralModels: neuralModel.NEURAL_MODELS.map(({ label, families, version, experimental }) => ({ label, families, version, experimental })) };
+      return { ok: true, headsetView: fs.existsSync(path.join(runtimesDir, 'headset-view', 'OptiShadeView.asi')), store: await store.list(), core: coreComponents(), packs: effectPacks(), addons, ownAddons: yours, games, updates, checkedAt: state?.checkedAt || null, dlss5: dlss5 ? { version: dlss5.version, from: dlss5.from } : null, nvidiaOwn, dlssVersion: (fetchedRuntimesDir && (await dlssVersions.readChosenDlssVersion(fetchedRuntimesDir))?.version) || null, neuralModels: neuralModel.NEURAL_MODELS.map(({ label, families, version, experimental }) => ({ label, families, version, experimental })), toneMapper: { version: Object.fromEntries((state?.addons || []).filter((item) => item.newer).map((item) => [item.id, item.latest.version])).toneMapper || require('../../../../components/fs24-tonemapper/component.json').releases[0].version } };
     } catch (error) {
       return { ok: false, error: error.message };
     }

@@ -10,6 +10,8 @@ function pickInstallOptions(options) {
   if (typeof options.dlss5 === 'boolean') out.dlss5 = options.dlss5;
   if (typeof options.nvidia === 'boolean') out.nvidia = options.nvidia;
   if (typeof options.atmosphere === 'boolean') out.atmosphere = options.atmosphere;
+  if (typeof options.toneMapper === 'boolean') out.toneMapper = options.toneMapper;
+  if (typeof options.dlssBack === 'boolean') out.dlssBack = options.dlssBack;
   if (typeof options.upscalers === 'boolean') out.upscalers = options.upscalers;
   if (typeof options.xplane === 'boolean') out.xplane = options.xplane;
   if (options.setAside === true) out.setAside = true;
@@ -28,6 +30,8 @@ function pickInstallOptions(options) {
 contextBridge.exposeInMainWorld('optishadeBridge', Object.freeze({
   getEnvironment: () => ipcRenderer.invoke('launcher:get-environment'),
   openSupportPage: () => ipcRenderer.invoke('launcher:open-support'),
+  openDiscord: () => ipcRenderer.invoke('launcher:open-discord'),
+  openToneMapperLicence: () => ipcRenderer.invoke('launcher:open-tonemapper-licence'),
   getLibrary: () => ipcRenderer.invoke('library:get'),
   scanLibrary: (options) => ipcRenderer.invoke('library:scan', { fresh: options?.fresh === true }),
   addGame: () => ipcRenderer.invoke('library:add-game'),
@@ -78,7 +82,7 @@ contextBridge.exposeInMainWorld('optishadeBridge', Object.freeze({
   nvidiaDlssGame: (gameId) => ipcRenderer.invoke('nvidia-dlss:game', { gameId }),
   nvidiaDlssApply: (gameId, picks) => ipcRenderer.invoke('nvidia-dlss:apply', { gameId, picks: picks && typeof picks === 'object' ? Object.fromEntries(Object.entries(picks).map(([name, tag]) => [String(name), String(tag)])) : {} }),
   readSettings: () => ipcRenderer.invoke('settings:read'),
-  writeSettings: (change) => ipcRenderer.invoke('settings:write', { checkUpdates: change?.checkUpdates, neuralAtStart: typeof change?.neuralAtStart === 'boolean' ? change.neuralAtStart : undefined, language: typeof change?.language === 'string' ? change.language : undefined }),
+  writeSettings: (change) => ipcRenderer.invoke('settings:write', { checkUpdates: change?.checkUpdates, neuralAtStart: typeof change?.neuralAtStart === 'boolean' ? change.neuralAtStart : undefined, language: typeof change?.language === 'string' ? change.language : undefined, componentsAfterUpdate: typeof change?.componentsAfterUpdate === 'boolean' ? change.componentsAfterUpdate : undefined }),
   reviewOlder: (gameId) => ipcRenderer.invoke('older:review', { gameId }),
   replaceOlder: (gameId) => ipcRenderer.invoke('older:replace', { gameId }),
   findOlderApp: () => ipcRenderer.invoke('older:find-app'),
@@ -119,6 +123,12 @@ contextBridge.exposeInMainWorld('optishadeBridge', Object.freeze({
   downloadAppUpdate: () => ipcRenderer.invoke('updates:download-app'),
   pickUpdateFile: () => ipcRenderer.invoke('updates:pick-file'),
   applyAppUpdate: () => ipcRenderer.invoke('updates:apply-app'),
+  earlierVersions: () => ipcRenderer.invoke('updates:earlier-versions'),
+  patchNotes: () => ipcRenderer.invoke('notes:current'),
+  hidePatchNotes: (hide) => ipcRenderer.invoke('notes:hide', { hide: hide === true }),
+  patchNotesShown: () => ipcRenderer.invoke('notes:shown'),
+  prepareToneMapperShaders: (gameId) => ipcRenderer.invoke('tonemapper:prepare', { gameId: String(gameId || '').slice(0, 200) }),
+  goBackTo: (version) => ipcRenderer.invoke('updates:go-back', { version: String(version || '').slice(0, 20) }),
   addOwnDlssFiles: () => ipcRenderer.invoke('nvidia-own:add'),
   removeOwnDlssFile: (name) => ipcRenderer.invoke('nvidia-own:remove', { name }),
   listDlssVersions: () => ipcRenderer.invoke('dlss-versions:list'),
@@ -141,9 +151,11 @@ contextBridge.exposeInMainWorld('optishadeBridge', Object.freeze({
   showSavedLogs: () => ipcRenderer.invoke('support:show-logs'),
   uploadLogs: () => ipcRenderer.invoke('support:upload-logs'),
   sendLogsDirect: (description, includeDumps) => ipcRenderer.invoke('support:send-direct', { description: String(description || '').slice(0, 12000), includeDumps: includeDumps === true }),
+  onPlayStatus: (callback) => { ipcRenderer.on('library:play-status', (_event, status) => callback({ title: String(status?.title || ''), text: String(status?.text || '') })); },
   onUpdateReady: (callback) => { ipcRenderer.on('updates:ready', (_event, ready) => callback({ version: String(ready?.version || '') })); },
   onUploadProgress: (callback) => { ipcRenderer.on('support:upload-progress', (_event, step) => callback({ sent: Number(step?.sent) || 0, total: Number(step?.total) || 0, stage: String(step?.stage || '') })); },
   openDiscord: () => ipcRenderer.invoke('support:open-discord'),
+  sendSuggestion: (text) => ipcRenderer.invoke('support:send-suggestion', { text: String(text || '').slice(0, 2000) }),
   openLookLink: (lookId, linkId) => ipcRenderer.invoke('looks:open-link', { lookId, linkId }),
 }));
 

@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace optishade::bridge
 {
@@ -524,6 +525,84 @@ namespace optishade::bridge
 	}
 
 	const OptiShadeEffectsBridge *bridge() { return &g_bridge; }
+
+	// The effects run before Fusion Engine draws the OptiShade menu and readouts over the picture, the way the menu
+	// always sat over the effects: an effect that gathers frames (long exposure, motion blur) never takes the menu in.
+	// The runtime then skips its own run at present for that frame.
+	namespace
+	{
+		struct EarlyViews
+		{
+			uint64_t resource = 0;
+			reshade::api::device *device = nullptr;
+			reshade::api::resource_view rtv = { 0 }, srgb = { 0 };
+		};
+		std::mutex g_earlyLock;
+		std::vector<EarlyViews> g_early;
+	}
+
+	void drop_early_views()
+	{
+		const std::lock_guard<std::mutex> lock(g_earlyLock);
+		for (const EarlyViews &views : g_early)
+		{
+			views.device->destroy_resource_view(views.rtv);
+			if (views.srgb.handle != views.rtv.handle)
+				views.device->destroy_resource_view(views.srgb);
+		}
+		g_early.clear();
+	}
+
+	int render_now()
+	{
+		using namespace reshade::api;
+		effect_runtime *runtime = nullptr;
+		{
+			const std::lock_guard<std::mutex> lock(g_ownerLock);
+			if (g_owner == nullptr || GetTickCount64() - g_ownerAt > 1000)
+				return 0;
+			runtime = g_owner;
+		}
+		device *const dev = runtime->get_device();
+		command_queue *const queue = runtime->get_command_queue();
+		// DirectX 11 and 12: the runtime's queue is the picture's own (in DirectX 11 the game's immediate context, whose
+		// state the runtime keeps and puts back around its effects when they run outside its present).
+		if (dev == nullptr || queue == nullptr || (dev->get_api() != device_api::d3d12 && dev->get_api() != device_api::d3d11) || runtime->get_back_buffer_count() == 0)
+			return 0;
+		const resource back = runtime->get_current_back_buffer();
+		const resource_desc desc = dev->get_resource_desc(back);
+		if (desc.type != resource_type::texture_2d || desc.texture.samples > 1)
+			return 0;
+		EarlyViews views;
+		{
+			const std::lock_guard<std::mutex> lock(g_earlyLock);
+			for (const EarlyViews &known : g_early)
+				if (known.resource == back.handle && known.device == dev)
+					views = known;
+			if (views.resource == 0)
+			{
+				views.resource = back.handle;
+				views.device = dev;
+				if (!dev->create_resource_view(back, resource_usage::render_target, resource_view_desc(format_to_default_typed(desc.texture.format, 0)), &views.rtv))
+					return 0;
+				if (!dev->create_resource_view(back, resource_usage::render_target, resource_view_desc(format_to_default_typed(desc.texture.format, 1)), &views.srgb))
+					views.srgb = views.rtv;
+				g_early.push_back(views);
+			}
+		}
+		command_list *const cmd = queue->get_immediate_command_list();
+		cmd->barrier(back, resource_usage::present, resource_usage::render_target);
+		runtime->render_effects(cmd, views.rtv, views.srgb);
+		cmd->barrier(back, resource_usage::render_target, resource_usage::present);
+		queue->flush_immediate_command_list();
+		return 1;
+	}
+}
+
+// Fusion Engine, just before it draws the OptiShade menu or readouts: the effects now. 1 when they ran here.
+extern "C" __declspec(dllexport) int OptiShadeEffects_RenderNow()
+{
+	return optishade::bridge::render_now();
 }
 
 extern "C" __declspec(dllexport) const OptiShadeEffectsBridge *OptiShadeEffects_Bridge()

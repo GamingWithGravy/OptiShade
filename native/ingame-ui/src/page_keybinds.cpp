@@ -19,7 +19,7 @@ namespace optishade
 			ui::setting_row(tr(label), tr(help), [&] {
 				const float u = ImGui::GetFontSize();
 				const bool capturing = menu.capturingKey == &key;
-				ui::keycap(capturing ? tr("Press a key") : key_label(key).c_str());
+				ui::keycap(capturing ? tr("Press a key or button") : key_label(key).c_str());
 				ImGui::SameLine();
 				const float clear = clearable && key.assigned() ? std::max(u * 3.6f, ui::strong_width(u, tr("Clear")) + u * 1.6f) : 0.0f;
 				const float change = ImGui::GetContentRegionAvail().x - clear - (clear > 0.0f ? ImGui::GetStyle().ItemSpacing.x : 0.0f);
@@ -42,7 +42,7 @@ namespace optishade
 
 	void draw_keybinds(Menu &menu, Host &)
 	{
-		ui::page_title(tr("Keys"), tr("Your OptiShade shortcuts. Press Change, then the key you want. Ctrl, Shift and Alt combinations work too."));
+		ui::page_title(tr("Keys"), tr("Your OptiShade shortcuts. Press Change, then the key you want, or a button on your joystick, throttle or controller. Ctrl, Shift and Alt combinations work with keys."));
 		Settings &s = menu.settings;
 
 		ui::card("##menukeys", tr("Menu"), nullptr, [&] {

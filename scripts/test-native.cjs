@@ -14,6 +14,7 @@ const { spawnSync } = require('node:child_process');
 const buildRoot = path.join(__dirname, '..', 'delete when work is complete', 'native-build');
 const TESTS = [
   'ingame-ui-fusion-harness/Release/WidgetsTest.exe',
+  'ingame-ui-fusion-harness/Release/MfgGuardTest.exe',
   'power-test/Release/PowerTest.exe',
 ];
 

@@ -16,19 +16,19 @@
       "OptiShadeEffects32.dll"
     ],
     "number": 1,
-    "builtAt": "2026-12-15T18:42:19.388Z",
+    "builtAt": "2026-12-20T17:40:57.255Z",
     "artifacts": [
       {
         "file": "OptiShadeEffects64.dll",
         "bits": 64,
-        "sha256": "c49654be1dac55bbd732f7d016598a50a72d09fa30fafacdc3d0dc8f2f25dd9c",
-        "bytes": 5596672
+        "sha256": "f496e9df24a2db9e03d5942c5f763ce8dc87259a31006fbd1b63f037ae16925f",
+        "bytes": 5602304
       },
       {
         "file": "OptiShadeEffects32.dll",
         "bits": 32,
-        "sha256": "d190f65d4d69b13589dd9f87da535c72efcdbf526f11d4cfc480bc466693a08e",
-        "bytes": 4376064
+        "sha256": "2bc8f2efbec81209b0264ad8d893664e80b3fbdc7dc7516a3b69461e42200954",
+        "bytes": 4381184
       }
     ]
   },
@@ -132,6 +132,31 @@
       "id": "patch:0019-optishade-game-folder-addons-and-addons-only.patch",
       "kind": "source",
       "summary": "Source patch components/effects-runtime/patches/0019-optishade-game-folder-addons-and-addons-only.patch"
+    },
+    {
+      "id": "patch:0020-optishade-dinput-loop-limit.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0020-optishade-dinput-loop-limit.patch"
+    },
+    {
+      "id": "patch:0021-optishade-foreign-descriptor-handles.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0021-optishade-foreign-descriptor-handles.patch: a descriptor handle from a heap made without the effects runtime in between is passed on unchanged instead of looked up in a table that was never allocated."
+    },
+    {
+      "id": "patch:0022-optishade-dinput-create-device-limit.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0022-optishade-dinput-create-device-limit.patch: IDirectInput8::CreateDevice counts towards the same per-thread depth limit as DirectInput8Create (patch 0020), so a wheel driver that opens its device again from inside the call is refused past 8 levels instead of running the game out of stack."
+    },
+    {
+      "id": "patch:0023-optishade-looks-on-view-windows.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0023-optishade-looks-on-view-windows.patch: Microsoft Flight Simulator's extra views on other displays (class AceApp, a title with WINDOW) get an effects runtime that runs the look, whatever their size; its pop-out panels and other second windows still get none; OptiShadeIsExtraView and OptiShadeIsExtraViewWindow tell add-ons such runtimes and windows apart; a second window left alone is logged with its class and title."
+    },
+    {
+      "id": "patch:0024-optishade-sdr-copy-of-hdr-snapshots.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0024-optishade-sdr-copy-of-hdr-snapshots.patch: beside a snapshot saved as an HDR PNG (HDR10 or scRGB output), an SDR copy (\"... SDR.png\") made relative to a 203-nit paper white with highlights folded up to 1000 nits, for places that show HDR PNGs washed out."
     }
   ]
 }

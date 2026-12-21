@@ -1,5 +1,6 @@
 // Best settings for this PC (see benchmark.h).
 #include "benchmark.h"
+#include "perf_test.h"
 #include "menu.h"
 #include "host.h"
 #include "fusion_link.h"
@@ -437,7 +438,7 @@ namespace optishade::bench
 
 	void request(Goal goal)
 	{
-		if (g_run.phase != Phase::idle)
+		if (g_run.phase != Phase::idle || perftest::running())
 			return;
 		g_run.requested = true;
 		g_run.goal = goal;

@@ -73,6 +73,8 @@ namespace optishade
 			}, 0.4f);
 		});
 
+		draw_setting_presets(menu, host);
+
 		ui::card("##startup", tr("When the game starts"), nullptr, [&] {
 			ui::setting_row(tr("Startup card"), tr("A small card at the top of the screen that shows OptiShade is running and how to open the menu. It fades out on its own."), [&] {
 				ui::switch_pill("##startupnotice", &s.startupNotice);
@@ -102,8 +104,11 @@ namespace optishade
 			ui::status_row(ui::Icon::display, tr("Resolution"), resolution);
 			ui::status_row(ui::Icon::effects, tr("Image effects"), s.sharedEffects ? tr("Your own effects mod") : !effects.available() ? tr("Not installed") : (effectsOn ? tr("On") : tr("Off")), !effects.available() ? ui::Tone::neutral : effectsOn ? ui::Tone::good : ui::Tone::warn);
 			ui::status_row(ui::Icon::performance, "Fusion Engine", host.fusion() ? tr("Running") : fusion_state(s), host.fusion() ? ui::Tone::good : ui::Tone::neutral);
-			ui::status_row(ui::Icon::layers, "OptiMFG", !mfg.installed ? tr("Not installed") : mfg.fresh ? tr("Ready") : tr("Installed, waiting for the game"),
-				!mfg.installed ? ui::Tone::neutral : mfg.fresh ? ui::Tone::good : ui::Tone::warn);
+			if (mfg.compat)
+				ui::status_row(ui::Icon::layers, tr("Frame generation"), tr("Installed (RTX 20/30 package)"), ui::Tone::good);
+			else
+				ui::status_row(ui::Icon::layers, "OptiMFG", !mfg.installed ? tr("Not installed") : mfg.fresh ? tr("Ready") : tr("Installed, waiting for the game"),
+					!mfg.installed ? ui::Tone::neutral : mfg.fresh ? ui::Tone::good : ui::Tone::warn);
 			ui::status_row(ui::Icon::info, tr("Build"), "OptiShade 1.0");
 		});
 

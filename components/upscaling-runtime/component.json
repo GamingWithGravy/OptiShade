@@ -18,13 +18,13 @@
       "OptiShadeFusion.dll"
     ],
     "number": 1,
-    "builtAt": "2026-12-18T13:12:28.910Z",
+    "builtAt": "2026-12-21T16:21:05.247Z",
     "artifacts": [
       {
         "file": "OptiShadeFusion.dll",
         "bits": 64,
-        "sha256": "d7f8873a2ba777368f026d37789aba7bcc86b77ce7bbdf3e4c174eedc251bcac",
-        "bytes": 26928128
+        "sha256": "fbbcf8dce53e6119523edc4b3cce0a13e53f89595f5faa0652cfe8289c66c3e9",
+        "bytes": 27046912
       }
     ]
   },
@@ -518,6 +518,136 @@
       "id": "patch:0097-optishade-offline-only-guard.patch",
       "kind": "source",
       "summary": "Source patch components/upscaling-runtime/patches/0097-optishade-offline-only-guard.patch"
+    },
+    {
+      "id": "patch:0098-optishade-finer-neural-settings.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0098-optishade-finer-neural-settings.patch: the menu reads and sets the highlight guard, highlight protection and how much of the model's colour and detail is kept."
+    },
+    {
+      "id": "patch:0099-optishade-input-loop-guards.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0099-optishade-input-loop-guards.patch: a device's kind is never asked again from inside that question (a wheel's force-feedback driver made the same device again, until the stack ran out), CreateDevice stops past eight nested calls, and the window procedure sends a message that keeps coming back to the default procedure."
+    },
+    {
+      "id": "patch:0100-optishade-failing-dlss-step.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0100-optishade-failing-dlss-step.patch: a DLSS step that fails every frame is logged and shown now and again instead of every frame, and from the third failure in a row the game's picture goes on unchanged when it is the output's size."
+    },
+    {
+      "id": "patch:0101-optishade-streamline-repeats.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0101-optishade-streamline-repeats.patch: a message the game's Streamline repeats is written once every 30 seconds, with how many were left out."
+    },
+    {
+      "id": "patch:0102-optishade-dlss-lists-match-the-device.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0102-optishade-dlss-lists-match-the-device.patch: NVIDIA's interface opened with the real device gets real command lists for the game's DLSS too, Fusion Engine records which device it opened NVIDIA's interface with when it opens it itself, and the menu's texture upload is tried again instead of using a null buffer on a lost device."
+    },
+    {
+      "id": "patch:0103-optishade-menu-over-effects.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0103-optishade-menu-over-effects.patch: in DirectX 11 and 12, when the OptiShade menu or readouts are drawn, Image Effects run first through the OptiShade add-on, so the menu sits over the effects and effects that gather frames never take it in."
+    },
+    {
+      "id": "patch:0104-optishade-automatic-model-size.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0104-optishade-automatic-model-size.patch: until the player picks a model size, the neural model works at about 2560x1440 on a larger picture (a game without an upscaler, at 4K), never below half size; a picked size, 100% too, is kept in the settings file; the menu can read and restore the automatic size."
+    },
+    {
+      "id": "patch:0105-optishade-xplane-jitter.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0105-optishade-xplane-jitter.patch: X-Plane 12 stage 3 ([XPlane] Jitter, off unless chosen): the viewports X-Plane sets inside its scene passes are shifted by a part of a pixel each frame (Halton 2,3, 8 steps), only with its own depth and motion in use, outside views and one sample per pixel; the same shift goes to the DLSS call as its jitter, so DLSS works as DLAA; stops for the run when a pipeline with a fixed viewport is drawn in the scene; menu link xp.jitter and xp.dlaa."
+    },
+    {
+      "id": "patch:0106-optishade-fsr-version-in-menu.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0106-optishade-fsr-version-in-menu.patch: OptiShade's menu can list the FSR versions AMD's FidelityFX files offer while FSR is the upscaler in use (FSR 4 where the card and driver have it) and pick one, which Fusion Engine makes on the next frame, as its own menu does."
+    },
+    {
+      "id": "patch:0107-optishade-memory-measured-without-nr.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0107-optishade-memory-measured-without-nr.patch: the game's graphics memory and budget are measured with neural rendering off too, so OptiShade's menu can tell the player when the game runs past its memory; the model is only made smaller while neural rendering is on."
+    },
+    {
+      "id": "patch:0108-optishade-view-windows.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0108-optishade-view-windows.patch: Microsoft Flight Simulator's extra views on other displays (class AceApp, a title with WINDOW) are passed through at any size, like other second windows: frame generation, neural rendering, the menu and the frame limit stay on the game's own picture."
+    },
+    {
+      "id": "patch:0109-optishade-hdr-snapshots.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0109-optishade-hdr-snapshots.patch: snapshots of HDR10 pictures (PQ, BT.2020) and of HDR scRGB pictures are turned into SDR ones relative to a 203-nit paper white with highlights folded up to 1000 nits, instead of PQ code values saved as SDR (washed out) or scRGB clipped."
+    },
+    {
+      "id": "patch:0110-optishade-dlss-failing-falls-back.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0110-optishade-dlss-failing-falls-back.patch: the first DLSS frame refused in a session is logged with everything DLSS was given (each picture's size, format and flags, how it was opened, jitter and motion scale); after 30 refused frames in a row the session's upscaling goes to XeSS, as when a feature cannot be made, so the picture comes back at any DLSS setting (the dark ground in Microsoft Flight Simulator 2024); the settings file is unchanged."
+    },
+    {
+      "id": "patch:0111-optishade-effects-first-not-in-fg-present.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0111-optishade-effects-first-not-in-fg-present.patch: Image Effects is no longer drawn ahead of the menu while frame generation's own swapchain presents (OptiMFG, or a Vulkan or DirectX 11 game shown through DirectX 12); Image Effects called that swapchain again while it was locked and the game closed at start (X-Plane 12)."
+    },
+    {
+      "id": "patch:0112-optishade-xplane-fsr-watch.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0112-optishade-xplane-fsr-watch.patch: X-Plane stage 4, only looks ([XPlane] Fsr, off by default, from the next start): X-Plane's FSR compute steps are recognised by their shape (SPIR-V: 64 threads, sampler, sampled 2D array, storage 2D array, five-uvec4 block; descriptor layout with the same four bindings) and logged with their sizes, formats, command buffer level and what is recorded after them in that buffer, with the scene depth size; the menu shows what was seen. Nothing is changed in the frame."
+    },
+    {
+      "id": "patch:0113-optishade-xplane-jitter-only-with-dlss.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0113-optishade-xplane-jitter-only-with-dlss.patch: X-Plane DLAA shifts the scene only on frames where the neural feed's DLSS really ran (the feed passed X-Plane's picture straight to the model without DLSS, so the shifted frames showed: shaking, haze, dancing dots), the feed makes and runs DLSS while DLAA is wanted, DLAA stands aside while X-Plane renders below full size (FSR), and XPlane.log can be read while the game runs."
+    },
+    {
+      "id": "patch:0114-optishade-xplane-vulkan-depth-only.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0114-optishade-xplane-vulkan-depth-only.patch: X-Plane's depth is read only with the Vulkan conventions (0 to 1); the -1 to 1 kinds put every pixel about 6 cm away in outside views, so the motion given to DLSS and frame generation was one zoom and shift or a screen's width off (smearing, the aircraft copied across the sky). Motion more than a picture away is none instead of the picture's edge."
+    },
+    {
+      "id": "patch:0115-optishade-xplane-check-skips-fast-turns.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0115-optishade-xplane-check-skips-fast-turns.patch: X-Plane's ongoing depth check does not count a pair of pictures taken while the camera turned more than 1.5 degrees (or moved more than 10 m) between them; orbiting the aircraft made the check fail and switched X-Plane's depth, motion and DLAA off until the camera slowed."
+    },
+    {
+      "id": "patch:0116-optishade-xplane-reverse-flag.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0116-optishade-xplane-reverse-flag.patch: X-Plane's depth convention is taken from X-Plane's own reverse-depth flag (sim/graphics/view/is_reverse_float_z) when it says reversed, leaving only which way up to the pictures; pairs of pictures that hardly changed (every convention agrees) are not counted, as one picked the non-reversed convention in a tester's flight. A pair taken while the camera turned fast counts when it agrees well (only failing ones are left out), and pairs left out do not use up the run's 40 (a tester's run left out all 40, so X-Plane's depth was never chosen)."
+    },
+    {
+      "id": "patch:0117-optishade-carry-stops-at-cuts.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0117-optishade-carry-stops-at-cuts.patch: before a carried neural edit is applied (passes taking turns, or every second frame), a cut check samples 4096 places: when over a third of the picture no longer looks like the one the edit was made on (a camera cut the game did not announce, as in cutscenes), nothing is carried that frame. The carry's fallback had moved the old shot's edits onto the new one as small dark squares (RDR2 cutscenes). The shader is rebuilt from its source."
+    },
+    {
+      "id": "patch:0118-optishade-card-spoof-switch.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0118-optishade-card-spoof-switch.patch: the menu link tells who made the graphics card (card.maker) and takes the player's choice to show the game an NVIDIA card or not (card.spoof). The choice is saved for the next start only: the running game keeps the card it was shown, so it never sees its card change mid-session."
+    },
+    {
+      "id": "patch:0119-optishade-memory-over-limit-line.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0119-optishade-memory-over-limit-line.patch: the memory guard writes one log line each time the game goes over the graphics memory Windows lets it have (at most once a minute, over again only after 10 seconds under), with the amount, the limit, the session's highest and whether neural rendering was on. Reports then show memory trouble in every game, also where NVIDIA's own warning isn't there."
+    },
+    {
+      "id": "patch:0120-optishade-xplane-camera-at-speed-notes.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0120-optishade-xplane-camera-at-speed-notes.patch: notes only, nothing changes. For depth pairs the camera turned fast between (not counted), XPlane.log lists how each camera source fits at each entry from 3 before to 3 after, the fit of the one in use and X-Plane's own frame numbers of both pictures; the 15-second line counts frames whose drawn camera was in step with the one before, the same frame again or a frame on. Made to find why X-Plane's depth and motion tore the aircraft in fast outside-view orbits."
+    },
+    {
+      "id": "patch:0121-optishade-xplane-camera-for-frame-generation.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0121-optishade-xplane-camera-for-frame-generation.patch: while X-Plane's depth and motion are given to frame generation, it is told X-Plane's own camera of that frame too (place, which way it looks, vertical field of view, width over height, nearest distance) instead of no place and a 60 degree stand-in. [XPlane] FgCamera (menu: X-Plane card), on by default, to compare. Made after the aircraft tore in fast outside-view orbits with X-Plane's depth on, while its motion matched the camera."
+    },
+    {
+      "id": "patch:0122-optishade-xplane-camera-through-upscaler.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0122-optishade-xplane-camera-through-upscaler.patch: X-Plane's camera reaches frame generation also when its inputs come through the upscaler call (the neural feed's DLSS running), where they were the stand-in values (60 degrees, no place); and only for the frame whose depth and motion were just given."
+    },
+    {
+      "id": "patch:0123-optishade-power-guard-counts-game-frames.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0123-optishade-power-guard-counts-game-frames.patch: the power guard's frame rate is the game's own frames where the limiter counts them (once a game frame on every route), not every frame shown: with frame generation (X-Plane, 3x) the shown ones made it see room that wasn't there, so it made the model larger over the target and smaller again seconds later, a flicker each time, also with the camera still. Elsewhere unchanged."
     }
   ],
   "vulkanPresentingSource": {

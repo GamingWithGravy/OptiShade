@@ -1,0 +1,42 @@
+diff --git a/OptiScaler/menu/menu_overlay_dx.cpp b/OptiScaler/menu/menu_overlay_dx.cpp
+--- a/OptiScaler/menu/menu_overlay_dx.cpp
++++ b/OptiScaler/menu/menu_overlay_dx.cpp
+@@ -283,6 +283,21 @@ static void CleanupRenderTargetDx11(bool shutDown)
+     _isInited = false;
+ }
+ 
++// OptiShade: Image Effects run before the menu and readouts go over the picture, the way the menu always sat over the
++// effects (an effect that gathers frames, a long exposure, never takes it in). The effects runtime skips its own run at
++// present for that frame. Only when there is something to draw; the OptiShade add-on does nothing outside DirectX 11/12.
++static void OptiShadeEffectsFirst()
++{
++    using RenderNow = int (*)();
++    static RenderNow renderNow = nullptr;
++    if (renderNow == nullptr)
++        if (HMODULE addon = GetModuleHandleW(L"OptiShade.addon64"))
++            renderNow = reinterpret_cast<RenderNow>(GetProcAddress(addon, "OptiShadeEffects_RenderNow"));
++    const ImDrawData* data = ImGui::GetDrawData();
++    if (renderNow != nullptr && data != nullptr && data->TotalVtxCount > 0)
++        renderNow();
++}
++
+ static void RenderImGui_DX11(IDXGISwapChain* pSwapChain)
+ {
+     bool drawMenu = false;
+@@ -341,6 +356,7 @@ static void RenderImGui_DX11(IDXGISwapChain* pSwapChain)
+             if (MenuOverlayBase::RenderMenu())
+             {
+                 ImGui::Render();
++                OptiShadeEffectsFirst(); // OptiShade
+ 
+                 g_pd3dDeviceContext->OMSetRenderTargets(1, &g_pd3dRenderTarget, NULL);
+                 ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+@@ -549,6 +565,8 @@ static void RenderImGui_DX12(IDXGISwapChain* pSwapChainPlain)
+             {
+                 ImGui::Render();
+ 
++                OptiShadeEffectsFirst(); // OptiShade
++
+                 UINT backBufferIdx = pSwapChain->GetCurrentBackBufferIndex();
+                 ID3D12CommandAllocator* commandAllocator = g_commandAllocators[g_menuDraws % MENU_DRAWS_IN_FLIGHT];
+ 

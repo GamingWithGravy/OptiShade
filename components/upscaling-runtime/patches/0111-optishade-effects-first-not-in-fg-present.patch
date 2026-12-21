@@ -1,0 +1,16 @@
+diff --git a/OptiScaler/menu/menu_overlay_dx.cpp b/OptiScaler/menu/menu_overlay_dx.cpp
+index 705bca9f..f1298dba 100644
+--- a/OptiScaler/menu/menu_overlay_dx.cpp
++++ b/OptiScaler/menu/menu_overlay_dx.cpp
+@@ -294,6 +294,11 @@ static void OptiShadeEffectsFirst()
+         if (HMODULE addon = GetModuleHandleW(L"OptiShade.addon64"))
+             renderNow = reinterpret_cast<RenderNow>(GetProcAddress(addon, "OptiShadeEffects_RenderNow"));
+     const ImDrawData* data = ImGui::GetDrawData();
++    // Not while frame generation's own swapchain is presenting (OptiMFG, or a Vulkan or DirectX 11 game shown through
++    // DirectX 12): this runs inside its present, and Image Effects calls that swapchain again while it is locked.
++    const auto& state = State::Instance();
++    if (state.currentFGSwapchain != nullptr || state.swapchainInteropApi != SwapchainInteropApi::None)
++        return;
+     if (renderNow != nullptr && data != nullptr && data->TotalVtxCount > 0)
+         renderNow();
+ }

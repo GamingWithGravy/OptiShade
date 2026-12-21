@@ -159,6 +159,31 @@ test('NVIDIA settings: saved, checked, kept for putting back; an administrator p
   assert.deepEqual(await nvidia.restore(), { restored: [] });
 });
 
+test('NVIDIA settings: Smooth Motion on for a game is seen, turned off for that game only, and on again when put back', async () => {
+  const dir = temp();
+  const driver = { values: { smoothMotion: 1 } };
+  const value = (key) => (driver.values[key] === undefined ? { own: false, known: key === 'smoothMotion', value: key === 'smoothMotion' ? 1 : 0 } : { own: true, known: true, value: driver.values[key] });
+  const keys = ['smoothMotion', 'smoothMotionApis'];
+  const all = () => Object.fromEntries(keys.map((key) => [key, value(key)]));
+  const run = async (args) => {
+    if (args[0] === 'read') return { code: 0, out: JSON.stringify({ ok: true, profile: 'G', driver: 61742, values: all() }) };
+    const before = all();
+    for (const pair of args.slice(3)) { const [key, wanted] = pair.split('='); if (key === 'profile') continue; if (wanted === 'default') delete driver.values[key]; else driver.values[key] = Number(wanted); }
+    return { code: 0, out: JSON.stringify({ ok: true, games: [{ created: false, before, values: all() }] }) };
+  };
+  const nvidia = createNvidiaSettings({ helperPath: 'x', recordFile: path.join(dir, 'nvidia.json'), tempDir: path.join(dir, 'temp'), run, available: () => true });
+  let now = await nvidia.read('D:\\G\\g.exe');
+  assert.equal(now.smoothMotionOn, true);
+  assert.equal(now.smoothMotionOffByOptiShade, false);
+  await nvidia.change({ exe: 'D:\\G\\g.exe', name: 'G', choices: { smoothMotion: 'blocked' } });
+  now = await nvidia.read('D:\\G\\g.exe');
+  assert.equal(now.smoothMotionOn, false, 'kept out of this game');
+  assert.equal(now.smoothMotionOffByOptiShade, true);
+  await nvidia.restore(['D:\\G\\g.exe']);
+  now = await nvidia.read('D:\\G\\g.exe');
+  assert.equal(now.smoothMotionOn, true, 'on again after putting back');
+});
+
 test('the card\'s power limit: only from its minimum to its default, checked with a fresh read', async () => {
   const dir = temp();
   let limit = 600;

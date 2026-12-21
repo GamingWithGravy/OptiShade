@@ -287,7 +287,19 @@ function planGame(game, system = { hasNvidiaRtx: false, bestRtxSeries: null }, o
   // be a second loader (the most common cause of games that crash or show black with older releases). A game's own
   // copy of a Windows file under that name is no mod: OptiShade only takes another place then.
   const windowsOwn = (slot) => /^Microsoft\b/i.test(String(slot.company || ''));
-  const unknownMods = slots.filter((slot) => slot.owner === 'unknown' && !windowsOwn(slot)).map((slot) => slot.file);
+  // A colour-grading mod in a loader's place (FS Studio Ozone) is made to run on top of other graphics mods: OptiShade
+  // loads beside it by itself, through the next free file (one player's game didn't load OptiShade while both wanted
+  // the same one). It can still be set aside.
+  const gradingMods = slots.filter((slot) => slot.owner === 'grading-mod').map((slot) => slot.file);
+  if (gradingMods.length && route.mode === 'full' && !options.setAside && besideSlot) {
+    plan.loadBeside = true;
+    plan.setAsideOffer = [...new Set([...(plan.setAsideOffer || []), ...gradingMods])];
+    plan.notes.push(t('A colour grading mod ({files}) stays where it is, and OptiShade loads as {loader} beside it. Both work on the finished picture.', { files: gradingMods.join(', '), loader: besideSlot }));
+  } else if (gradingMods.length && route.mode === 'full' && options.setAside) {
+    for (const file of gradingMods) if (!plan.setAside.includes(file)) plan.setAside.push(file);
+    plan.notes.push(t('{files} from another mod is moved aside while OptiShade is installed, and put back when you remove OptiShade.', { files: gradingMods.join(', ') }));
+  }
+  const unknownMods = slots.filter((slot) => (slot.owner === 'unknown' && !windowsOwn(slot)) || (slot.owner === 'grading-mod' && route.mode === 'full' && !besideSlot)).map((slot) => slot.file);
   if (unknownMods.length && route.mode === 'full' && game.installed && !options.setAside) {
     // Already installed beside it: updates, repairs and removal carry on; the user is told, and can set it aside.
     if (beside) plan.loadBeside = true;

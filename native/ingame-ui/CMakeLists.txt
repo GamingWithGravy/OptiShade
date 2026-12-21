@@ -40,6 +40,10 @@ set(MENU_SOURCES
   src/page_neural.cpp
   src/page_performance.cpp
   src/page_settings.cpp
+  src/setting_presets.cpp
+  src/joystick.cpp
+  src/companions.cpp
+  src/perf_test.cpp
   src/settings.cpp
   src/theme.cpp
   src/toast.cpp
@@ -115,4 +119,6 @@ if(FUSION_ENGINE_SOURCE AND CMAKE_SIZEOF_VOID_P EQUAL 8)
   target_include_directories(WidgetsTest PRIVATE "${FUSION_IMGUI}")
   target_compile_definitions(WidgetsTest PRIVATE IMGUI_ENABLE_STB_TRUETYPE OPTISHADE_FUSION_HOST WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
   target_compile_options(WidgetsTest PRIVATE /utf-8 /permissive- /Zc:char8_t-)
+  # Developer only: frame generation's multiplier guard (tests/mfg_guard_test.cpp).
+  add_executable(MfgGuardTest tests/mfg_guard_test.cpp)
 endif()

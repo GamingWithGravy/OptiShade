@@ -6,6 +6,7 @@
   "main": "src/index.cjs",
   "description": "Collects local evidence about OptiShade installs and writes a plain-text report. Reads only; sends nothing.",
   "dependencies": {
-    "@optishade/i18n": "1.0.0"
+    "@optishade/i18n": "1.0.0",
+    "@optishade/pe-inspect": "1.0.0"
   }
 }
