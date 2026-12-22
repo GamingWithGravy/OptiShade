@@ -1,5 +1,6 @@
 // Developer only: the power guard's decisions against stand-in cards and games. Nothing here is shipped.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -24,6 +25,7 @@ struct Plant
 	float model = 8;  // and for one full pass
 	unsigned passes = 1;
 	float density = 1.0f; // how much of the card's power the scene asks for while it works
+	float slows = 0.0f; // a card given less to do lowers its clock until it is this busy (0.85), so it still looks busy; 0: it doesn't
 
 	float modelMs(float factor, unsigned most_passes) const { return model * factor * factor * static_cast<float>((std::min)(passes, most_passes)); }
 	float cardMs(float factor, unsigned p) const { return scene + modelMs(factor, p); }
@@ -62,7 +64,10 @@ struct Run
 			fps = plant.fps(factor, p, control.Cap()) * noise(0.015f);
 			watts = (std::min)(plant.most * 1.02f, plant.watts(factor, p, fps)) * noise(0.03f);
 			fullFps = plant.fps(1.0f, 99, 0);
-			const float busy = (std::min)(100.0f, plant.cardMs(factor, p) * fps / 10.0f) * noise(0.04f);
+			float worked = (std::min)(100.0f, plant.cardMs(factor, p) * fps / 10.0f);
+			if (plant.slows > 0.0f)
+				worked /= std::clamp(worked / (plant.slows * 100.0f), 0.5f, 1.0f);
+			const float busy = worked * noise(0.04f);
 			in.now = now;
 			in.watts = watts;
 			in.limit = plant.limit;
@@ -149,6 +154,13 @@ int main(int argc, char **argv)
 		check(run.minShare > 0.93f, "and a heavier one is not held under the full model", run);
 		run.plant.scene = 14; run.seconds(40);
 		check(run.average(20) <= run.control.Target() * 1.05f, "and back: the power is held again", run);
+	}
+	for (const float scene : { 14.0f, 8.0f, 5.0f })
+	{
+		// A card that lowers its clock when frames are held still looks busy: that isn't a heavier scene.
+		Run run; run.plant = bound(); run.plant.slows = 0.85f; run.plant.scene = scene; run.in.percent = 75;
+		run.seconds(120); run.minShare = 10; run.changes = 0; run.seconds(1800);
+		check(run.minShare > 0.9f, "a card that lowers its clock, half an hour, scene " + std::to_string(static_cast<int>(scene)) + " ms: no frames lost, least share " + std::to_string(run.minShare), run);
 	}
 	for (const int kind : { 0, 1, 2 })
 	{
@@ -271,6 +283,16 @@ int main(int argc, char **argv)
 				run(c, 3, 45, each, true);
 				check(c.Per() == each, "shown: each multiplier is seen", none);
 			}
+			// A lock of the game's own frame rate: the menu asks for the lock times the frames shown, and the limiter gives the
+			// lock back at every multiplier (30 with 3x was 15). Match my screen never shows more than its limit.
+			for (unsigned int each = 1; each <= 6; ++each)
+			{
+				const double game = 1e9 / OptiShadeShown::FrameTime(30.0f * each, each);
+				check(game > 29.9 && game < 30.1, "limit: a 30 FPS lock is 30 game frames at each multiplier", none);
+				const double shown = 1e9 / OptiShadeShown::FrameTime(116.0f, each) * each;
+				check(shown > 115.5 && shown < 116.5, "limit: what is shown stays under the screen's rate", none);
+			}
+			check(OptiShadeShown::FrameTime(0.0f, 3) == 0 && OptiShadeShown::FrameTime(60.0f, 0) == OptiShadeShown::FrameTime(60.0f, 1), "limit: none, and no frame generation", none);
 			{ Count c; run(c, 3, 30, 3, true); run(c, 3, 60, 1, true); check(c.Per() == 1, "shown: frame generation off again", none); }
 			{ Count c; run(c, 3, 90, 1, false); check(c.Per() == 1, "shown: no markers, every frame is the game's", none); }
 			{ Count c; run(c, 3, 30, 4, true); c.Shown(5.0); check(c.Per() == 4, "shown: a pause changes nothing", none); run(c, 3, 30, 4, true); check(c.Per() == 4, "shown: the same after a pause", none); }
@@ -315,6 +337,15 @@ int main(int argc, char **argv)
 			}
 		};
 		Run none;
+		{
+			using OptiShadeMemory::PassesThatFit;
+			const unsigned long long qhd = 2560ull * 1440;
+			check(PassesThatFit(3, 0, 6000, 14700, qhd) == 3, "memory: every pass with room", none);
+			check(PassesThatFit(2, 1, 12912, 14700, qhd) == 2 && PassesThatFit(3, 2, 13855, 14700, qhd) == 2, "memory: the pass that would take the game to its limit isn't made", none);
+			check(PassesThatFit(3, 3, 14600, 14700, qhd) == 3, "memory: passes already made stay", none);
+			check(PassesThatFit(2, 0, 14600, 14700, qhd) == 1, "memory: always one", none);
+			check(PassesThatFit(3, 0, -1, -1, qhd) == 3, "memory: not known, nothing held", none);
+		}
 		{ Memory m; m.seconds(600); check(m.changes == 0, "memory: nothing happens with room", none); }
 		{ Memory m; m.game = 6450; m.seconds(600); check(m.changes == 1 && m.control.Passes() == 1 && m.control.Factor() == 1.0f && m.used() < m.budget, "memory: a pass goes first", none); }
 		{ Memory m; m.passes = 1; m.game = 7350; m.seconds(300); check(m.control.Factor() < 1.0f && m.used() < m.budget && m.changes == 1, "memory: one pass, the size goes", none); }

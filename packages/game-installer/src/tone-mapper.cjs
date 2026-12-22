@@ -139,6 +139,24 @@ async function readRecord(exeDir) {
   return fs.readFile(path.join(exeDir, RECORD), 'utf8').then(JSON.parse).catch(() => null);
 }
 
+/** Whether OptiShade's own add-ons list put only the add-on file in a game: no tablet app, tools or settings. */
+const isLone = (file) => file.role === 'own-addon' && path.posix.basename(file.path).toLowerCase() === ADDON.toLowerCase();
+function loneCopy(receipt) {
+  return Boolean(receipt?.files?.some(isLone));
+}
+/** That file as an install carries it along unchanged. */
+function loneFiles(receipt) {
+  return (receipt?.files || []).filter(isLone).map((file) => ({ ...file, carried: true }));
+}
+
+/** The Community folder for its tablet app: the sim's own, else the one its installer used before. */
+async function toneMapperCommunity(exeDir, fromSim) {
+  if (fromSim) return fromSim;
+  const text = await fs.readFile(path.join(exeDir, ADDON_DIR, 'install.ini'), 'utf8').catch(() => '');
+  const before = /^\s*Community\s*=\s*(.+?)\s*$/im.exec(text)?.[1];
+  return before && path.isAbsolute(before) && path.basename(before).toLowerCase() === 'community' && (await exists(before)) ? before : null;
+}
+
 /** What's in the game: nothing, a copy OptiShade installed (with its record), or one its own installer put there. */
 async function toneMapperState(exeDir) {
   const present = await exists(path.join(exeDir, ADDON));
@@ -240,6 +258,9 @@ async function installToneMapper({ release, exeDir, community, onStep = () => {}
   // 4. Its settings from its own defaults, only when there are none yet.
   // Made from the defaults when the player had none: removed again with the tone mapper while it's unchanged.
   let iniMade = null;
+  // Settings a copy added as a single file left in OptiShade's folder come along.
+  const loneIni = path.join(exeDir, 'OptiShade', 'FS24NativeTonemapper.ini');
+  if (!(await exists(ini)) && (await exists(loneIni))) await fs.copyFile(loneIni, ini);
   if (!(await exists(ini))) {
     await fs.copyFile(path.join(exeDir, ADDON_DIR, 'defaults.ini'), ini);
     iniMade = sha256(await fs.readFile(ini));
@@ -282,6 +303,9 @@ module.exports = {
   TONE_MAPPER_ADDON: ADDON,
   ensureToneMapperRelease,
   toneMapperState,
+  toneMapperCommunity,
+  loneCopy,
+  loneFiles,
   toneMapperBlockers,
   prepareShaders,
   installToneMapper,

@@ -92,6 +92,12 @@ namespace optishade
 		installedKey = installed;
 		key = customMenuKey ? chosen : installed;
 		sharedEffects = GetPrivateProfileIntW(L"Menu", L"SharedEffects", 0, ini.c_str()) != 0;
+		{
+			const std::wstring maker = read_string(ini, L"Install", L"Card", L"");
+			card.clear();
+			for (const wchar_t c : maker)
+				card += static_cast<char>(c);
+		}
 		neuralUnavailable = GetPrivateProfileIntW(L"Install", L"Neural", 1, ini.c_str()) == 0;
 		accent = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"Appearance", L"Accent", 0, prefs.c_str())), 0, ACCENT_COUNT - 1);
 		// The language the launcher chose (it writes this key; the menu never does).

@@ -7,8 +7,8 @@
 
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
-const { isGameRunning, readEffectsInventory } = require('@optishade/game-installer');
+const { BrowserWindow, ipcMain, shell } = require('electron');
+const { isGameRunning, readEffectsInventory, addonsElsewhere, addonUpdates, stoppedAtFirstCall } = require('@optishade/game-installer');
 const winTar = require('@optishade/win-tar');
 const { collectReport, createLogPackage, uploadLogPackage } = require('@optishade/troubleshooter-report');
 const i18n = require('@optishade/i18n');
@@ -22,7 +22,7 @@ const DISCORD_URL = 'https://discord.gg/xKRRYmZBvW';
 const SUGGESTION_MIN_CHARS = 10;
 const SUGGESTION_MAX_CHARS = 2000;
 
-function registerSupportHandlers({ installer, library, reportsDir, libraryDir, launcherLogsDir = null, hardwareFile = null, requireTrustedRenderer }) {
+function registerSupportHandlers({ installer, library, reportsDir, libraryDir, launcherLogsDir = null, hardwareFile = null, gamesBehind = null, updateStateFile = null, requireTrustedRenderer }) {
   let running = null;
   let lastPackage = null;
   let lastSent = null; // what goes with the zip: the user's own words and the games in the report
@@ -40,6 +40,19 @@ function registerSupportHandlers({ installer, library, reportsDir, libraryDir, l
       // Effects in the game and in the shared effects library every game reads.
       inventory: (args) => readEffectsInventory({ ...args, libraryDir }),
       isRunning: isGameRunning,
+      // Games whose OptiShade files are older than this launcher's.
+      behind: gamesBehind ? () => gamesBehind({ addons: false }) : undefined,
+      // Add-ons for Microsoft Flight Simulator 2024 the player installed themselves. The tone mapper has its own finding.
+      stoppedAtStart: (exeDir) => stoppedAtFirstCall(exeDir),
+      elsewhere: async (game, receipt, t) => {
+        if (receipt.mode !== 'full' || path.basename(game.exePath || '').toLowerCase() !== 'flightsimulator2024.exe') return [];
+        const latest = {};
+        for (const id of ['glassFix', 'atmosphere', 'toneMapper']) latest[id] = (await addonUpdates.releasesFor(id, updateStateFile || ''))[0].version;
+        const found = await addonsElsewhere.addonsElsewhere({ exeDir: receipt.exeDir, receipt, latest });
+        return Object.entries(found)
+          .map(([id, item]) => ({ id, name: { glassFix: 'GlassFix', atmosphere: 'AtmosphereMod', toneMapper: 'FS24 Native Tonemapper' }[id], matters: id !== 'glassFix', ...addonsElsewhere.describeElsewhere(id, item, { runtime: receipt.imageEffects !== false || Boolean(found.toneMapper), shared: Boolean(receipt.sharedEffects), t }) }))
+          .filter((item) => item.id !== 'toneMapper' || item.offer);
+      },
     },
   }, { t: translator.t, tn: translator.tn });
 
@@ -65,33 +78,6 @@ function registerSupportHandlers({ installer, library, reportsDir, libraryDir, l
       })().finally(() => { running = null; });
     }
     return running;
-  });
-
-  // Save logs: a zip the user saves and shares themselves.
-  handle('support:send-logs', async ({ description, includeDumps }) => {
-    if (String(description || '').trim().length < 20) throw new Error(t('Please describe the issue first: what you were doing and what went wrong. Without it, nobody can tell what to look for in your logs.'));
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', ' ').slice(0, 16);
-    const picked = await dialog.showSaveDialog(BrowserWindow.getFocusedWindow(), {
-      title: t('Save your OptiShade logs'),
-      defaultPath: path.join(app.getPath('desktop'), `OptiShade logs ${stamp}.zip`),
-      filters: [{ name: t('Zip file'), extensions: ['zip'] }],
-    });
-    if (picked.canceled || !picked.filePath) return { cancelled: true };
-    const report = await buildReport(english);
-    const hardware = hardwareFile ? await fs.readFile(hardwareFile, 'utf8').then(JSON.parse).catch(() => null) : null;
-    const result = await createLogPackage({
-      report,
-      destination: picked.filePath.toLowerCase().endsWith('.zip') ? picked.filePath : `${picked.filePath}.zip`,
-      description: typeof description === 'string' ? description : '',
-      includeDumps: includeDumps === true,
-      exeNames: report.games.map((game) => game.exeName).filter(Boolean),
-      launcherLogsDir,
-      hardware,
-      workDir: path.join(reportsDir, 'staging'),
-    });
-    lastPackage = result.file;
-    lastSent = { description: typeof description === 'string' ? description : '', game: report.games.map((game) => game.name).join(', '), dumps: result.dumps };
-    return { logs: { name: path.basename(result.file), size: result.size, logs: result.logs, dumps: result.dumps, dumpsSkipped: result.dumpsSkipped } };
   });
 
   // Logs made only to be sent: in OptiShade's data folder, deleted once the service has them (kept to try again).
@@ -167,19 +153,14 @@ function registerSupportHandlers({ installer, library, reportsDir, libraryDir, l
     return suggesting;
   });
 
-  // Send the last logs again (after a failed send), or the zip the user saved. One send at a time.
+  // Send the last logs again, after a failed send. One send at a time.
   handle('support:upload-logs', async () => {
-    if (!lastPackage || !lastSent) throw new Error(t('Save your logs first.'));
+    if (!lastPackage || !lastSent) throw new Error(t('There are no logs to send again: send your logs first.'));
     if (!uploading) uploading = sendOne().finally(() => { uploading = null; });
     const result = await uploading;
     return { reportId: result.reportId, already: result.already };
   });
 
-  handle('support:show-logs', async () => {
-    if (!lastPackage) throw new Error(t('No logs saved yet.'));
-    shell.showItemInFolder(lastPackage);
-    return {};
-  });
 
   handle('support:open-discord', async () => {
     await shell.openExternal(DISCORD_URL);

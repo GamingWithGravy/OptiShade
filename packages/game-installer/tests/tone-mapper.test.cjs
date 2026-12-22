@@ -116,6 +116,39 @@ test('FS24 Native Tonemapper: a copy its own installer put there is never remove
   assert.ok(fs.existsSync(path.join(game, 'FS24NativeTonemapper.addon64')));
 });
 
+test('FS24 Native Tonemapper: never taken as a single add-on file, and one added before is recognised', async () => {
+  const ownAddons = require('../src/own-addons.cjs');
+  const dir = tempDir('own');
+  const file = path.join(tempDir('picked'), 'FS24NativeTonemapper.addon64');
+  write(file, 'x'.repeat(2048));
+  const { added, refused } = await ownAddons.addOwnAddons(dir, [file]);
+  assert.equal(added.length, 0);
+  assert.match(refused[0].reason, /OptiShade installs/);
+  write(path.join(dir, 'FS24NativeTonemapper.addon64'), 'kept');
+  write(path.join(dir, 'add-ons.json'), JSON.stringify({ 'FS24NativeTonemapper.addon64': { sha256: sha(Buffer.from('kept')), bitness: 64 } }));
+  assert.deepEqual(await ownAddons.listOwnAddons(dir), []);
+  assert.equal(tone.loneCopy({ files: [{ role: 'own-addon', path: 'OptiShade/FS24NativeTonemapper.addon64' }] }), true);
+  assert.equal(tone.loneCopy({ files: [{ role: 'own-addon', path: 'OptiShade/other.addon64' }] }), false);
+  assert.equal(tone.loneCopy(null), false);
+});
+
+test('FS24 Native Tonemapper: the tablet app goes where its installer put it when the sim names no folder', async () => {
+  const game = fakeGame();
+  assert.equal(await tone.toneMapperCommunity(game, null), null);
+  const community = path.join(tempDir('packages'), 'Community');
+  fs.mkdirSync(community);
+  write(path.join(game, 'FS24NativeTonemapper', 'install.ini'), `[Installation]\r\nVersion=1.1.0\r\nCommunity=${community}\r\n`);
+  assert.equal(await tone.toneMapperCommunity(game, null), community);
+  assert.equal(await tone.toneMapperCommunity(game, 'X:\\Community'), 'X:\\Community');
+  // Settings of a copy added as a single file come along.
+  write(path.join(game, 'OptiShade', 'FS24NativeTonemapper.ini'), '[Mine]\r\n');
+  const { release, extract, fetchImpl } = fakeRelease('1.1.3');
+  const got = await tone.ensureToneMapperRelease({ fetchedRuntimesDir: tempDir('fetched'), fetchImpl, extract, release });
+  await tone.installToneMapper({ release: got, exeDir: game, community, run });
+  assert.equal(fs.readFileSync(path.join(game, 'FS24NativeTonemapper.ini'), 'utf8'), '[Mine]\r\n');
+  assert.ok(fs.existsSync(path.join(community, 'fs24-native-tonemapper', 'manifest.json')));
+});
+
 test('FS24 Native Tonemapper: an add-on its author says conflicts stops the install', async () => {
   const game = fakeGame();
   write(path.join(game, 'msfs2024-camera-fx-off.addon64'), 'camera');

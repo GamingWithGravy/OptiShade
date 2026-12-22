@@ -29,7 +29,7 @@ function cardAbilities(system = {}) {
     // The game's own frame generation: built into the card, unlocked by OptiMFG, or a community package.
     gameFrameGeneration: series >= 50 ? 'native' : series >= 40 ? 'unlocked' : series >= 20 ? 'community' : null,
     // XeSS frame generation runs on every card; only cards nobody has tried it on say so.
-    frameGenerationExperimental: !series && vendors.includes('intel') && !vendors.includes('amd') && !vendors.includes('nvidia'),
+    frameGenerationExperimental: !series && (system.primaryGpu?.vendor || (vendors.length === 1 ? vendors[0] : null)) === 'intel',
   };
 }
 

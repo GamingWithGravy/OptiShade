@@ -1,0 +1,596 @@
+diff --git a/OptiScaler/dlssnr/DlssNrFeature_Vk_Internal.h b/OptiScaler/dlssnr/DlssNrFeature_Vk_Internal.h
+index 82246d0..73496da 100644
+--- a/OptiScaler/dlssnr/DlssNrFeature_Vk_Internal.h
++++ b/OptiScaler/dlssnr/DlssNrFeature_Vk_Internal.h
+@@ -2,6 +2,7 @@
+ 
+ #include "DlssNrFeature_Vk.h"
+ #include "DlssNr_Image_Vk.h"
++#include "DlssNr_CompatibilityRuntime.h" // OptiShade
+ #include "DlssNrFeature_Dx12.h"
+ #include <shaders/dlssnr/DlssNr_Guides.h>
+ #include <shaders/dlssnr/DlssNr_Spatial.h>
+@@ -32,6 +33,8 @@ struct VkState
+ 
+     bool ngxInitialised = false;
+     NgxPassVk models[DlssNr::MaxPassCount] {};
++    // OptiShade: set when the driver refused the model and it is run directly; every pass is then made and freed by it.
++    std::shared_ptr<CompatibilityRuntime> direct;
+     ModelSettings builtSettings[DlssNr::MaxPassCount] {};
+     unsigned int activePasses = 0;
+     // OptiShade: tuning that changed and hasn't settled yet; the model built before keeps running meanwhile.
+diff --git a/OptiScaler/dlssnr/DlssNrFeature_Vk_Model.cpp b/OptiScaler/dlssnr/DlssNrFeature_Vk_Model.cpp
+index 12bd11f..408b102 100644
+--- a/OptiScaler/dlssnr/DlssNrFeature_Vk_Model.cpp
++++ b/OptiScaler/dlssnr/DlssNrFeature_Vk_Model.cpp
+@@ -5,6 +5,7 @@
+ #include "DlssNr_Status.h"
+ #include <nvsdk_ngx_vk.h>
+ #include "PassProfiles.h"
++#include <misc/optishade_neural_status.h> // OptiShade
+ 
+ #include <Config.h>
+ #include <State.h>
+@@ -60,7 +61,9 @@ void ModelVk::Impl::ReleaseModels()
+     // GPU work is retired by callers before feature/map teardown.
+     for (auto& model : state.models)
+     {
+-        if (model.feature && NVNGXProxy::VULKAN_ReleaseFeature())
++        if (model.feature && state.direct) // OptiShade
++            state.direct->ReleaseVk(model.feature);
++        else if (model.feature && NVNGXProxy::VULKAN_ReleaseFeature())
+             NVNGXProxy::VULKAN_ReleaseFeature()(model.feature);
+         if (model.parameters && NVNGXProxy::VULKAN_DestroyParameters())
+             NVNGXProxy::VULKAN_DestroyParameters()(model.parameters);
+@@ -86,17 +89,39 @@ bool ModelVk::Impl::CreateModel(VkCommandBuffer commandBuffer, unsigned int pass
+         }
+     }
+     auto* parameters = model.parameters;
+-    parameters->Set("DLSSNR.Enabled", 1u);
+-    parameters->Set("DLSSNR.Width", width);
+-    parameters->Set("DLSSNR.Height", height);
+-    parameters->Set("CreationNodeMask", 1u);
+-    parameters->Set("VisibilityNodeMask", 1u);
+-    parameters->Set("DLSSNR.Hint.Render.Preset", Profiles::PassSettings(config, passIndex).preset);
+-    parameters->Set("DLSSNR.UICorrection", 1u);
+-    SetModelTuning(parameters, Profiles::PassSettings(config, passIndex));
+-    parameters->Set("DLSSNR.ControlMask", static_cast<void*>(nullptr));
+-    const auto result = NVNGXProxy::VULKAN_CreateFeature1()(
+-        state.device, commandBuffer, static_cast<NVSDK_NGX_Feature>(18), parameters, &model.feature);
++    const auto set = [&]
++    {
++        parameters->Set("DLSSNR.Enabled", 1u);
++        parameters->Set("DLSSNR.Width", width);
++        parameters->Set("DLSSNR.Height", height);
++        parameters->Set("CreationNodeMask", 1u);
++        parameters->Set("VisibilityNodeMask", 1u);
++        parameters->Set("DLSSNR.Hint.Render.Preset", Profiles::PassSettings(config, passIndex).preset);
++        parameters->Set("DLSSNR.UICorrection", 1u);
++        SetModelTuning(parameters, Profiles::PassSettings(config, passIndex));
++        parameters->Set("DLSSNR.ControlMask", static_cast<void*>(nullptr));
++    };
++    set();
++    // OptiShade, tests only: OPTISHADE_TEST_NR_DIRECT=1 leaves the driver out, as on a card it refuses.
++    static const bool leaveDriverOut = GetEnvironmentVariableA("OPTISHADE_TEST_NR_DIRECT", nullptr, 0) != 0;
++    auto result = NVSDK_NGX_Result_FAIL_UnableToInitializeFeature;
++    if (!state.direct && !leaveDriverOut)
++        result = NVNGXProxy::VULKAN_CreateFeature1()(state.device, commandBuffer, static_cast<NVSDK_NGX_Feature>(18),
++                                                     parameters, &model.feature);
++    // OptiShade: NVIDIA's driver starts the model on RTX 50 cards only. On the others it is run directly, as in
++    // DirectX 12 games; decided with the first pass, so passes never mix.
++    if (!state.direct && passIndex == 0 && NVSDK_NGX_FAILED(result) && !model.feature)
++    {
++        state.direct = CompatibilityRuntime::TryOpenVk(state.instance, state.physicalDevice, state.device);
++        LOG_WARN("Neural rendering in Vulkan: NVIDIA's driver doesn't start the model here (0x{:X}), {}",
++                 static_cast<unsigned int>(result),
++                 state.direct ? "so it is run directly" : "and it couldn't be run directly");
++    }
++    if (state.direct)
++    {
++        set();
++        result = state.direct->CreateVk(commandBuffer, parameters, &model.feature);
++    }
+     // Identical-profile layers still require distinct temporal histories. Reject aliasing rather
+     // than silently sharing a driver handle, including an AlreadyExists response with a handle.
+     if (model.feature)
+@@ -114,11 +139,22 @@ bool ModelVk::Impl::CreateModel(VkCommandBuffer commandBuffer, unsigned int pass
+     }
+     if (result != NVSDK_NGX_Result_Success || !model.feature)
+     {
+-        LOG_ERROR("DLSS-NR Vulkan: driver CreateFeature(18), pass {}, failed 0x{:X}", passIndex + 1,
+-                  static_cast<unsigned int>(result));
++        LOG_ERROR("DLSS-NR Vulkan: {} CreateFeature(18), pass {}, failed 0x{:X}", state.direct ? "direct" : "driver",
++                  passIndex + 1, static_cast<unsigned int>(result));
++        OptiShadeNeuralStatus::route = OptiShadeNeuralStatus::None; // OptiShade
+         Fail("the NVIDIA NGX driver could not create an independent Neural Rendering feature");
+         return false;
+     }
++    {
++        // OptiShade: said once per size and route, as DirectX 12 does, so a report shows whether the model started.
++        const int route = state.direct ? OptiShadeNeuralStatus::Direct : OptiShadeNeuralStatus::Driver;
++        const bool routeChanged = OptiShadeNeuralStatus::route.exchange(route) != route;
++        const bool widthChanged = OptiShadeNeuralStatus::width.exchange(width) != width;
++        const bool heightChanged = OptiShadeNeuralStatus::height.exchange(height) != height;
++        if (routeChanged || widthChanged || heightChanged)
++            LOG_WARN("Neural rendering started: {}x{}, {}, Vulkan", width, height,
++                     state.direct ? "model run directly" : "through NVIDIA's driver");
++    }
+     return true;
+ }
+ 
+@@ -145,6 +181,8 @@ NVSDK_NGX_Result ModelVk::Impl::EvaluateModel(VkCommandBuffer commandBuffer, uns
+     parameters->Set("DLSSNR.MVecScaleY", mvY);
+     SetModelTuning(parameters, Profiles::PassSettings(config, passIndex));
+     parameters->Set("DLSSNR.ControlMask", static_cast<void*>(nullptr));
++    if (state.direct) // OptiShade
++        return state.direct->EvaluateVk(commandBuffer, model.feature, parameters);
+     return NVNGXProxy::VULKAN_EvaluateFeature()(commandBuffer, model.feature, parameters, nullptr);
+ }
+ 
+@@ -172,6 +210,7 @@ void ModelVk::Impl::Shutdown()
+         vkDeviceWaitIdle(state.device);
+ 
+     ReleaseModels();
++    state.direct.reset(); // OptiShade: closed with the device still there
+     state.activePasses = 0;
+     if (state.creationReady != VK_NULL_HANDLE)
+         vkDestroyEvent(state.device, state.creationReady, nullptr);
+diff --git a/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.cpp b/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.cpp
+index 93daf61..a807d7b 100644
+--- a/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.cpp
++++ b/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.cpp
+@@ -4,6 +4,7 @@
+ #include <Logger.h>
+ #include <d3d12.h>
+ #include <nvsdk_ngx.h>
++#include <nvsdk_ngx_vk.h>
+ #include <psapi.h>
+ #include <algorithm>
+ #include <mutex>
+@@ -146,6 +147,7 @@ struct CompatibilityRuntime::Module
+     std::filesystem::path path;
+     std::recursive_mutex mutex;
+     std::set<ID3D12Device*> initializedDevices;
++    std::set<VkDevice> initializedVk; // OptiShade
+     std::condition_variable_any deviceRetired;
+     // The snippet Init_Ext ABI takes driver capabilities, unlike the public NGX Init_Ext ABI.
+     using Init = NVSDK_NGX_Result (*)(unsigned long long, const wchar_t*, ID3D12Device*, unsigned int,
+@@ -156,6 +158,16 @@ struct CompatibilityRuntime::Module
+     decltype(&NVSDK_NGX_D3D12_ReleaseFeature) release = nullptr;
+     using Shutdown = NVSDK_NGX_Result (*)(ID3D12Device*);
+     Shutdown shutdown = nullptr;
++    // OptiShade: the model's own Vulkan calls; as with Init above, its Init_Ext2 ends with the driver's parameters.
++    using InitVk = NVSDK_NGX_Result (*)(unsigned long long, const wchar_t*, VkInstance, VkPhysicalDevice, VkDevice,
++                                        PFN_vkGetInstanceProcAddr, PFN_vkGetDeviceProcAddr, unsigned int,
++                                        NVSDK_NGX_Parameter*);
++    InitVk initVk = nullptr;
++    decltype(&NVSDK_NGX_VULKAN_CreateFeature1) createVk = nullptr;
++    decltype(&NVSDK_NGX_VULKAN_EvaluateFeature) evaluateVk = nullptr;
++    decltype(&NVSDK_NGX_VULKAN_ReleaseFeature) releaseVk = nullptr;
++    using ShutdownVk = NVSDK_NGX_Result (*)(VkDevice);
++    ShutdownVk shutdownVk = nullptr;
+ 
+     ~Module()
+     {
+@@ -175,28 +187,115 @@ struct CompatibilityRuntime::Module
+     }
+ };
+ 
++// OptiShade: its own function, as DirectX 12 and Vulkan start from the same module. The caller holds registryMutex.
++std::shared_ptr<CompatibilityRuntime::Module>
++CompatibilityRuntime::Load(std::unique_lock<std::recursive_mutex>& lock, const std::filesystem::path& candidate)
++{
++    // Cache only live owners. Last-owner shutdown/unload occurs after GPU retirement.
++    static std::weak_ptr<Module> liveModule;
++    auto path = std::filesystem::absolute(candidate).lexically_normal();
++    auto loaded = liveModule.lock();
++    if (!loaded)
++        moduleRetired.wait(lock,
++                           [&]
++                           {
++                               loaded = liveModule.lock();
++                               return loaded || !moduleRegistered;
++                           });
++    if (loaded && !std::filesystem::equivalent(loaded->path, path))
++        return {};
++    if (!loaded)
++    {
++        loaded = std::make_shared<Module>();
++        loaded->path = path;
++        // Acquire our own reference to this exact module if NGX/another loader already loaded it.
++        // Its original owner keeps responsibility for device-wide shutdown.
++        loaded->borrowed = GetModuleHandleExW(0, path.c_str(), &loaded->handle) != FALSE;
++        if (!loaded->handle)
++            loaded->handle = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
++        if (!loaded->handle)
++        {
++            const auto error = GetLastError();
++            if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND && error != ERROR_MOD_NOT_FOUND)
++                LOG_ERROR("NR compatibility: cannot load {} ({})", path.string(), error);
++            return {};
++        }
++        auto symbol = [&](const char* name) { return GetProcAddress(loaded->handle, name); };
++        loaded->init = reinterpret_cast<Module::Init>(symbol("NVSDK_NGX_D3D12_Init_Ext"));
++        loaded->create = reinterpret_cast<decltype(loaded->create)>(symbol("NVSDK_NGX_D3D12_CreateFeature"));
++        loaded->evaluate = reinterpret_cast<decltype(loaded->evaluate)>(symbol("NVSDK_NGX_D3D12_EvaluateFeature"));
++        loaded->release = reinterpret_cast<decltype(loaded->release)>(symbol("NVSDK_NGX_D3D12_ReleaseFeature"));
++        loaded->shutdown = reinterpret_cast<Module::Shutdown>(symbol("NVSDK_NGX_D3D12_Shutdown1"));
++        loaded->initVk = reinterpret_cast<Module::InitVk>(symbol("NVSDK_NGX_VULKAN_Init_Ext2")); // OptiShade
++        loaded->createVk = reinterpret_cast<decltype(loaded->createVk)>(symbol("NVSDK_NGX_VULKAN_CreateFeature1"));
++        loaded->evaluateVk = reinterpret_cast<decltype(loaded->evaluateVk)>(symbol("NVSDK_NGX_VULKAN_EvaluateFeature"));
++        loaded->releaseVk = reinterpret_cast<decltype(loaded->releaseVk)>(symbol("NVSDK_NGX_VULKAN_ReleaseFeature"));
++        loaded->shutdownVk = reinterpret_cast<Module::ShutdownVk>(symbol("NVSDK_NGX_VULKAN_Shutdown1"));
++        if (!loaded->init || !loaded->create || !loaded->evaluate || !loaded->release || !loaded->shutdown)
++        {
++            LOG_ERROR("NR compatibility: {} is missing required NR exports", path.string());
++            return {};
++        }
++
++        MODULEINFO image {};
++        std::vector<RuntimeImports::Slot> slots;
++        if (!GetModuleInformation(GetCurrentProcess(), loaded->handle, &image, sizeof(image)) ||
++            !RuntimeImports::Find({ static_cast<unsigned char*>(image.lpBaseOfDll), image.SizeOfImage }, slots))
++        {
++            LOG_ERROR("NR compatibility: invalid runtime import table in {}", path.string());
++            return {};
++        }
++        // Resolve named imports from this build; never use a version-specific address.
++        loaded->imports.reserve(slots.size());
++        void* previousW = nullptr;
++        void* previousA = nullptr;
++        for (const auto& slot : slots)
++        {
++            auto*& previous = slot.wide ? previousW : previousA;
++            if (!*slot.address || (previous && previous != *slot.address))
++            {
++                LOG_ERROR("NR compatibility: conflicting caller-path import targets in {}", path.string());
++                return {};
++            }
++            previous = *slot.address;
++        }
++        if (previousW)
++            originalPathW = reinterpret_cast<decltype(&GetModuleFileNameW)>(previousW);
++        if (previousA)
++            originalPathA = reinterpret_cast<decltype(&GetModuleFileNameA)>(previousA);
++        for (const auto& slot : slots)
++        {
++            auto* previous = slot.wide ? previousW : previousA;
++            if (!ReplaceImport(slot.address, previous,
++                               slot.wide ? reinterpret_cast<void*>(&CallerPath)
++                                         : reinterpret_cast<void*>(&CallerPathA)))
++            {
++                LOG_ERROR("NR compatibility: cannot adapt caller-path import in {}", path.string());
++                return {};
++            }
++            loaded->imports.push_back({ slot, previous });
++        }
++        liveModule = loaded;
++        loaded->registered = moduleRegistered = true;
++        moduleRetired.notify_all();
++        LOG_INFO("NR compatibility: {} {} with {} named caller-path imports, no helper DLL",
++                 loaded->borrowed ? "retained existing runtime" : "loaded", path.string(), slots.size());
++    }
++    return loaded;
++}
++
+ std::shared_ptr<CompatibilityRuntime> CompatibilityRuntime::Open(const std::filesystem::path& candidate,
+                                                                  ID3D12Device* device, Allocate allocate,
+                                                                  Destroy destroy, const std::filesystem::path& dataPath)
+ {
+     if (!device || !allocate || !destroy)
+         return {};
+-    // Cache only live owners. Last-owner shutdown/unload occurs after GPU retirement.
+-    static std::weak_ptr<Module> liveModule;
+     static std::map<ID3D12Device*, std::weak_ptr<CompatibilityRuntime>> devices;
+     std::unique_lock lock(registryMutex);
+     try
+     {
+-        auto path = std::filesystem::absolute(candidate).lexically_normal();
+-        auto loaded = liveModule.lock();
++        auto loaded = Load(lock, candidate);
+         if (!loaded)
+-            moduleRetired.wait(lock,
+-                               [&]
+-                               {
+-                                   loaded = liveModule.lock();
+-                                   return loaded || !moduleRegistered;
+-                               });
+-        if (loaded && !std::filesystem::equivalent(loaded->path, path))
+             return {};
+         for (auto it = devices.begin(); it != devices.end();)
+             if (it->second.expired())
+@@ -206,79 +305,6 @@ std::shared_ptr<CompatibilityRuntime> CompatibilityRuntime::Open(const std::file
+         if (auto it = devices.find(device); it != devices.end())
+             if (auto existing = it->second.lock())
+                 return existing;
+-        if (!loaded)
+-        {
+-            loaded = std::make_shared<Module>();
+-            loaded->path = path;
+-            // Acquire our own reference to this exact module if NGX/another loader already loaded it.
+-            // Its original owner keeps responsibility for device-wide shutdown.
+-            loaded->borrowed = GetModuleHandleExW(0, path.c_str(), &loaded->handle) != FALSE;
+-            if (!loaded->handle)
+-                loaded->handle = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+-            if (!loaded->handle)
+-            {
+-                const auto error = GetLastError();
+-                if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND && error != ERROR_MOD_NOT_FOUND)
+-                    LOG_ERROR("NR compatibility: cannot load {} ({})", path.string(), error);
+-                return {};
+-            }
+-            auto symbol = [&](const char* name) { return GetProcAddress(loaded->handle, name); };
+-            loaded->init = reinterpret_cast<Module::Init>(symbol("NVSDK_NGX_D3D12_Init_Ext"));
+-            loaded->create = reinterpret_cast<decltype(loaded->create)>(symbol("NVSDK_NGX_D3D12_CreateFeature"));
+-            loaded->evaluate = reinterpret_cast<decltype(loaded->evaluate)>(symbol("NVSDK_NGX_D3D12_EvaluateFeature"));
+-            loaded->release = reinterpret_cast<decltype(loaded->release)>(symbol("NVSDK_NGX_D3D12_ReleaseFeature"));
+-            loaded->shutdown = reinterpret_cast<Module::Shutdown>(symbol("NVSDK_NGX_D3D12_Shutdown1"));
+-            if (!loaded->init || !loaded->create || !loaded->evaluate || !loaded->release || !loaded->shutdown)
+-            {
+-                LOG_ERROR("NR compatibility: {} is missing required NR exports", path.string());
+-                return {};
+-            }
+-
+-            MODULEINFO image {};
+-            std::vector<RuntimeImports::Slot> slots;
+-            if (!GetModuleInformation(GetCurrentProcess(), loaded->handle, &image, sizeof(image)) ||
+-                !RuntimeImports::Find({ static_cast<unsigned char*>(image.lpBaseOfDll), image.SizeOfImage }, slots))
+-            {
+-                LOG_ERROR("NR compatibility: invalid runtime import table in {}", path.string());
+-                return {};
+-            }
+-            // Resolve named imports from this build; never use a version-specific address.
+-            loaded->imports.reserve(slots.size());
+-            void* previousW = nullptr;
+-            void* previousA = nullptr;
+-            for (const auto& slot : slots)
+-            {
+-                auto*& previous = slot.wide ? previousW : previousA;
+-                if (!*slot.address || (previous && previous != *slot.address))
+-                {
+-                    LOG_ERROR("NR compatibility: conflicting caller-path import targets in {}", path.string());
+-                    return {};
+-                }
+-                previous = *slot.address;
+-            }
+-            if (previousW)
+-                originalPathW = reinterpret_cast<decltype(&GetModuleFileNameW)>(previousW);
+-            if (previousA)
+-                originalPathA = reinterpret_cast<decltype(&GetModuleFileNameA)>(previousA);
+-            for (const auto& slot : slots)
+-            {
+-                auto* previous = slot.wide ? previousW : previousA;
+-                if (!ReplaceImport(slot.address, previous,
+-                                   slot.wide ? reinterpret_cast<void*>(&CallerPath)
+-                                             : reinterpret_cast<void*>(&CallerPathA)))
+-                {
+-                    LOG_ERROR("NR compatibility: cannot adapt caller-path import in {}", path.string());
+-                    return {};
+-                }
+-                loaded->imports.push_back({ slot, previous });
+-            }
+-            liveModule = loaded;
+-            loaded->registered = moduleRegistered = true;
+-            moduleRetired.notify_all();
+-            LOG_INFO("NR compatibility: {} {} with {} named caller-path imports, no helper DLL",
+-                     loaded->borrowed ? "retained existing runtime" : "loaded", path.string(), slots.size());
+-        }
+-
+         auto owner = std::shared_ptr<CompatibilityRuntime>(new CompatibilityRuntime());
+         owner->module = loaded;
+         owner->device = device;
+@@ -308,6 +334,66 @@ std::shared_ptr<CompatibilityRuntime> CompatibilityRuntime::Open(const std::file
+     }
+ }
+ 
++// OptiShade
++std::shared_ptr<CompatibilityRuntime> CompatibilityRuntime::OpenVk(const std::filesystem::path& candidate,
++                                                                   VkInstance instance, VkPhysicalDevice gpu,
++                                                                   VkDevice device, Allocate allocate, Destroy destroy,
++                                                                   const std::filesystem::path& dataPath)
++{
++    if (!instance || !gpu || !device || !allocate || !destroy)
++        return {};
++    static std::map<VkDevice, std::weak_ptr<CompatibilityRuntime>> devices;
++    std::unique_lock lock(registryMutex);
++    try
++    {
++        auto loaded = Load(lock, candidate);
++        if (!loaded)
++            return {};
++        if (!loaded->initVk || !loaded->createVk || !loaded->evaluateVk || !loaded->releaseVk || !loaded->shutdownVk)
++        {
++            LOG_ERROR("NR compatibility: {} has no Vulkan calls", candidate.string());
++            return {};
++        }
++        std::erase_if(devices, [](const auto& entry) { return entry.second.expired(); });
++        if (auto it = devices.find(device); it != devices.end())
++            if (auto existing = it->second.lock())
++                return existing;
++        auto owner = std::shared_ptr<CompatibilityRuntime>(new CompatibilityRuntime());
++        owner->module = loaded;
++        owner->vkDevice = device;
++        owner->destroyParameters = destroy;
++        std::unique_lock runtimeLock(loaded->mutex);
++        loaded->deviceRetired.wait(runtimeLock, [&] { return !loaded->initializedVk.contains(device); });
++        if (allocate(&owner->capabilities) != NVSDK_NGX_Result_Success || !owner->capabilities)
++            return {};
++        CallerScope caller;
++        const auto writablePath = dataPath.empty() ? std::filesystem::temp_directory_path() : dataPath;
++        bool faulted = true;
++        const auto result = Faulted(Guarded(
++                                        [&]
++                                        {
++                                            const auto opened = loaded->initVk(
++                                                0x24480451ull, writablePath.c_str(), instance, gpu, device,
++                                                vkGetInstanceProcAddr, vkGetDeviceProcAddr, 0x15, owner->capabilities);
++                                            faulted = false;
++                                            return opened;
++                                        }),
++                                    faulted, "start-up");
++        LOG_INFO("NR compatibility: Vulkan Init_Ext2 result=0x{:08X}", (unsigned) result);
++        if (result != NVSDK_NGX_Result_Success)
++            return {};
++        owner->initialized = true;
++        loaded->initializedVk.insert(device);
++        devices[device] = owner;
++        return owner;
++    }
++    catch (const std::exception& error)
++    {
++        LOG_ERROR("NR compatibility: {}", error.what());
++        return {};
++    }
++}
++
+ CompatibilityRuntime::~CompatibilityRuntime()
+ {
+     std::lock_guard lock(module->mutex);
+@@ -316,10 +402,11 @@ CompatibilityRuntime::~CompatibilityRuntime()
+     {
+         if (!module->borrowed)
+         {
+-            const auto result = module->shutdown(device);
++            const auto result = vkDevice ? module->shutdownVk(vkDevice) : module->shutdown(device); // OptiShade
+             LOG_INFO("NR compatibility: Shutdown1 result=0x{:08X}", (unsigned) result);
+         }
+         module->initializedDevices.erase(device);
++        module->initializedVk.erase(vkDevice); // OptiShade
+         module->deviceRetired.notify_all();
+     }
+     if (capabilities)
+@@ -366,4 +453,44 @@ NVSDK_NGX_Result CompatibilityRuntime::Release(NVSDK_NGX_Handle* feature)
+     CallerScope caller;
+     return module->release(feature);
+ }
++
++// OptiShade: the same three for Vulkan.
++NVSDK_NGX_Result CompatibilityRuntime::CreateVk(VkCommandBuffer commands, NVSDK_NGX_Parameter* params,
++                                                NVSDK_NGX_Handle** feature)
++{
++    std::lock_guard lock(module->mutex);
++    CallerScope caller;
++    bool faulted = true;
++    const auto result = Guarded(
++        [&]
++        {
++            const auto created = module->createVk(vkDevice, commands, (NVSDK_NGX_Feature) 18, params, feature);
++            faulted = false;
++            return created;
++        });
++    return Faulted(result, faulted, "creation");
++}
++
++NVSDK_NGX_Result CompatibilityRuntime::EvaluateVk(VkCommandBuffer commands, const NVSDK_NGX_Handle* feature,
++                                                  NVSDK_NGX_Parameter* params)
++{
++    std::lock_guard lock(module->mutex);
++    CallerScope caller;
++    bool faulted = true;
++    const auto result = Guarded(
++        [&]
++        {
++            const auto evaluated = module->evaluateVk(commands, feature, params, nullptr);
++            faulted = false;
++            return evaluated;
++        });
++    return Faulted(result, faulted, "use");
++}
++
++NVSDK_NGX_Result CompatibilityRuntime::ReleaseVk(NVSDK_NGX_Handle* feature)
++{
++    std::lock_guard lock(module->mutex);
++    CallerScope caller;
++    return module->releaseVk(feature);
++}
+ } // namespace DlssNr
+diff --git a/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.h b/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.h
+index eb96cd3..e8e09e3 100644
+--- a/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.h
++++ b/OptiScaler/dlssnr/DlssNr_CompatibilityRuntime.h
+@@ -3,6 +3,8 @@
+ #include <nvsdk_ngx_params.h>
+ #include <filesystem>
+ #include <memory>
++#include <mutex>
++#include <vulkan/vulkan.h>
+ 
+ struct ID3D12Device;
+ struct ID3D12GraphicsCommandList;
+@@ -21,17 +23,28 @@ class CompatibilityRuntime
+     static std::shared_ptr<CompatibilityRuntime> Open(const std::filesystem::path& path, ID3D12Device* device,
+                                                       Allocate allocate, Destroy destroy,
+                                                       const std::filesystem::path& dataPath = {});
++    // OptiShade: the same for Vulkan. NVIDIA's driver starts the model on RTX 50 cards only; the model has its own Vulkan
++    // calls, which take the driver's parameters last, as its DirectX 12 ones do.
++    static std::shared_ptr<CompatibilityRuntime> TryOpenVk(VkInstance instance, VkPhysicalDevice gpu, VkDevice device);
++    static std::shared_ptr<CompatibilityRuntime> OpenVk(const std::filesystem::path& path, VkInstance instance,
++                                                        VkPhysicalDevice gpu, VkDevice device, Allocate allocate,
++                                                        Destroy destroy, const std::filesystem::path& dataPath = {});
+     ~CompatibilityRuntime();
+     CompatibilityRuntime(const CompatibilityRuntime&) = delete;
+     CompatibilityRuntime& operator=(const CompatibilityRuntime&) = delete;
+     NVSDK_NGX_Result Create(ID3D12GraphicsCommandList*, NVSDK_NGX_Parameter*, NVSDK_NGX_Handle**);
+     NVSDK_NGX_Result Evaluate(ID3D12GraphicsCommandList*, const NVSDK_NGX_Handle*, NVSDK_NGX_Parameter*);
+     NVSDK_NGX_Result Release(NVSDK_NGX_Handle*);
++    NVSDK_NGX_Result CreateVk(VkCommandBuffer, NVSDK_NGX_Parameter*, NVSDK_NGX_Handle**); // OptiShade
++    NVSDK_NGX_Result EvaluateVk(VkCommandBuffer, const NVSDK_NGX_Handle*, NVSDK_NGX_Parameter*);
++    NVSDK_NGX_Result ReleaseVk(NVSDK_NGX_Handle*);
+ 
+   private:
+     struct Module;
++    static std::shared_ptr<Module> Load(std::unique_lock<std::recursive_mutex>&, const std::filesystem::path&);
+     std::shared_ptr<Module> module;
+     ID3D12Device* device = nullptr;
++    VkDevice vkDevice = VK_NULL_HANDLE; // OptiShade: one or the other
+     NVSDK_NGX_Parameter* capabilities = nullptr;
+     Destroy destroyParameters = nullptr;
+     bool initialized = false;
+diff --git a/OptiScaler/dlssnr/DlssNr_CompatibilityRuntimePaths.cpp b/OptiScaler/dlssnr/DlssNr_CompatibilityRuntimePaths.cpp
+index 2afd299..c6fbc7e 100644
+--- a/OptiScaler/dlssnr/DlssNr_CompatibilityRuntimePaths.cpp
++++ b/OptiScaler/dlssnr/DlssNr_CompatibilityRuntimePaths.cpp
+@@ -8,7 +8,8 @@
+ 
+ namespace DlssNr
+ {
+-std::shared_ptr<CompatibilityRuntime> CompatibilityRuntime::TryOpen(ID3D12Device* device)
++// OptiShade: one search for both; open is tried on each model file found.
++template <typename Open> static std::shared_ptr<CompatibilityRuntime> OpenFirst(const Open& open)
+ {
+     std::vector<std::filesystem::path> paths;
+     for (const auto& path : State::Instance().NVNGX_FeatureInfo_Paths)
+@@ -26,11 +27,31 @@ std::shared_ptr<CompatibilityRuntime> CompatibilityRuntime::TryOpen(ID3D12Device
+         std::error_code missing;
+         if (!std::filesystem::exists(path / L"nvngx_dlssnr.dll", missing))
+             continue;
+-        if (auto runtime = Open(path / L"nvngx_dlssnr.dll", device, NVNGXProxy::D3D12_GetCapabilityParameters(),
+-                                NVNGXProxy::D3D12_DestroyParameters(), State::Instance().NVNGX_ApplicationDataPath))
++        if (auto runtime = open(path / L"nvngx_dlssnr.dll"))
+             return runtime;
+     }
+     LOG_INFO("NR compatibility: no supported direct runtime available; preserving driver failure");
+     return {};
+ }
++
++std::shared_ptr<CompatibilityRuntime> CompatibilityRuntime::TryOpen(ID3D12Device* device)
++{
++    return OpenFirst(
++        [&](const std::filesystem::path& model)
++        {
++            return Open(model, device, NVNGXProxy::D3D12_GetCapabilityParameters(),
++                        NVNGXProxy::D3D12_DestroyParameters(), State::Instance().NVNGX_ApplicationDataPath);
++        });
++}
++
++std::shared_ptr<CompatibilityRuntime> CompatibilityRuntime::TryOpenVk(VkInstance instance, VkPhysicalDevice gpu,
++                                                                      VkDevice device)
++{
++    return OpenFirst(
++        [&](const std::filesystem::path& model)
++        {
++            return OpenVk(model, instance, gpu, device, NVNGXProxy::VULKAN_GetCapabilityParameters(),
++                          NVNGXProxy::VULKAN_DestroyParameters(), State::Instance().NVNGX_ApplicationDataPath);
++        });
++}
+ } // namespace DlssNr

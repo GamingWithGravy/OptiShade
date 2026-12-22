@@ -10,7 +10,7 @@ const { spawn, execFile } = require('node:child_process');
 const { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } = require('electron');
 const { createGameLibrary, findArt, playTarget } = require('@optishade/game-library');
 const { readSystemInfo, readHardware } = require('@optishade/system-info');
-const { planGame } = require('@optishade/fusion-planner');
+const { planGame, isMsfs2024 } = require('@optishade/fusion-planner');
 const { applyReceiptOwnership, gameProcesses, isGameRunning, runningImages, createStartWithout, readLastSession, startNotice, shortcuts, toneMapper } = require('@optishade/game-installer');
 const i18n = require('@optishade/i18n');
 
@@ -245,7 +245,7 @@ function registerLibraryHandlers({ dataDir, requireTrustedRenderer, readReceipt,
       if (there.some((item) => !item.ended) && payload?.anyway !== true) return { ok: true, already: true };
       // FS24 Native Tonemapper OptiShade installed: after a sim update its shaders are prepared again before the sim
       // starts, as its author's tools do it. Without that it adapts them while the sim loads, which makes loading crawl.
-      if (game.exePath && /^flightsimulator2024\.exe$/i.test(path.basename(game.exePath))) {
+      if (game.exePath && isMsfs2024(game)) {
         const tone = await toneMapper.toneMapperState(path.dirname(game.exePath)).catch(() => null);
         if (tone?.stale) {
           if (!event.sender.isDestroyed()) event.sender.send('library:play-status', { title: t('Preparing FS24 Native Tonemapper\'s shaders'), text: t('The sim has been updated since they were prepared. This takes one to three minutes, then the sim starts.') });

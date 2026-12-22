@@ -1,0 +1,137 @@
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index 906be25..4960958 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -1208,18 +1208,15 @@ void CurrentFrame(bool asked, const Shot& shot)
+     }
+     // OptiShade: in a view from inside the aircraft, X-Plane's windscreen writes depth, so the world outside reads as
+     // a surface a metre away that moves with the aircraft. Its motion would be wrong, and the sky and scenery through
+-    // the glass would smear: the game's own inputs are used there, as with the option off. Outside views keep these.
+-    if (!now.external)
+-    {
+-        if (!inCockpit)
+-            Log("Inside the aircraft: X-Plane's depth and motion stand aside (the windscreen hides the world's depth).");
+-        inCockpit = true;
+-        freshStart = true;
+-        return;
+-    }
+-    if (inCockpit)
++    // the glass would smear. Frame generation gets only the head's turn there: it moves the cockpit and the world
++    // the same way whatever the distance, and with the head still there is no motion, as with the option off (with
++    // nothing at all the made frames smeared whenever the pilot looked around). Outside views keep depth and motion.
++    if (!now.external && !inCockpit)
++        Log("Inside the aircraft: X-Plane's depth stands aside (the windscreen hides the world's); frame generation gets "
++            "the head's turn, or estimates with neural rendering on.");
++    if (now.external && inCockpit)
+         Log("Outside the aircraft: X-Plane's depth and motion are used again.");
+-    inCockpit = false;
++    inCockpit = !now.external;
+     bool jumped = freshStart || lastPoseFrame + 1 != frame || lastPose.viewType != now.viewType ||
+                   lastPose.external != now.external;
+     if (!jumped)
+@@ -1229,7 +1226,8 @@ void CurrentFrame(bool asked, const Shot& shot)
+         const auto a = Then(lastPose.part[Whole], Back(now.part[Whole]));
+         const double moved = std::min(std::hypot(std::hypot(m.t[0], m.t[1]), m.t[2]),
+                                       std::hypot(std::hypot(a.t[0], a.t[1]), a.t[2]));
+-        jumped = turn < 0.94 || moved > 25.0;
++        // Inside, a head that is somewhere else at once is another place to look from.
++        jumped = turn < 0.94 || moved > (now.external ? 25.0 : 0.3);
+     }
+     if (jumped)
+         ++jumps;
+@@ -1241,6 +1239,7 @@ void CurrentFrame(bool asked, const Shot& shot)
+     current.flipped = liveFlipped;
+     current.jumped = jumped;
+     current.near_ = livePart;
++    current.inside = !now.external;
+     current.jittered = l.jittered;
+     current.jitterX = l.jitterX;
+     current.jitterY = l.jitterY;
+@@ -2232,7 +2231,8 @@ std::string OptiShadeXPlane::FeedText()
+ {
+     std::scoped_lock guard(lock);
+     if (feedText == "In use" && inCockpit)
+-        return "On in outside views. In the cockpit the game's own are used: X-Plane's windscreen hides the world's depth";
++        return "In use. In the cockpit, frame generation follows your head's turn only (estimates with neural rendering "
++               "on): X-Plane's windscreen hides the world's depth";
+     return feedText;
+ }
+ 
+@@ -2247,7 +2247,8 @@ bool OptiShadeXPlane::FrameCamera(float position[3], float up[3], float right[3]
+ {
+     std::scoped_lock guard(lock);
+     // Only for the frame whose depth and motion were just given (in either way they reach frame generation).
+-    if (!currentValid || givenNumber != current.number || !Config::Instance()->XPlaneFgCamera.value_or_default())
++    if (!currentValid || current.inside || givenNumber != current.number ||
++        !Config::Instance()->XPlaneFgCamera.value_or_default())
+         return false;
+     const auto& v = current.now.view; // world to eye; its rows are the eye's axes in the world
+     const auto& p = current.now.projection;
+@@ -2306,7 +2307,9 @@ void OptiShadeXPlane::Upscaler(ID3D12GraphicsCommandList* commands, NVSDK_NGX_Pa
+         // Only where the sizes are the same: the neural feed works at the picture's size.
+         std::scoped_lock guard(lock);
+         const auto description = old->GetDesc();
+-        if (!currentValid || description.Width != current.width || description.Height != current.height)
++        // Inside the aircraft the neural feed's own estimate stays: it follows the world through the glass too.
++        if (!currentValid || current.inside || description.Width != current.width ||
++            description.Height != current.height)
+             return;
+     }
+     ID3D12Resource *depth = nullptr, *motion = nullptr;
+diff --git a/OptiScaler/misc/optishade_xplane_motion.cpp b/OptiScaler/misc/optishade_xplane_motion.cpp
+index df45295..e91ee59 100644
+--- a/OptiScaler/misc/optishade_xplane_motion.cpp
++++ b/OptiScaler/misc/optishade_xplane_motion.cpp
+@@ -23,7 +23,7 @@ cbuffer Frame : register(b0)
+     float4 Before;
+     float4 Depth;    // distance = y / (x + z * depth); w: 1 near is 1 already
+     float4 Size;     // width, height, flipped, jumped
+-    float4 Wanted;   // x: 1 near is 1
++    float4 Wanted;   // x: 1 near is 1; y: only the head's turn
+ };
+ Texture2D<float> DepthIn : register(t0);
+ RWTexture2D<float> DepthOut : register(u0);
+@@ -35,18 +35,19 @@ void main(uint3 id : SV_DispatchThreadID)
+     if (id.x >= (uint) Size.x || id.y >= (uint) Size.y)
+         return;
+     const float d = DepthIn[id.xy];
+-    DepthOut[id.xy] = Depth.w == Wanted.x ? d : 1.0 - d;
++    const bool inside = Wanted.y > 0.5;
++    DepthOut[id.xy] = inside ? 1.0 - Wanted.x : Depth.w == Wanted.x ? d : 1.0 - d;
+ 
+     const float under = Depth.x + Depth.z * d;
+     float distance = abs(under) > 1e-12 ? Depth.y / under : 0.0;
+-    const bool sky = !(distance > 0.0) || distance > 400000.0;
++    const bool sky = inside || !(distance > 0.0) || distance > 400000.0; // a direction, without a place
+     if (sky)
+         distance = 1.0;
+     const float2 at = float2(id.xy) + 0.5;
+     const float2 screen = float2(2.0 * at.x / Size.x - 1.0, (1.0 - 2.0 * at.y / Size.y) * (Size.z > 0.5 ? -1.0 : 1.0));
+     const float4 p = float4((screen.x + Now.z) * distance / Now.x, (screen.y + Now.w) * distance / Now.y, -distance,
+                             sky ? 0.0 : 1.0);
+-    bool own = false;
++    bool own = inside;
+     if (!sky && BoxLow.w > 0.5)
+     {
+         const float3 a = float3(dot(ToAircraft[0], p), dot(ToAircraft[1], p), dot(ToAircraft[2], p));
+@@ -313,6 +314,7 @@ bool OptiShadeXPlaneMotion::Make(ID3D12GraphicsCommandList* commands, const Opti
+     c.size[2] = frame.flipped ? 1.0f : 0.0f;
+     c.size[3] = frame.jumped ? 1.0f : 0.0f;
+     c.wanted[0] = inverted ? 1.0f : 0.0f;
++    c.wanted[1] = frame.inside ? 1.0f : 0.0f;
+     static_assert(sizeof(Constants) <= 1024);
+     memcpy(mapped + ring * 1024, &c, sizeof(c));
+ 
+diff --git a/OptiScaler/misc/optishade_xplane_motion.h b/OptiScaler/misc/optishade_xplane_motion.h
+index 86379a8..0c87504 100644
+--- a/OptiScaler/misc/optishade_xplane_motion.h
++++ b/OptiScaler/misc/optishade_xplane_motion.h
+@@ -16,6 +16,8 @@ struct OptiShadeXPlaneFrame
+     bool flipped = false;
+     bool jumped = false; // another place: nothing to follow
+     int near_ = 0;
++    // A view from inside the aircraft: only the head's turn, and depth as far as it goes (the windscreen writes depth).
++    bool inside = false;
+     bool jittered = false; // X-Plane's scene was drawn shifted by this much, in pixels (x right, y down)
+     float jitterX = 0.0f, jitterY = 0.0f;
+     OptiShadeXPlaneCamera::Pose now, before;

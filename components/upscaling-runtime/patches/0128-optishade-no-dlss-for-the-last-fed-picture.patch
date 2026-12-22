@@ -1,0 +1,37 @@
+diff --git a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+index c7802fe..a962dd1 100644
+--- a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
++++ b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.cpp
+@@ -187,12 +187,19 @@ bool DLSSFeatureDx12::EvaluateInternal(ID3D12GraphicsCommandList* InCommandList,
+         const bool noDlss = _p_dlssHandle == nullptr;
+         if (PassFeedPictureThrough(InCommandList, InParameters, false))
+         {
++            _picturesAfterOff = 0;
+             _frameCount++;
+             return true;
+         }
+         if (noDlss)
+         {
+-            CreateLater(InCommandList, InParameters);
++            // Neural rendering was just turned off: the feed hands over a last picture or so and stops. A whole DLSS
++            // was made for it (475 MB at 1440p). Only a feed that goes on without neural rendering needs one.
++            const auto* config = Config::Instance();
++            const bool justOff = _ofFeed && !config->DlssNrEnabled.value_or_default() &&
++                                 !config->DlssNrFeedSmoothing.value_or_default() && !OptiShadeXPlane::JitterWanted();
++            if (!justOff || ++_picturesAfterOff > 120)
++                CreateLater(InCommandList, InParameters);
+             PassFeedPictureThrough(InCommandList, InParameters, true);
+             _frameCount++;
+             return true;
+diff --git a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.h b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.h
+index aa4fcca..6c8825f 100644
+--- a/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.h
++++ b/OptiScaler/upscalers/dlss/DLSSFeature_Dx12.h
+@@ -10,6 +10,7 @@ class DLSSFeatureDx12 : public DLSSFeature, public IFeature_Dx12
+   protected:
+     bool InitDLSS(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters);
+     // OptiShade: DLSS for the neural feed, only once it is needed
++    unsigned int _picturesAfterOff = 0; // OptiShade: fed pictures since neural rendering was turned off
+     bool CreateLater(ID3D12GraphicsCommandList* InCommandList, NVSDK_NGX_Parameter* InParameters);
+     bool _createTried = false;
+     bool FeedNeedsNoDlss() const;

@@ -1,0 +1,86 @@
+diff --git a/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp b/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
+index 27942a6..2e02868 100644
+--- a/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
++++ b/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
+@@ -21,6 +21,8 @@ template <typename T> T* Identity(T* object)
+ // OptiShade (from upstream d3299ce5): a submission notification has reached some tracker, so the ExecuteCommandLists hook
+ // is live and a recording that closes without one was really thrown away.
+ std::atomic_bool submissionsSeen { false };
++// OptiShade: this game gives one recording to a queue more than once, so none is ever taken as left behind.
++std::atomic_bool replaysSeen { false };
+ // OptiShade: lists between the start of a real ExecuteCommandLists and the end of its notification to every tracker.
+ std::mutex submittingMutex;
+ std::map<ID3D12CommandList*, unsigned> submitting;
+@@ -52,7 +54,16 @@ struct GpuLifetime::Impl
+         bool signalFailed = false;
+         // Only the latest value on each queue is needed, including when the list is replayed.
+         std::map<std::shared_ptr<Timeline>, UINT64> completions;
+-        bool Complete() const { return !open && !closedInSubmission && Finished(); }
++        // OptiShade: when its list last went to a queue. A game keeps a pool of lists, and one it stops using is never
++        // reset or released: every model and picture replaced since then waited for it and stayed in graphics memory
++        // (the test window reached 8.7 GB in 50 seconds). Ten seconds after its last submission, with the GPU done,
++        // nothing will run it again: a frame's neural rendering is never submitted a second time.
++        ULONGLONG submittedAt = 0;
++        bool LeftBehind() const
++        {
++            return !replaysSeen && open && !completions.empty() && GetTickCount64() - submittedAt > 10000;
++        }
++        bool Complete() const { return (!open || LeftBehind()) && !closedInSubmission && Finished(); }
+         void Close() // OptiShade
+         {
+             if (open && BeingSubmitted(commands))
+@@ -155,6 +166,13 @@ void GpuLifetime::Record(ID3D12GraphicsCommandList* commands)
+     for (const auto& use : impl->recordings)
+         if (use->open && use->commands == commands)
+         {
++            // OptiShade: a list already submitted is recorded again only after a Reset. One that never reached here must
++            // not leave the new commands under the old submission's fence: the old recording ends, a new one starts.
++            if (!use->completions.empty())
++            {
++                use->open = false;
++                break;
++            }
+             if (std::find(impl->currentGeneration.begin(), impl->currentGeneration.end(), use) ==
+                 impl->currentGeneration.end())
+                 impl->currentGeneration.push_back(use);
+@@ -221,7 +239,10 @@ void GpuLifetime::Submitted(ID3D12CommandQueue* queue, UINT count, ID3D12Command
+                 use->signalFailed = true;
+                 continue;
+             }
++            if (!use->completions.empty() && !use->closedInSubmission)
++                replaysSeen = true; // OptiShade
+             use->completions[timeline] = timeline->value;
++            use->submittedAt = GetTickCount64(); // OptiShade
+             use->closedInSubmission = false; // OptiShade: its fence now says when the GPU is done
+         }
+     }
+@@ -277,11 +298,14 @@ void GpuLifetime::Collect()
+     for (;;)
+     {
+         std::vector<std::function<void()>> ready;
++        unsigned leftBehind = 0; // OptiShade: of those, held only by a list the game no longer uses
+         std::erase_if(impl->retired,
+                       [&](auto& item)
+                       {
+                           if (!Impl::Complete(item.uses))
+                               return false;
++                          leftBehind += std::any_of(item.uses.begin(), item.uses.end(),
++                                                    [](const auto& use) { return use->LeftBehind(); });
+                           ready.push_back(std::move(item.destroy));
+                           return true;
+                       });
+@@ -293,6 +317,14 @@ void GpuLifetime::Collect()
+         // run while a retired/recording vector is being compacted or iterated.
+         for (auto& destroy : ready)
+             destroy();
++        // OptiShade: said once a minute at most, so a report shows the game has such lists.
++        static std::atomic<ULONGLONG> said { 0 };
++        if (const auto now = GetTickCount64(); leftBehind > 0 && (said == 0 || now - said > 60000))
++        {
++            said = now;
++            LOG_WARN("Neural rendering: graphics memory held by a command list the game no longer uses is given back ({})",
++                     leftBehind);
++        }
+     }
+ }
+ bool GpuLifetime::Idle()

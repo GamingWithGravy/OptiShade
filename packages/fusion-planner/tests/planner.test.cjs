@@ -486,7 +486,7 @@ test('FS24 Native Tonemapper: found beside the MSFS 2024 EXE, named for the effe
   const msfs = 'E:/SteamLibrary/steamapps/common/MSFS2024/FlightSimulator2024.exe';
   const tone = { file: 'FS24NativeTonemapper.addon64', owner: 'tone-mapper', version: '1.1.3' };
   const plain = planGame(game({ exePath: msfs }), RTX50);
-  assert.deepEqual(plain.gameFolderAddons, ['FS24NativeTonemapper.addon64'], 'named in every MSFS 2024 install, so one installed later runs');
+  assert.deepEqual(plain.gameFolderAddons, ['FS24NativeTonemapper.addon64', 'AtmosphereMod.addon64'], 'named in every MSFS 2024 install, so one installed later runs');
   assert.equal(plain.toneMapper, undefined);
   const found = planGame(game({ exePath: msfs, loaders: { slots: [], companions: [tone] } }), RTX50);
   assert.deepEqual(found.toneMapper, { file: 'FS24NativeTonemapper.addon64', version: '1.1.3' });
@@ -535,4 +535,11 @@ test('a colour grading mod in dxgi.dll (FS Studio Ozone): OptiShade loads beside
   assert.equal(aside.status, 'ready');
   assert.deepEqual(aside.setAside, ['dxgi.dll']);
   assert.equal(aside.loader.file, 'dxgi.dll');
+});
+
+test('Microsoft Flight Simulator 2024 added by hand from another file in its folder still gets its add-ons', () => {
+  const helper = game({ exePath: String.raw`C:\XboxGames\Microsoft Flight Simulator 2024\Content\gamelaunchhelper.exe` });
+  assert.equal(planGame(helper, RTX50).components.glassFix.state, 'unavailable', 'not without the scan saying so');
+  const seen = { ...helper, features: { ...(helper.features || {}), msfs2024: true } };
+  assert.equal(planGame(seen, RTX50).components.glassFix.state, 'available');
 });

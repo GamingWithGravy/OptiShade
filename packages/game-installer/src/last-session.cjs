@@ -20,6 +20,7 @@ const PATTERNS = {
 };
 // What the game drew with (Fusion Engine says it at the start, and again if it changes): the last one counts.
 const DRAWS_WITH = /The game draws with (DirectX 11|DirectX 12|Vulkan)/g;
+const DRAWS_WITH_ANY = /The game draws with /;
 const API_IDS = { 'DirectX 11': 'dx11', 'DirectX 12': 'dx12', Vulkan: 'vulkan' };
 const API_NAMES = { dx11: 'DirectX 11', dx12: 'DirectX 12', vulkan: 'Vulkan' };
 
@@ -35,6 +36,24 @@ async function tail(file) {
   } finally {
     await handle.close();
   }
+}
+
+// Long enough that a start still going on isn't called stuck.
+const START_STUCK_MS = 45_000;
+const SAME_START_MS = 10 * 60_000;
+
+/**
+ * The game's first DirectX call is the last thing Image Effects wrote at the last start: the game froze there, before
+ * any picture (a start that works makes its graphics device within a second of it).
+ * @returns {Promise<boolean>} false without that log, or while the start may still be going on
+ */
+async function stoppedAtFirstCall(exeDir, now = Date.now()) {
+  const log = await tail(path.join(exeDir, 'OptiShade', 'OptiShadeEffects.log'));
+  if (!log || now - log.at.getTime() < START_STUCK_MS) return false;
+  // The same start as Fusion Engine's log: an older one (Image Effects taken out since) says nothing about it.
+  const fusion = await tail(path.join(exeDir, 'OptiShade', 'Fusion.log'));
+  if (fusion && (DRAWS_WITH_ANY.test(fusion.text) || Math.abs(fusion.at - log.at) > SAME_START_MS)) return false;
+  return (log.text.match(/Redirecting CreateDXGIFactory/g) || []).length === 1 && /Redirecting CreateDXGIFactory\d?\([^\r\n]*\s*$/.test(log.text) && !/Redirecting D3D1[0-2]\w*CreateDevice/.test(log.text);
 }
 
 // Seconds since midnight of a log line's "[hh:mm:ss.ffffff]" time, or null.
@@ -67,6 +86,7 @@ async function readLastSession(exeDir) {
   const stalled = PATTERNS.stalled.exec(log.text);
   // A wait the game came back from (a long load) isn't a black start: the log goes on for a minute or more after it.
   if (stalled && recovered(log.text, stalled.index)) problems.splice(problems.indexOf('stalled'), 1);
+  if (await stoppedAtFirstCall(exeDir)) problems.push('stoppedAtStart');
   const drawn = [...log.text.matchAll(DRAWS_WITH)].pop();
   return { at: log.at.toISOString(), problems, stalledSeconds: stalled && problems.includes('stalled') ? Number(stalled[1]) : null, drewWith: drawn ? API_IDS[drawn[1]] : null };
 }
@@ -99,6 +119,7 @@ function startNotice({ name, last, seen = null, installedAt = null, hags = null,
   }
   if (had('stalled') && had('smoothMotion')) lines.push({ id: 'stalled-smooth-motion', text: tn('Last time {game} showed no picture for {count} seconds with NVIDIA Smooth Motion on. Block Smooth Motion for this game on the Driver settings page, then start it.', 'Last time {game} showed no picture for {count} seconds with NVIDIA Smooth Motion on. Block Smooth Motion for this game on the Driver settings page, then start it.', last.stalledSeconds, { game: name }), fix: 'nvidia' });
   else if (had('stalled')) lines.push({ id: 'stalled', text: tn('Last time {game} showed no picture for {count} seconds. If the screen was black, start it once without OptiShade to see if OptiShade is the cause, and send your logs from Help.', 'Last time {game} showed no picture for {count} seconds. If the screen was black, start it once without OptiShade to see if OptiShade is the cause, and send your logs from Help.', last.stalledSeconds, { game: name }), fix: 'without' });
+  else if (had('stoppedAtStart')) lines.push({ id: 'stopped-at-start', text: t('Last time {game} stopped before it showed a picture. Restart your PC first, so no stuck copy of it is left. If it happens again, start it once without OptiShade to see if OptiShade is the cause, and send your logs from Help.', { game: name }), fix: 'without' });
   else if (had('smoothMotion') && !smoothSeen) lines.push({ id: 'smooth-motion', text: t('NVIDIA Smooth Motion was on in {game} last time. With OptiShade it can leave the screen black while the sound plays. If that happens, block it on the Driver settings page.', { game: name }), fix: 'nvidia' });
   if (had('nrGpuLost')) lines.push({ id: 'nr-gpu-lost', text: t('The graphics card stopped responding while neural rendering ran, so OptiShade turned neural rendering off for this game. Turn it back on in the menu whenever you like. A lower strength or the power guard puts less load on the card.') });
   if (had('fgGpuLost')) lines.push({ id: 'fg-gpu-lost', text: t('The graphics card stopped responding while frame generation ran, so OptiShade turned it off for this game. To try again, turn it on in the menu at 2x first.') });
@@ -108,4 +129,4 @@ function startNotice({ name, last, seen = null, installedAt = null, hags = null,
   return lines.length ? { lines, at: last?.at || null } : null;
 }
 
-module.exports = { readLastSession, startNotice, LAST_SESSION_PATTERNS: PATTERNS };
+module.exports = { readLastSession, stoppedAtFirstCall, startNotice, LAST_SESSION_PATTERNS: PATTERNS };

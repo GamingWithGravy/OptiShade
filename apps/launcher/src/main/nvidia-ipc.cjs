@@ -6,10 +6,8 @@
 
 const path = require('node:path');
 const { ipcMain } = require('electron');
-const { isGameRunning } = require('@optishade/game-installer');
+const { isGameRunning, nvidiaChoices } = require('@optishade/game-installer');
 const { t } = require('@optishade/i18n');
-
-const CHOICES = ['sr', 'rr', 'fg', 'maxFps', 'powerMode'];
 
 function registerNvidiaHandlers({ nvidia, library, requireTrustedRenderer }) {
   const handle = (channel, handler) => {
@@ -51,7 +49,7 @@ function registerNvidiaHandlers({ nvidia, library, requireTrustedRenderer }) {
     const game = await gameOf(gameId);
     if (await isGameRunning(game.exePath)) throw new Error(t('Close {game} first. The driver reads these settings when the game starts.', { game: game.name }));
     const clean = {};
-    for (const key of CHOICES) if (typeof choices?.[key] === 'string') clean[key] = choices[key].slice(0, 20);
+    for (const key of nvidiaChoices) if (typeof choices?.[key] === 'string') clean[key] = choices[key].slice(0, 20);
     const { values: _values, ...settings } = await nvidia.change({ exe: game.exePath, name: game.name, choices: clean });
     return { settings };
   });

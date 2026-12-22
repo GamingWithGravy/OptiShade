@@ -37,7 +37,7 @@ namespace optishade
 			ui::setting_row(tr("Menu opacity"), tr("How see-through the menu is in game."), [&] {
 				int percent = static_cast<int>(s.opacity * 100.0f + 0.5f);
 				if (ui::track_int("##opacity", &percent, 40, 100, "%d%%"))
-					s.opacity = static_cast<float>(percent) / 100.0f;
+					s.opacity = static_cast<float>(std::clamp(percent, 40, 100)) / 100.0f; // a typed number can be anything
 			}, 0.47f);
 			ImGui::Separator();
 			ui::setting_row(tr("Menu scale"), tr("How big the menu and its text are. Auto follows the game's resolution."), [&] {
@@ -79,10 +79,13 @@ namespace optishade
 			ui::setting_row(tr("Startup card"), tr("A small card at the top of the screen that shows OptiShade is running and how to open the menu. It fades out on its own."), [&] {
 				ui::switch_pill("##startupnotice", &s.startupNotice);
 			}, 0.4f);
-			ImGui::Separator();
-			ui::setting_row(tr("Start with neural rendering on"), tr("Neural rendering turns on by itself a few seconds after this game starts, as if you pressed its key. It needs Fusion Engine in this game and the neural rendering model."), [&] {
-				ui::switch_pill("##neuralatstart", &s.neuralAtStart);
-			}, 0.4f);
+			if (menu.otherCard.empty())
+			{
+				ImGui::Separator();
+				ui::setting_row(tr("Start with neural rendering on"), tr("Neural rendering turns on by itself a few seconds after this game starts, as if you pressed its key. It needs Fusion Engine in this game and the neural rendering model."), [&] {
+					ui::switch_pill("##neuralatstart", &s.neuralAtStart);
+				}, 0.4f);
+			}
 		});
 
 		ui::card("##shortcuts", tr("Shortcuts"), nullptr, [&] {
@@ -105,7 +108,7 @@ namespace optishade
 			ui::status_row(ui::Icon::effects, tr("Image effects"), s.sharedEffects ? tr("Your own effects mod") : !effects.available() ? tr("Not installed") : (effectsOn ? tr("On") : tr("Off")), !effects.available() ? ui::Tone::neutral : effectsOn ? ui::Tone::good : ui::Tone::warn);
 			ui::status_row(ui::Icon::performance, "Fusion Engine", host.fusion() ? tr("Running") : fusion_state(s), host.fusion() ? ui::Tone::good : ui::Tone::neutral);
 			if (mfg.compat)
-				ui::status_row(ui::Icon::layers, tr("Frame generation"), tr("Installed (RTX 20/30 package)"), ui::Tone::good);
+				ui::status_row(ui::Icon::layers, "OptiMFG", tr("Installed (RTX 20/30 package)"), ui::Tone::good);
 			else
 				ui::status_row(ui::Icon::layers, "OptiMFG", !mfg.installed ? tr("Not installed") : mfg.fresh ? tr("Ready") : tr("Installed, waiting for the game"),
 					!mfg.installed ? ui::Tone::neutral : mfg.fresh ? ui::Tone::good : ui::Tone::warn);
@@ -121,8 +124,6 @@ namespace optishade
 				std::error_code ec;
 				if (std::filesystem::exists(s.folder / L"NVIDIA" / L"nvngx_dlss.dll", ec))
 					ui::status_row(ui::Icon::performance, "NVIDIA DLSS", tr("DLSS and Streamline by NVIDIA Corporation"));
-				if (std::filesystem::exists(s.folder / L"Plugins" / L"dlssg_sm86.asi", ec))
-					ui::status_row(ui::Icon::layers, tr("RTX 20 and 30 frame generation"), tr("dlssg_for_sm86 by sdli1995 (MIT)"));
 			}
 			if (atmosphere_installed(s))
 				ui::status_row(ui::Icon::display, tr("Atmosphere"), tr("AtmosphereMod by tomwhoca, included with the author's permission"));

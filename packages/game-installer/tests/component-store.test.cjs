@@ -38,6 +38,7 @@ function setup({ series = 50, bundledModel = false, newestOptimfg = '2.0' } = {}
     compat: { DLSSG_COMPAT: { version: 'c1' }, hasDlssgCompat: async () => fs.existsSync(at('dlssg-compat', 'c1', 'x')), ensureDlssgCompat: async () => write(at('dlssg-compat', 'c1', 'x')) },
     cockpit: { COCKPIT_ADDON_FILE: 'g.addon64', ensureCockpitAddon: async () => write(at('glass-cockpit-fix', 'g.addon64')) },
     atmosphere: { ensureAtmosphereRelease: async () => { write(at('atmosphere-mod', '2.0', 'verified.json'), '{}'); return { version: '2.0' }; } },
+    toneMapper: { ensureToneMapperRelease: async () => { write(at('fs24-tonemapper', '1.1.3', 'verified.json'), '{}'); return { version: '1.1.3' }; } },
   };
   const store = createComponentStore({ runtimesDir, fetchedRuntimesDir: dir, series: () => series, parts });
   const state = async (id) => (await store.list()).find((item) => item.id === id);
@@ -100,8 +101,12 @@ test('what the user picked and what the sim needs is never removed with a downlo
 
 test('each card sees its own components', async () => {
   const ids = async (series) => (await setup({ series }).store.list()).map((item) => item.id);
-  assert.ok((await ids(50)).includes('neural') && !(await ids(50)).includes('dlssg'));
-  assert.ok((await ids(30)).includes('dlssg'));
+  assert.ok((await ids(50)).includes('neural') && (await ids(50)).includes('optimfg'));
+  // OptiMFG is one component on every card: on RTX 20 and 30 its engine is the community package.
+  assert.ok((await ids(30)).includes('optimfg') && !(await ids(30)).includes('dlssg'));
+  const mfgOn = async (series) => (await setup({ series }).store.list()).find((item) => item.id === 'optimfg');
+  assert.equal((await mfgOn(30)).version, 'c1', 'the RTX 20/30 engine (the stand-in package here)');
+  assert.notEqual((await mfgOn(50)).version, 'c1', 'the unlocker on RTX 40 and 50');
   const other = await ids(null);
   for (const id of ['neural', 'nvidia', 'dlssg']) assert.ok(!other.includes(id), id);
   await assert.rejects(setup({ series: null }).store.download('nvidia'), /graphics card/);
@@ -143,4 +148,14 @@ test('a game keeps its own checked copy when the download is gone', async () => 
   assert.equal((await fetchedOrInGame({ fetch, downloaded: false, copy: { ...copy, version: '1.0' }, newest: '2.0' })).path, 'store.asi', 'an older one is updated');
   assert.equal((await fetchedOrInGame({ fetch: offline, downloaded: false, copy: { ...copy, version: '1.0' }, newest: '2.0' })).version, '1.0');
   await assert.rejects(fetchedOrInGame({ fetch: offline, downloaded: false, copy: null, newest: '2.0' }), /no internet/);
+});
+
+test('FS24 Native Tonemapper is a component like the others: downloaded once on this PC, then removed', async () => {
+  const { store, state, at } = setup();
+  assert.equal((await state('toneMapper')).state, 'missing');
+  await store.download('toneMapper');
+  assert.deepEqual([(await state('toneMapper')).state, (await state('toneMapper')).version], ['ready', '1.1.3']);
+  await store.remove('toneMapper');
+  assert.equal((await state('toneMapper')).state, 'missing');
+  assert.ok(!fs.existsSync(at('fs24-tonemapper', '1.1.3')));
 });

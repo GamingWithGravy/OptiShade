@@ -270,6 +270,8 @@ function menuConfig(plan) {
     `Mode=${plan.mode || ''}`,
     // So the menu doesn't ask for a file that can't be used in this game.
     `Neural=${plan.components?.neural?.state === 'unavailable' ? 0 : 1}`,
+    // The PC's dedicated card: the menu shows that maker's options.
+    `Card=${plan.gpuVendor || ''}`,
     '',
     '[OptiMFG]',
     `ControlFile=${OPTIMFG_FILES.controlFile}`,
@@ -332,13 +334,14 @@ function optimfgMenuSettings() {
  * @param {object} plan Fusion plan for the game (status ready or installed)
  * @param {{runtimesDir: string, fetchedPacksDir?: string, framegenPath?: string, components?: {optimfg?: boolean, imageEffects?: boolean, includedLooks?: string[], removedLooks?: string[], glassFix?: boolean}, cockpitAddonPath?: string}} options
  *   atmosphere: add AtmosphereMod by tomwhoca (atmosphere: {addonPath, dataDir, tunables, registerSpace} from atmosphere.cjs)
+ *   atmosphereBeside: the settings of an AtmosphereMod its own installer put beside the game EXE
  *   glassFix: add GlassFix by IFreemz (cockpitAddonPath: the copy fetched by ensureCockpitAddon)
  *   effectPacks: ids of the effect packs to install (all when not given)
  *   imageEffects: false leaves Image Effects out of a Fusion Engine install (DLSS 5 only)
  *   includedLooks: ids of the looks included with OptiShade that the user chose to add
  *   framegenPath: OptiMFG as fetched by ensureFramegenRuntime (framegen-runtime.cjs)
  */
-function buildFileSet(plan, { runtimesDir, fetchedPacksDir, framegenPath, cockpitAddonPath, atmosphere = null, dlss5Path = null, neural = null, upscalerFiles = null, fetchedRuntimesDir = null, effectsLibraryDir = null, ownAddons = [], nvidiaDir = null, nvidiaOwn = {}, components = {} } = {}) {
+function buildFileSet(plan, { runtimesDir, fetchedPacksDir, framegenPath, cockpitAddonPath, atmosphere = null, atmosphereBeside = null, dlss5Path = null, neural = null, upscalerFiles = null, fetchedRuntimesDir = null, effectsLibraryDir = null, ownAddons = [], nvidiaDir = null, nvidiaOwn = {}, components = {} } = {}) {
   const library = effectsLibraryDir ? librarySearchPaths(effectsLibraryDir) : null;
   if (!plan || !['ready', 'installed'].includes(plan.status) || !plan.loader) {
     throw new Error(plan?.headline || t("This game isn't ready to install yet."));
@@ -397,10 +400,22 @@ function buildFileSet(plan, { runtimesDir, fetchedPacksDir, framegenPath, cockpi
     // NVIDIA's DLSS files (OptiShade\NVIDIA) and Streamline (the streamline folder Fusion Engine reads beside itself).
     if (components.nvidia && nvidiaDir) {
       const withFg = plan.components?.nvidia?.detail !== 'without-frame-generation';
+      // RTX 20 and 30 with OptiMFG: NVIDIA's newer frame generation file too (not its Streamline). Without it the game
+      // was given the driver's own older one, which OptiMFG's RTX 20/30 engine refuses ("generation A"), and the game
+      // offered no DLSS Frame Generation (an RTX 3080 Ti, driver 621.47, the driver store's 310.2.1).
+      const fgFile = withFg || (optimfg && route === 'route:dlssg-compat');
       // The user's own copy of a DLSS file, when they added one, in place of NVIDIA's pinned one.
-      for (const file of NVIDIA.dlss.files.filter((item) => withFg || item.name !== 'nvngx_dlssg.dll')) {
+      for (const file of NVIDIA.dlss.files.filter((item) => fgFile || item.name !== 'nvngx_dlssg.dll')) {
         const target = `${OPTISHADE_DIR}/NVIDIA/${file.name}`;
         files.push(nvidiaOwn[file.name] ? runtimeFile(target, nvidiaOwn[file.name], 'nvidia-dlss') : pinnedFile(target, path.join(nvidiaDir, file.name), file, 'nvidia-dlss'));
+      }
+      // RTX 20 and 30 with OptiMFG, unless the game's own NVIDIA frame generation file beside the EXE is as new or newer:
+      // NVIDIA's newer one goes there (the game's older one is backed up like any replaced file). Without it the game got
+      // the driver's own older one, which OptiMFG's RTX 20/30 engine refuses, so the game offered no DLSS Frame
+      // Generation (RTX 3080 Ti, Steam Microsoft Flight Simulator 2024, the driver store's 310.2.1); with it, it did.
+      if (optimfg && route === 'route:dlssg-compat' && !plan.gameDlssg) {
+        const file = NVIDIA.dlss.files.find((item) => item.name === 'nvngx_dlssg.dll');
+        files.push(nvidiaOwn[file.name] ? runtimeFile(file.name, nvidiaOwn[file.name], 'game-dlssg') : pinnedFile(file.name, path.join(nvidiaDir, file.name), file, 'game-dlssg'));
       }
       if (withFg && components.nvidiaStreamline !== false) {
         for (const file of NVIDIA.streamlineFiles.files) files.push(pinnedFile(`streamline/${file.name}`, path.join(nvidiaDir, 'streamline', file.name), file, 'nvidia-streamline'));
@@ -411,7 +426,7 @@ function buildFileSet(plan, { runtimesDir, fetchedPacksDir, framegenPath, cockpi
     if (optimfg && route === 'route:dlssg-compat') {
       // RTX 20 and 30: the community frame generation package as a Fusion Engine plugin
       // (listed by its pinned hashes, downloaded during the install), with its settings.
-      if (!fetchedRuntimesDir) throw new Error(t('Frame generation for RTX 20 and 30 needs its download folder.'));
+      if (!fetchedRuntimesDir) throw new Error(t('OptiMFG for RTX 20 and 30 needs its download folder.'));
       for (const file of dlssgCompatFiles(fetchedRuntimesDir)) files.push(pinnedFile(`${OPTISHADE_DIR}/Plugins/${file.install}`, file.path, file, 'dlssg-compat'));
       files.push(configFile(`${OPTISHADE_DIR}/Plugins/dlssg_sm86.ini`, dlssgCompatSettings(3), 'dlssg-compat-settings'));
     } else if (optimfg && /^route:dlssg-own/.test(route)) {
@@ -439,10 +454,12 @@ function buildFileSet(plan, { runtimesDir, fetchedPacksDir, framegenPath, cockpi
     // AtmosphereMod by tomwhoca (MSFS 2024): its add-on beside OptiShade's, and the settings it reads.
     const withAtmosphere = Boolean(components.atmosphere && plan.components?.atmosphere?.state === 'available');
     if (withAtmosphere && !atmosphere?.addonPath) throw new Error(t("AtmosphereMod was chosen but isn't set up yet."));
+    // One its own installer put beside the game EXE reads its settings from here too.
+    const atmosphereKeys = withAtmosphere ? atmosphere : atmosphereBeside;
     const wantedLooks = includedLooks().filter((entry) => (components.includedLooks || []).includes(entry.id) && !(components.removedLooks || []).includes(entry.id));
     // activeFile: the look that was on before Image Effects was taken out, when it goes back in.
     const startFile = wantedLooks.find((entry) => entry.id === components.startLook)?.file || (/^[^\\/:*?"<>|]+[.]ini$/i.test(components.activeFile || '') ? components.activeFile : null);
-    files.push(configFile(`${OPTISHADE_DIR}/OptiShadeEffects.ini`, effectsConfig(plan.menuKey || INSERT, `${withAtmosphere ? `\n${atmosphereSettings(atmosphere)}` : ''}${gameFolderSection(gameFolderAddons, false)}`, library, neuralFeed, startFile), 'effects-settings', { settings: effectsSettings(library, neuralFeed, { startFile, looks: wantedLooks.map((entry) => entry.file), atmosphere: withAtmosphere ? atmosphere : null, gameFolderAddons }) }));
+    files.push(configFile(`${OPTISHADE_DIR}/OptiShadeEffects.ini`, effectsConfig(plan.menuKey || INSERT, `${atmosphereKeys ? `\n${atmosphereSettings(atmosphereKeys)}` : ''}${gameFolderSection(gameFolderAddons, false)}`, library, neuralFeed, startFile), 'effects-settings', { settings: effectsSettings(library, neuralFeed, { startFile, looks: wantedLooks.map((entry) => entry.file), atmosphere: atmosphereKeys, gameFolderAddons }) }));
     if (withAtmosphere) files.push(runtimeFile(`${OPTISHADE_DIR}/AtmosphereMod.addon64`, atmosphere.addonPath, 'atmosphere-mod'));
     // GlassFix by IFreemz (MSFS 2024), the official add-on, beside OptiShade's add-on.
     if (components.glassFix && plan.components?.glassFix?.state === 'available') {
@@ -468,7 +485,7 @@ function buildFileSet(plan, { runtimesDir, fetchedPacksDir, framegenPath, cockpi
   }
 
   // Add-ons only (Image Effects out, the tone mapper in): the runtime's settings, with nothing to compile.
-  if (addonsOnly) files.push(configFile(`${OPTISHADE_DIR}/OptiShadeEffects.ini`, effectsConfig(plan.menuKey || INSERT, gameFolderSection(gameFolderAddons, true)), 'effects-settings', { settings: effectsSettings(null, false, { gameFolderAddons, addonsOnly: true }) }));
+  if (addonsOnly) files.push(configFile(`${OPTISHADE_DIR}/OptiShadeEffects.ini`, effectsConfig(plan.menuKey || INSERT, `${atmosphereBeside ? `\n${atmosphereSettings(atmosphereBeside)}` : ''}${gameFolderSection(gameFolderAddons, true)}`), 'effects-settings', { settings: effectsSettings(null, false, { atmosphere: atmosphereBeside, gameFolderAddons, addonsOnly: true }) }));
 
   // The OptiShade add-on, where the effects runtime looks for add-ons: the OptiShade
   // folder for OptiShade's own effects runtime, or beside the game EXE when the user

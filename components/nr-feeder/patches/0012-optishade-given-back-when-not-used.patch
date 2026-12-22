@@ -1,0 +1,63 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+index 9441121..fee2df1 100644
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -3509,12 +3509,11 @@ static void ReleaseFrameResources()
+     g.pq_bridge = false;
+     SafeRelease(g.lin_color);
+     SafeRelease(g.lin_output);
+-    FeedPq12Release(g.pq12); FeedHold12Release(g_hold);   // both live on this device
+-
+     // The private fence retires D3D12 only. Vulkan may still have copy-home
+     // commands referencing these imports (including on the immediate list).
+     if (g.vk.ok && g.rs_queue && (g.vk_img[SLOT_COLOR] || g_vk_probe.dev)) g.rs_queue->wait_idle();
+     DrainGpu();
++    FeedPq12Release(g.pq12); FeedHold12Release(g_hold);   // both live on this device; OptiShade: after the GPU is done with them
+     FeedVkProbeRelease();
+     // Vulkan transport: drop our raw VkImage imports (the memory is the D3D12 resource's;
+     // freeing the import does not free the D3D12 resource, which SafeRelease(tex12) does).
+@@ -8608,6 +8607,7 @@ static void FeedPollConfig()
+ // ring and the shared textures for the duration of a frame -- true when Present is
+ // the game's own render thread and nothing else, and false the moment a present-path
+ // interposer joins in. See the Smooth Motion note above FeedEnter.
++static ULONGLONG g_fed_at;   // OptiShade: when a frame was last fed; 0: nothing to give back
+ static void FeedFrame(reshade::api::effect_runtime *rt, reshade::api::command_list *cl, reshade::api::resource_view rtv)
+ {
+     if (!g_cfg.enabled || g.disabled || g_cfg.mode == 0) return;
+@@ -8625,6 +8625,28 @@ static void FeedFrame(reshade::api::effect_runtime *rt, reshade::api::command_li
+     }
+     session_device = device;
+     FeedFrameDispatch(rt, cl, rtv);
++    g_fed_at = GetTickCount64();   // OptiShade
++    FeedLeave();
++}
++
++// OptiShade: neural rendering switched off, or the game's own upscaler took over: the technique isn't drawn any more, so
++// nothing came back here and the pictures, the DLSS feature and the neural model with it stayed in graphics memory until
++// the game closed. After 20 seconds they are given back; the next frame fed makes them again. DirectX 12 on the game's
++// own device only: the other transports' objects belong to a context that need not be current here.
++static void FeedReleaseIdle()
++{
++    if (g_fed_at == 0 || GetTickCount64() - g_fed_at < 20000) return;
++    if (!FeedEnter()) return;
++    if (g_fed_at != 0 && GetTickCount64() - g_fed_at >= 20000)
++    {
++        g_fed_at = 0;
++        if (g.session_ready && !g.dev12_owned && g.dev11 == nullptr && !g.vk.ok && !g.gl.ok)
++        {
++            ReleaseFrameResources();
++            g.create_grace = 0;
++            Log("[feed] not used for 20 seconds: its pictures, DLSS and neural model are given back (made again when needed)");
++        }
++    }
+     FeedLeave();
+ }
+ 
+@@ -8983,6 +9005,7 @@ static void OnPanelOverlay(reshade::api::effect_runtime *rt)
+ static void OnReShadePresent(reshade::api::effect_runtime *rt)
+ {
+     FeedPollConfig();
++    FeedReleaseIdle();   // OptiShade
+     if (g_cfg.enabled && rt != nullptr && (g.runtime == nullptr || rt == g.runtime))
+     {
+         PanelSetup();

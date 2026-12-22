@@ -164,6 +164,9 @@ namespace optishade
 
 	bool own_streamline_route(const FusionLink *link) { return link && link->get("fg.route") == "dlssg"; }
 
+	// Its files couldn't be loaded as the game started (games with NVIDIA's older version, RTX 40 and 50).
+	static bool newer_failed(const FusionLink *link) { return link && link->get_bool("sl.old") && link->get_bool("fg.failed"); }
+
 	const char *mfg_summary(const MfgStatus &s, const FusionLink *link, int &tone)
 	{
 		static char text[64];
@@ -172,7 +175,7 @@ namespace optishade
 		if (s.compat)
 		{
 			tone = static_cast<int>(ui::Tone::good);
-			std::snprintf(text, sizeof(text), tr("Frame generation %ux (RTX 20/30)"), s.compatFrames + 1);
+			std::snprintf(text, sizeof(text), tr("OptiMFG %ux (RTX 20/30)"), s.compatFrames + 1);
 			return text;
 		}
 		if (xess_route(link))
@@ -184,6 +187,7 @@ namespace optishade
 			std::snprintf(text, sizeof(text), "OptiMFG %dx", link->get_int("fg.running", 2));
 			return text;
 		}
+		if (newer_failed(link)) return tr("OptiMFG didn't start");
 		if (!s.reporting) return tr("OptiMFG waiting to start");
 		if (!s.fresh) return tr("OptiMFG not responding");
 		if (!s.gameFrameGenerationOn) return tr("Frame generation off in game");
@@ -263,13 +267,49 @@ namespace optishade
 		return changed;
 	}
 
+	// RTX 20 and 30: the multiplier is in the RTX 20/30 engine's settings file, read when the game starts (no Follow game
+	// or Dynamic: the game's own menu only ever offers 2x on these cards).
+	bool compat_control(Menu &menu)
+	{
+		const std::filesystem::path compatIni = menu.settings.folder / L"Plugins" / L"dlssg_sm86.ini";
+		const unsigned int frames = GetPrivateProfileIntW(L"FrameGeneration", L"MaxGeneratedFrames", 3, compatIni.c_str());
+		MfgMode mode = MfgMode::fixed;
+		unsigned int multiplier = frames + 1;
+		bool changed = false;
+		if (multiplier_tiles(mode, multiplier, 6))
+		{
+			const std::wstring value = std::to_wstring(multiplier - 1);
+			if (WritePrivateProfileStringW(L"FrameGeneration", L"MaxGeneratedFrames", value.c_str(), compatIni.c_str()))
+			{
+				toast::show(toast::Kind::info, format(tr("Frame generation %ux"), multiplier), tr("Applies the next time you start the game."));
+				changed = true;
+			}
+			else
+				toast::show(toast::Kind::problem, tr("Couldn't save the frame generation setting"));
+		}
+		ui::status_row(ui::Icon::layers, tr("Chosen"), format(tr("%ux (from the next game start)"), frames + 1).c_str());
+		return changed;
+	}
+
 	bool mfg_mode_control(Menu &menu, const FusionLink *link)
 	{
 		const MfgStatus &s = menu.mfg.status();
+		// RTX 20 and 30: its own control (the Home page's quick controls showed RTX 40/50's, stuck at the game's 2x).
+		if (menu.mfg.status().compat)
+			return compat_control(menu);
 		if (!s.installed)
 			return false;
 		if (xess_route(link))
 			return xess_control(*link);
+		// OptiShade's newer frame generation should have taken over from the game's older one and couldn't: there is
+		// nothing to pick, and it isn't the game's own limit.
+		if (newer_failed(link))
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ui::colors().warn);
+			ImGui::TextWrapped("%s", tr("NVIDIA's newer frame generation couldn't be loaded when the game started, so OptiMFG isn't running. Press Update for this game in the OptiShade launcher and restart the PC. If this stays, send logs from the Troubleshooter."));
+			ImGui::PopStyleColor();
+			return false;
+		}
 		MfgMode mode = s.requestedMode;
 		unsigned int multiplier = s.requestedMultiplier < 2 ? 2 : s.requestedMultiplier;
 		// The game's Streamline is an older one that keeps its own frame generation (Microsoft Flight Simulator 2020): it
@@ -288,7 +328,17 @@ namespace optishade
 		ImGui::TextColored(ui::colors().muted, "%s", format(tr("Pick one to use it straight away. Up to %ux on this game and GPU."), maximum).c_str());
 		// OptiMFG raises the game's own frame generation: with that off nothing is generated, whatever is picked here
 		// (nearly every "stuck at 2x" report).
-		if (oldStreamline)
+		// NVIDIA's frame generation only runs in DirectX 12: a game switched to DirectX 11 (Microsoft Flight Simulator 2020
+		// offers both) keeps its switch on and never makes a frame.
+		const bool dx11 = link != nullptr && link->get("upscaler.api") == "DirectX 11";
+		if (oldStreamline && dx11 && shownNow < 2)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ui::colors().warn);
+			ImGui::TextWrapped("%s", tr("NVIDIA's frame generation, and OptiMFG with it, only runs in DirectX 12. The game's own Frame Generation switch stays on in DirectX 11 but makes no frames."));
+			ImGui::TextWrapped("%s", tr("Switch the game to DirectX 12 in its graphics settings, then restart it."));
+			ImGui::PopStyleColor();
+		}
+		else if (oldStreamline)
 		{
 			ImGui::PushStyleColor(ImGuiCol_Text, ui::colors().muted);
 			ImGui::TextWrapped("%s", shownNow >= 2
@@ -298,9 +348,6 @@ namespace optishade
 		}
 		else if (s.fresh && !s.gameFrameGenerationOn && shownNow < 2)
 		{
-			// NVIDIA's frame generation only runs in DirectX 12: a game switched to DirectX 11 (Microsoft Flight Simulator
-			// 2020 offers both) keeps its switch on and never makes a frame.
-			const bool dx11 = link != nullptr && link->get("upscaler.api") == "DirectX 11";
 			ImGui::PushStyleColor(ImGuiCol_Text, ui::colors().warn);
 			ImGui::TextWrapped("%s", dx11 ? tr("The game is running in DirectX 11, but DLSS Frame Generation needs DirectX 12. Switch the game to DirectX 12 in its graphics settings and restart it. OptiMFG will then use the multiplier you pick here.")
 			                              : tr("Frame generation is off in the game. Turn on DLSS Frame Generation in the game's graphics settings first, then OptiMFG will use the multiplier you pick here."));
@@ -522,6 +569,67 @@ namespace optishade
 		return state.starts_with("Starting") ? tr("VR frames starting") : tr("VR frames off");
 	}
 
+	// The upscaler in use, and on AMD and Intel cards their own options.
+	static void draw_upscaling(Menu &menu, Host &host)
+	{
+		ui::card("##fusion", "Fusion Engine", menu.otherCard.empty() ? tr("Upscaling and DLSS") : format(tr("Upscaling for your %s card"), menu.otherCard.c_str()).c_str(), [&] {
+			const FusionLink *link = host.fusion();
+			if (!link)
+			{
+				ui::status_row(ui::Icon::api, tr("Upscaling"), fusion_state(menu.settings), ui::Tone::neutral);
+				if (fusion_engine_loaded(menu.settings) && smooth_motion_on())
+					ui::note(tr("Turn off Smooth Motion, RTX HDR and RTX Dynamic Vibrance for this game in the NVIDIA App (any of them stops OptiShade's frame generation and neural rendering here), then start the game again."));
+				return;
+			}
+			const std::string name = link->get("upscaler.name");
+			const std::string render = link->get("upscaler.render");
+			const std::string output = link->get("upscaler.output");
+			const std::string version = link->get("upscaler.version");
+			ui::status_row(ui::Icon::api, tr("Upscaler"), name.empty() ? tr("Waiting for the game") : name.c_str(), name.empty() ? ui::Tone::neutral : ui::Tone::good);
+			if (!render.empty() && !output.empty())
+				ui::status_row(ui::Icon::display, tr("Resolution"), format(tr("%s  to  %s"), render.c_str(), output.c_str()).c_str());
+			if (!version.empty())
+				ui::status_row(ui::Icon::info, tr("Version"), version.c_str());
+			// FSR: the versions AMD's files offer, FSR 4 among them on the cards and drivers that have it.
+			std::vector<std::string> fsrVersions;
+			{
+				const std::string list = link->get("upscaler.fsrVersions");
+				size_t from = 0;
+				for (size_t at; (at = list.find('\n', from)) != std::string::npos; from = at + 1)
+					if (at > from)
+						fsrVersions.push_back("FSR " + list.substr(from, at - from));
+			}
+			if (fsrVersions.size() > 1)
+			{
+				int picked = link->get_int("upscaler.fsrIndex", 0);
+				if (picked < 0 || picked >= static_cast<int>(fsrVersions.size()))
+					picked = 0;
+				ui::setting_row(tr("FSR version"), tr("FSR 4 is listed on AMD Radeon RX 9000 cards with a recent driver. The change is made straight away."), [&] {
+					ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+					if (ImGui::BeginCombo("##fsrVersion", fsrVersions[static_cast<size_t>(picked)].c_str()))
+					{
+						for (int n = 0; n < static_cast<int>(fsrVersions.size()); ++n)
+							if (ImGui::Selectable((fsrVersions[static_cast<size_t>(n)] + "##" + std::to_string(n)).c_str(), n == picked) && n != picked)
+								link->set("upscaler.fsrIndex", n);
+						ImGui::EndCombo();
+					}
+				}, 0.5f);
+			}
+			ui::note(tr("Fusion Engine uses the upscaler you pick in the game's graphics settings (DLSS, FSR or XeSS)."));
+			// AMD and Intel cards: the game is shown an NVIDIA card unless the player turns that off (from the next start).
+			// Installed without a note of the card: Fusion Engine's own word for it.
+			const std::string maker = !Settings::card.empty() ? menu.otherCard : link->get("card.maker");
+			if (maker == "AMD" || maker == "Intel")
+			{
+				ImGui::Separator();
+				bool spoof = link->get_bool("card.spoof");
+				if (ui::toggle((tr("Show the game an NVIDIA graphics card") + std::string("###card-spoof")).c_str(), &spoof))
+					link->set("card.spoof", spoof);
+				ui::note(format(tr("On: the game sees an NVIDIA card, so it offers DLSS and OptiShade can run its upscaling and frame generation. Off: the game sees your %s card and offers its own options, such as FSR 4 in games that have it, but some OptiShade features may not work. Save settings and start the game again to change it."), maker.c_str()).c_str());
+			}
+		});
+	}
+
 	void draw_performance(Menu &menu, Host &host)
 	{
 		// RTX 20 and 30: the community frame generation package instead of OptiMFG. Its frame
@@ -530,23 +638,14 @@ namespace optishade
 		std::error_code compatError;
 		if (std::filesystem::exists(compatIni, compatError))
 		{
-			ui::page_title(tr("Performance"), tr("DLSS frame generation on your RTX 20 or 30 series card, through a community package (experimental)."));
-			ui::card("##dlssgcompat", tr("Frame generation"), tr("DLSS frame generation for RTX 20 and 30"), [&] {
+			ui::page_title(tr("Performance"), tr("OptiMFG: DLSS Frame Generation on your RTX 20 or 30 series card, through a community package (experimental)."));
+			ui::card("##dlssgcompat", "OptiMFG", tr("DLSS frame generation for RTX 20 and 30"), [&] {
 				const unsigned int frames = GetPrivateProfileIntW(L"FrameGeneration", L"MaxGeneratedFrames", 3, compatIni.c_str());
 				if (headset_frames(menu, static_cast<int>(frames) + 1))
 					return;
-				MfgMode mode = MfgMode::fixed;
-				unsigned int multiplier = frames + 1;
-				if (multiplier_tiles(mode, multiplier, 6))
-				{
-					const std::wstring value = std::to_wstring(multiplier - 1);
-					if (WritePrivateProfileStringW(L"FrameGeneration", L"MaxGeneratedFrames", value.c_str(), compatIni.c_str()))
-						toast::show(toast::Kind::info, format(tr("Frame generation %ux"), multiplier), tr("Applies the next time you start the game."));
-					else
-						toast::show(toast::Kind::problem, tr("Couldn't save the frame generation setting"));
-				}
-				ui::status_row(ui::Icon::layers, tr("Chosen"), format(tr("%ux (from the next game start)"), frames + 1).c_str());
+				compat_control(menu);
 				ui::note(tr("Turn on DLSS Frame Generation in the game's graphics settings. It uses the multiplier you pick here from the next time the game starts."));
+				ui::note(tr("If the game doesn't list DLSS Frame Generation, send logs from the launcher's Help page: they include what stopped it."));
 			});
 			ui::card("##fusion", "Fusion Engine", tr("Upscaling and DLSS"), [&] {
 				const FusionLink *link = host.fusion();
@@ -562,6 +661,8 @@ namespace optishade
 
 		ui::page_title(tr("Performance"), tr("Smoother motion with OptiMFG multi frame generation. Changes apply straight away."));
 		const MfgStatus &s = menu.mfg.status();
+		if (!menu.otherCard.empty())
+			draw_upscaling(menu, host);
 
 		ui::card("##optimfg", "OptiMFG", tr("Multi frame generation"), [&] {
 			if (headset_frames(menu, s.installed ? (s.requestedMode == MfgMode::fixed ? static_cast<int>(std::max(2u, s.requestedMultiplier)) : 2) : 0))
@@ -597,7 +698,10 @@ namespace optishade
 				if (picture)
 					ui::note(tr("This game doesn't share motion or depth, so frames are made from the finished picture alone. Instruments, propellers and the HUD may smear or shimmer. Turn off NVIDIA Smooth Motion for this game."));
 				else
-					ui::note(tr("This game has no DLSS Frame Generation, so frames are made from the upscaler's picture and motion. The HUD is part of that picture and may shimmer when it moves."));
+					ui::note(menu.otherCard.empty() ? tr("This game has no DLSS Frame Generation, so frames are made from the upscaler's picture and motion. The HUD is part of that picture and may shimmer when it moves.")
+						: tr("Frames are made from the upscaler's picture and motion. The HUD is part of that picture and may shimmer when it moves."));
+				if (menu.otherCard == "AMD")
+					ui::note(tr("If this game uses OptiMFG, turn off AMD Fluid Motion Frames for it in AMD Software: two at once stutter."));
 				return;
 			}
 			const std::string requested = s.requestedMode == MfgMode::fixed ? format(tr("Fixed %ux"), s.requestedMultiplier)
@@ -618,7 +722,7 @@ namespace optishade
 			if (gameFps <= 0.0 && shownFps <= 0.0 && link)
 			{
 				const double measured = monitor::readings().fps;
-				const int perFrame = std::max(1, link->get_int("fg.shown", 1));
+				const int perFrame = link->shown_per_game_frame();
 				if (measured > 1.0)
 				{
 					gameFps = measured;
@@ -671,7 +775,7 @@ namespace optishade
 				{
 					const float limit = link->get_float("fl.limit");
 					const float own = link->get_float("fl.own");
-					const int perFrame = std::max(1, link->get_int("fg.shown", 1));
+					const int perFrame = link->shown_per_game_frame();
 					std::string now = limit <= 0.0f ? format(tr("No limit, screen at %d Hz"), rate)
 						: perFrame > 1 ? format(tr("%d frames shown a second (%d from the game), screen at %d Hz"), static_cast<int>(limit + 0.5f), static_cast<int>(limit / perFrame + 0.5f), rate)
 									   : format(tr("%d frames a second, screen at %d Hz"), static_cast<int>(limit + 0.5f), rate);
@@ -695,7 +799,7 @@ namespace optishade
 				if (ui::toggle((format(tr("Use %s's depth and motion"), "X-Plane") + "###xp-feed").c_str(), &use))
 					link->set("xp.feed", use);
 				ui::status_row(ui::Icon::performance, tr("Now"), link->get("xp.use").c_str(), link->get("xp.use") == "In use" ? ui::Tone::good : ui::Tone::neutral);
-				ui::note(format(tr("Gives neural rendering and frame generation %s's real depth and motion instead of estimates. Move the camera for a few seconds so the check can pass. It's used in outside views only: in the cockpit the windscreen hides the depth outside, so estimates are used there. Turn it off to go back to how it was."), "X-Plane").c_str());
+				ui::note(format(tr("Gives neural rendering and frame generation %s's real depth and motion instead of estimates. Move the camera for a few seconds so the check can pass. In the cockpit the windscreen hides the depth outside, so there frame generation only follows your head's turn. Turn it off to go back to how it was."), "X-Plane").c_str());
 				bool camera = link->get_bool("xp.fgCamera");
 				if (ui::toggle((format(tr("Give frame generation %s's camera (experimental)"), "X-Plane") + "###xp-fgcam").c_str(), &camera))
 					link->set("xp.fgCamera", camera);
@@ -715,60 +819,7 @@ namespace optishade
 				ui::note(format(tr("Only looks, and changes nothing: it notes where %s upscales its picture with FSR, so DLSS Quality, Balanced and Performance can take its place in a later version. Turn FSR on in %s (Rendering resolution below full), fly for a minute, then send logs. Save settings and start %s again to use it."), "X-Plane", "X-Plane", "X-Plane").c_str());
 			});
 
-		ui::card("##fusion", "Fusion Engine", tr("Upscaling and DLSS"), [&] {
-			const FusionLink *link = host.fusion();
-			if (!link)
-			{
-				ui::status_row(ui::Icon::api, tr("Upscaling"), fusion_state(menu.settings), ui::Tone::neutral);
-				if (fusion_engine_loaded(menu.settings) && smooth_motion_on())
-					ui::note(tr("Turn off Smooth Motion, RTX HDR and RTX Dynamic Vibrance for this game in the NVIDIA App (any of them stops OptiShade's frame generation and neural rendering here), then start the game again."));
-				return;
-			}
-			const std::string name = link->get("upscaler.name");
-			const std::string render = link->get("upscaler.render");
-			const std::string output = link->get("upscaler.output");
-			const std::string version = link->get("upscaler.version");
-			ui::status_row(ui::Icon::api, tr("Upscaler"), name.empty() ? tr("Waiting for the game") : name.c_str(), name.empty() ? ui::Tone::neutral : ui::Tone::good);
-			if (!render.empty() && !output.empty())
-				ui::status_row(ui::Icon::display, tr("Resolution"), format(tr("%s  to  %s"), render.c_str(), output.c_str()).c_str());
-			if (!version.empty())
-				ui::status_row(ui::Icon::info, tr("Version"), version.c_str());
-			// FSR: the versions AMD's files offer, FSR 4 among them on the cards and drivers that have it.
-			std::vector<std::string> fsrVersions;
-			{
-				const std::string list = link->get("upscaler.fsrVersions");
-				size_t from = 0;
-				for (size_t at; (at = list.find('\n', from)) != std::string::npos; from = at + 1)
-					if (at > from)
-						fsrVersions.push_back("FSR " + list.substr(from, at - from));
-			}
-			if (fsrVersions.size() > 1)
-			{
-				int picked = link->get_int("upscaler.fsrIndex", 0);
-				if (picked < 0 || picked >= static_cast<int>(fsrVersions.size()))
-					picked = 0;
-				ui::setting_row(tr("FSR version"), tr("FSR 4 is listed on AMD Radeon RX 9000 cards with a recent driver. The change is made straight away."), [&] {
-					ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-					if (ImGui::BeginCombo("##fsrVersion", fsrVersions[static_cast<size_t>(picked)].c_str()))
-					{
-						for (int n = 0; n < static_cast<int>(fsrVersions.size()); ++n)
-							if (ImGui::Selectable((fsrVersions[static_cast<size_t>(n)] + "##" + std::to_string(n)).c_str(), n == picked) && n != picked)
-								link->set("upscaler.fsrIndex", n);
-						ImGui::EndCombo();
-					}
-				}, 0.5f);
-			}
-			ui::note(tr("Fusion Engine uses the upscaler you pick in the game's graphics settings (DLSS, FSR or XeSS)."));
-			// AMD and Intel cards: the game is shown an NVIDIA card unless the player turns that off (from the next start).
-			const std::string maker = link->get("card.maker");
-			if (maker == "AMD" || maker == "Intel")
-			{
-				ImGui::Separator();
-				bool spoof = link->get_bool("card.spoof");
-				if (ui::toggle((tr("Show the game an NVIDIA graphics card") + std::string("###card-spoof")).c_str(), &spoof))
-					link->set("card.spoof", spoof);
-				ui::note(format(tr("On: the game sees an NVIDIA card, so it offers DLSS and OptiShade can run its upscaling and frame generation. Off: the game sees your %s card and offers its own options, such as FSR 4 in games that have it, but some OptiShade features may not work. Save settings and start the game again to change it."), maker.c_str()).c_str());
-			}
-		});
+		if (menu.otherCard.empty())
+			draw_upscaling(menu, host);
 	}
 }

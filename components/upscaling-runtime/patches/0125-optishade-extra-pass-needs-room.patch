@@ -1,0 +1,139 @@
+diff --git a/OptiScaler/misc/optishade_memory_control.h b/OptiScaler/misc/optishade_memory_control.h
+index 177752a1..1569b0a0 100644
+--- a/OptiScaler/misc/optishade_memory_control.h
++++ b/OptiScaler/misc/optishade_memory_control.h
+@@ -8,6 +8,7 @@
+ 
+ #include <algorithm>
+ #include <cstddef>
++#include <cstdint>
+ #include <iterator>
+ 
+ namespace OptiShadeMemory
+@@ -20,6 +21,20 @@ struct Step
+ inline constexpr Step STEPS[] = { { 1.0f, 99 }, { 1.0f, 1 }, { 0.75f, 1 }, { 0.5f, 1 } };
+ inline constexpr int LAST = static_cast<int>(std::size(STEPS)) - 1;
+ 
++// How many passes of the model fit, of those asked for. Each is a model of its own (about 170 bytes a pixel, as measured),
++// made only while the game keeps 4% of its graphics memory to spare: a game taken to its limit by an extra pass can stay
++// slow long after the pass is gone. have: passes already made, which stay; the memory guard takes them if it must.
++inline unsigned int PassesThatFit(unsigned int asked, unsigned int have, int used, int budget, uint64_t pixels)
++{
++    if (used < 0 || budget < 512 || asked <= 1)
++        return asked;
++    const int64_t each = static_cast<int64_t>((pixels * 170) >> 20), most = budget - budget / 25;
++    unsigned int fit = std::min(have, asked);
++    while (fit < asked && used + each * (fit + 1 - have) <= most)
++        ++fit;
++    return std::max(1u, fit);
++}
++
+ struct Input
+ {
+     double now = 0.0;        // seconds
+diff --git a/OptiScaler/misc/optishade_neural_status.h b/OptiScaler/misc/optishade_neural_status.h
+index 13fdeddf..27db4e2e 100644
+--- a/OptiScaler/misc/optishade_neural_status.h
++++ b/OptiScaler/misc/optishade_neural_status.h
+@@ -21,6 +21,7 @@ inline std::atomic<unsigned long long> carried { 0 }; // when a frame last had t
+ inline std::atomic<bool> dark { false }; // a dark scene, shown to the model brighter
+ inline std::atomic<unsigned int> turns { 0 }; // passes taking turns: each runs on one frame in this many (0: off)
+ inline std::atomic<unsigned int> stillEvery { 0 }; // fewer runs while the view is still: the model runs 1 frame in this many (0: off)
++inline std::atomic<unsigned int> heldPasses { 0 }; // passes that fit in graphics memory where more are asked for (0: all fit)
+ inline std::atomic<int> pictures { 0 };  // pictures the model changed in the last moment: 2 in VR, one for each eye
+ 
+ // Once per picture the model was asked for. Says in the log which sizes it changes, when that changes.
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+index 001e30dd..3d6877aa 100644
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_Run.cpp
+@@ -5,6 +5,8 @@
+ #include "DlssNr_Dx12_State.h"
+ #include <misc/FrameLimit.h>
+ #include <misc/optishade_neural_status.h>
++#include <misc/optishade_memory_control.h>
++#include <misc/optishade_memory_guard.h>
+ #include <misc/optishade_view.h>
+ #include <misc/optishade_nr_cpu.h>
+ 
+@@ -164,7 +166,7 @@ auto DlssNr_Dx12::State::Run(ID3D12GraphicsCommandList* cmdList, ID3D12Resource*
+                  guideHeight, width, height);
+     }
+ 
+-    const unsigned int requestedPasses =
++    const unsigned int askedPasses =
+         std::min(PowerGuard::MostPasses(), // OptiShade
+                  std::clamp(cfg.DlssNrPasses.value_or_default(), 1u,
+                             cfg.DlssNrUnlockPasses.value_or_default() ? DlssNr::MaxPassCount
+@@ -229,6 +231,39 @@ auto DlssNr_Dx12::State::Run(ID3D12GraphicsCommandList* cmdList, ID3D12Resource*
+     }
+     const unsigned modelWidth = spatial ? spatialLayout.modelW : workWidth;
+     const unsigned modelHeight = spatial ? spatialLayout.modelH : workHeight;
++    // OptiShade: an extra pass only where there is graphics memory for its model.
++    unsigned int requestedPasses = askedPasses;
++    if (cfg.DlssNrMemoryGuard.value_or_default())
++    {
++        auto& room = nr.passRoom;
++        const uint64_t pixels = uint64_t(modelWidth) * modelHeight;
++        const auto now = GetTickCount64();
++        if (room.asked != askedPasses || pixels > room.pixels || (room.fit < askedPasses && now - room.at > 3000))
++        {
++            unsigned int have = 0;
++            while (have < askedPasses && nr.models[have].HasFeature())
++                ++have;
++            const int used = OptiShadeMemory::UsedMb(), budget = OptiShadeMemory::BudgetMb();
++            const unsigned int fit = OptiShadeMemory::PassesThatFit(askedPasses, have, used, budget, pixels);
++            if (fit != room.fit || room.asked != askedPasses)
++            {
++                if (fit < askedPasses)
++                    LOG_WARN("Neural rendering runs {} of {} passes: no graphics memory for more ({} MB of the {} MB the "
++                             "game may have)",
++                             fit, askedPasses, used, budget);
++                else if (room.asked == askedPasses && room.fit != 0)
++                    LOG_WARN("Neural rendering: room for all {} passes now ({} MB of {} MB)", fit, used, budget);
++            }
++            room.fit = fit;
++            room.asked = askedPasses;
++            room.at = now;
++        }
++        room.pixels = pixels;
++        requestedPasses = std::min(askedPasses, room.fit);
++    }
++    else
++        nr.passRoom = {};
++    OptiShadeNeuralStatus::heldPasses = requestedPasses < askedPasses ? requestedPasses : 0;
+     if (!PrepareRunModels(cmdList, device, frame, desc, { width, height }, { modelWidth, modelHeight }, workScale,
+                           requestedPasses, spatial))
+         return;
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h
+index cfb5a46f..46eabeb9 100644
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12_ModelState.h
+@@ -15,6 +15,14 @@ struct ModelStateDx12
+     DlssNr::Proxy::Context models[DlssNr::MaxPassCount];
+     bool passCreateFailed[DlssNr::MaxPassCount] = {};
+ 
++    // OptiShade: the passes there is graphics memory for, looked at again every few seconds while some are held back.
++    struct
++    {
++        unsigned int asked = 0, fit = 0;
++        uint64_t pixels = 0;
++        unsigned long long at = 0;
++    } passRoom;
++
+     // The model cannot read and write one resource, so the frame is staged through these.
+     ID3D12Resource* colorCopy = nullptr;
+     ID3D12Resource* output = nullptr;
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index b0833682..2dfd769f 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -225,6 +225,8 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+     if (k == "nr.memOnePass")
+         return put(out, capacity,
+                    OptiShadeMemory::MostPasses() == 1 && config->DlssNrPasses.value_or_default() > 1 ? "1" : "0");
++    if (k == "nr.memHeld")
++        return put(out, capacity, std::to_string(OptiShadeNeuralStatus::heldPasses.load()));
+     if (k == "nr.memSpent")
+         return put(out, capacity, OptiShadeMemory::GuardSpent() ? "1" : "0");
+     if (k == "nr.halfRate")

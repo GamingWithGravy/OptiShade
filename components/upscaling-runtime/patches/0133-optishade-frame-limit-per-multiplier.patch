@@ -1,0 +1,118 @@
+diff --git a/OptiScaler/hooks/FG_Hooks.cpp b/OptiScaler/hooks/FG_Hooks.cpp
+--- a/OptiScaler/hooks/FG_Hooks.cpp
++++ b/OptiScaler/hooks/FG_Hooks.cpp
+@@ -1437,7 +1437,7 @@
+     if (willPresent && !state.reflexLimitsFps && state.activeFgOutput != FGOutput::NoFG &&
+         !IdentifyGpu::getPrimaryGpu().usesDxvk && !XellHooks::canLimit())
+     {
+-        FrameLimit::sleep(fg != nullptr ? fg->IsActive() && !fg->IsPaused() : false);
++        FrameLimit::sleep(fg != nullptr && fg->IsActive() && !fg->IsPaused() ? fg->GetInterpolatedFrameCount() + 1 : 1);
+     }
+ 
+     if ((config->SimulateWaitableObject.value_or_default() ||
+diff --git a/OptiScaler/hooks/Vulkan_Hooks.cpp b/OptiScaler/hooks/Vulkan_Hooks.cpp
+--- a/OptiScaler/hooks/Vulkan_Hooks.cpp
++++ b/OptiScaler/hooks/Vulkan_Hooks.cpp
+@@ -577,7 +577,7 @@
+     // Unsure about Vulkan Reflex fps limit and if that could be causing an issue here
+     FrameLimit::frame(); // OptiShade
+     if (!State::Instance().reflexLimitsFps)
+-        FrameLimit::sleep(false);
++        FrameLimit::sleep(1);
+ 
+     LOG_FUNC_RESULT(result);
+     return result;
+diff --git a/OptiScaler/misc/FrameLimit.cpp b/OptiScaler/misc/FrameLimit.cpp
+--- a/OptiScaler/misc/FrameLimit.cpp
++++ b/OptiScaler/misc/FrameLimit.cpp
+@@ -8,6 +8,7 @@
+ #include "optishade_neural_status.h"
+ #include "optishade_power_control.h"
+ #include "optishade_shown.h"
++#include "optishade_shown_count.h"
+ #include "optishade_view.h"
+ 
+ #include <algorithm>
+@@ -324,7 +325,7 @@
+     OptiShadeShown::Shown();
+ }
+ 
+-void FrameLimit::sleep(bool fgActive)
++void FrameLimit::sleep(unsigned int shownPerFrame)
+ {
+     PowerGuard::GameFrame(); // OptiShade: called once for each of the game's own frames
+     frame();
+@@ -340,17 +341,15 @@
+ 
+     if (auto fpsCap = Config::Instance()->FramerateLimit.value_or_default(); fpsCap != 0.0f)
+     {
+-        uint64_t min_interval_us = std::clamp((uint64_t) (1'000'000 / fpsCap), 0ULL, 100'000'000ULL);
+-
+-        if (fgActive)
+-            min_interval_us *= 2;
++        // OptiShade: the limit counts frames shown, and frame generation shows as many as its multiplier, not always two
++        const uint64_t interval = OptiShadeShown::FrameTime(fpsCap, shownPerFrame);
+ 
+         static uint64_t previous_frame_time = 0;
+         uint64_t current_time = get_timestamp();
+         uint64_t frame_time = current_time - previous_frame_time;
+-        if (frame_time < 1000 * min_interval_us)
++        if (frame_time < interval)
+         {
+-            if (auto res = combined_sleep(min_interval_us * 1000 - frame_time); res)
++            if (auto res = combined_sleep(interval - frame_time); res)
+                 LOG_ERROR("Sleep command failed: {}", res);
+         }
+         previous_frame_time = get_timestamp();
+diff --git a/OptiScaler/misc/FrameLimit.h b/OptiScaler/misc/FrameLimit.h
+--- a/OptiScaler/misc/FrameLimit.h
++++ b/OptiScaler/misc/FrameLimit.h
+@@ -28,6 +28,6 @@
+     static int combined_sleep(int64_t ns);
+ 
+   public:
+-    static void sleep(bool fgActive);
++    static void sleep(unsigned int shownPerFrame); // OptiShade: how many frames are shown for this one of the game's
+     static void frame(); // OptiShade: what is looked at every frame, whoever limits the frame rate
+ };
+diff --git a/OptiScaler/misc/optishade_shown_count.h b/OptiScaler/misc/optishade_shown_count.h
+--- a/OptiScaler/misc/optishade_shown_count.h
++++ b/OptiScaler/misc/optishade_shown_count.h
+@@ -5,6 +5,16 @@
+ 
+ namespace OptiShadeShown
+ {
++// How long one of the game's own frames lasts, in nanoseconds, under a limit in frames shown a second with this many shown
++// for each (1 without frame generation). A fixed 2 made a 30 FPS lock with 3x hold X-Plane at 15.
++inline unsigned long long FrameTime(float limit, unsigned int shownPerFrame)
++{
++    if (limit <= 0.0f)
++        return 0;
++    const double frame = 1'000'000'000.0 / limit * (shownPerFrame < 1 ? 1 : shownPerFrame);
++    return frame > 100'000'000'000.0 ? 100'000'000'000ull : static_cast<unsigned long long>(frame);
++}
++
+ class Count
+ {
+   public:
+diff --git a/OptiScaler/wrapped/wrapped_swapchain.cpp b/OptiScaler/wrapped/wrapped_swapchain.cpp
+--- a/OptiScaler/wrapped/wrapped_swapchain.cpp
++++ b/OptiScaler/wrapped/wrapped_swapchain.cpp
+@@ -902,7 +902,7 @@
+         // When Reflex can't be used to limit, sleep in present
+         if (!State::Instance().reflexLimitsFps && State::Instance().activeFgOutput == FGOutput::NoFG &&
+             !IdentifyGpu::getPrimaryGpu().usesDxvk && !XellHooks::canLimit())
+-            FrameLimit::sleep(false);
++            FrameLimit::sleep(1);
+     }
+     else
+     {
+@@ -1273,7 +1273,7 @@
+         // When Reflex can't be used to limit, sleep in present
+         if (!State::Instance().reflexLimitsFps && State::Instance().activeFgOutput == FGOutput::NoFG &&
+             !IdentifyGpu::getPrimaryGpu().usesDxvk && !XellHooks::canLimit())
+-            FrameLimit::sleep(false);
++            FrameLimit::sleep(1);
+     }
+     else
+     {

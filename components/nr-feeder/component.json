@@ -75,6 +75,16 @@
       "id": "patch:0010-optishade-view-windows-left-alone.patch",
       "kind": "source",
       "summary": "Source patch components/nr-feeder/patches/0010-optishade-view-windows-left-alone.patch: the feed leaves Microsoft Flight Simulator's extra views on other displays alone (their effects runtime, swap chain and reloads), staying on the game's own window."
+    },
+    {
+      "id": "patch:0011-optishade-no-d3d11-made-output-and-give-up.patch",
+      "kind": "source",
+      "summary": "Source patch components/nr-feeder/patches/0011-optishade-no-d3d11-made-output-and-give-up.patch: in DirectX 11 games the output the model writes is never a texture made on the D3D11 side (when the driver refuses the usual route, the private D3D12 target route is used), and a rebuild no longer clears the failure count, so a list that fails to close every frame ends in neural rendering switched off for the session instead of about 4 fps (RTX 5060 Ti, driver 621.47, Microsoft Flight Simulator in DirectX 11)."
+    },
+    {
+      "id": "patch:0012-optishade-given-back-when-not-used.patch",
+      "kind": "source",
+      "summary": "Source patch components/nr-feeder/patches/0012-optishade-given-back-when-not-used.patch: in DirectX 12, the feed's pictures, its DLSS and the neural model with it are given back when no frame was fed for 20 seconds (neural rendering off, or the game uses its own upscaler); they stayed until the game closed. They are made again when needed. The HDR objects are released after the GPU is done with them, not before."
     }
   ]
 }

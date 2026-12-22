@@ -18,7 +18,8 @@ const TOOLS = [
   { id: 'glassout', name: 'GlassOut', match: /glassout/i },
   { id: 'fsltl', name: 'FSLTL traffic liveries', match: /^fsltl-/i },
   { id: 'mobiflight', name: 'MobiFlight WASM module (AutoFPS and others use it)', match: /^mobiflight-event-module/i },
-  { id: 'tonemapper', name: 'FS24 Native Tonemapper tablet app', match: /native-filmic|nativetonemapper/i },
+  { id: 'tonemapper', name: 'FS24 Native Tonemapper tablet app', match: /native-filmic|native-?tonemapper/i },
+  { id: 'atmosphere', name: 'AtmosphereMod tablet app', match: /^atmospheremod/i },
 ];
 
 /** Each sim's settings file found, its Community folder, and the tools' packages in it. */

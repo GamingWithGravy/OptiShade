@@ -1,0 +1,259 @@
+diff --git a/OptiScaler/dllmain.cpp b/OptiScaler/dllmain.cpp
+--- a/OptiScaler/dllmain.cpp
++++ b/OptiScaler/dllmain.cpp
+@@ -1878,7 +1878,9 @@
+         // Main Opti DLL path
+         if (!Config::Instance()->MainDllPath.has_value())
+         {
+-            Config::Instance()->MainDllPath.set_volatile_value(L"OptiScaler");
++            // OptiShade: the game's folder. A folder of this name left by another upscaler mod was used before, and its
++            // FSR files took the place of the game's own.
++            Config::Instance()->MainDllPath.set_volatile_value(Util::ExePath().parent_path());
+         }
+ 
+         if (std::filesystem::path mainDllPath(Config::Instance()->MainDllPath.value()); mainDllPath.is_relative())
+@@ -1932,6 +1934,14 @@
+         // OptiShade: the licence notices are in OptiShade's licences folder
+         spdlog::warn("OptiShade Fusion Engine loaded, built {}", OptiShadeBuildDate());
+         spdlog::warn("OptiShade is free. If you paid for it, you've been scammed. Not for multiplayer games.");
++        // OptiShade: said when placing hooks had to wait for another thread, the cause of a crash at start before.
++        OptiShadeDetours::said = [](DWORD waited, bool worked)
++        {
++            if (worked)
++                spdlog::warn("Hooks waited {} ms for another thread's", waited);
++            else
++                spdlog::error("Hooks waited {} ms for another thread's and gave up", waited);
++        };
+         spdlog::info("");
+         spdlog::info("LogLevel: {}", Config::Instance()->LogLevel.value_or_default());
+ 
+diff --git a/OptiScaler/hooks/Streamline_Hooks.cpp b/OptiScaler/hooks/Streamline_Hooks.cpp
+--- a/OptiScaler/hooks/Streamline_Hooks.cpp
++++ b/OptiScaler/hooks/Streamline_Hooks.cpp
+@@ -2187,6 +2187,16 @@
+         return;
+     }
+ 
++    // OptiShade: loaded again while its hook is in place. Placing it a second time made it call itself.
++    const OptiShadeDetours::Turn turn;
++    if (o_dlss_slGetPluginFunction &&
++        OptiShadeDetours::AlreadyHooked(KernelBaseProxy::GetProcAddress_()(slDlss, "slGetPluginFunction"),
++                                        hkdlss_slGetPluginFunction))
++    {
++        LOG_DEBUG("sl.dlss is hooked already");
++        return;
++    }
++
+     if (o_dlss_slGetPluginFunction)
+         unhookDlss();
+ 
+@@ -2245,6 +2255,16 @@
+     MfgUnlock::OnStreamlinePluginLoaded(slDlssg);
+ #endif
+ 
++    // OptiShade: loaded again while its hook is in place. Placing it a second time made it call itself.
++    const OptiShadeDetours::Turn turn;
++    if (o_dlssg_slGetPluginFunction &&
++        OptiShadeDetours::AlreadyHooked(KernelBaseProxy::GetProcAddress_()(slDlssg, "slGetPluginFunction"),
++                                        hkdlssg_slGetPluginFunction))
++    {
++        LOG_DEBUG("sl.dlss_g is hooked already");
++        return;
++    }
++
+     if (o_dlssg_slGetPluginFunction)
+         unhookDlssg();
+ 
+@@ -2296,6 +2316,16 @@
+         return;
+     }
+ 
++    // OptiShade: loaded again while its hook is in place. Placing it a second time made it call itself.
++    const OptiShadeDetours::Turn turn;
++    if (o_local_dlssg_slGetPluginFunction &&
++        OptiShadeDetours::AlreadyHooked(KernelBaseProxy::GetProcAddress_()(slDlssg, "slGetPluginFunction"),
++                                        hklocal_dlssg_slGetPluginFunction))
++    {
++        LOG_DEBUG("the local sl.dlss_g is hooked already");
++        return;
++    }
++
+     if (o_local_dlssg_slGetPluginFunction)
+         unhookLocalDlssg();
+ 
+@@ -2347,6 +2377,16 @@
+         return;
+     }
+ 
++    // OptiShade: loaded again while its hook is in place. Placing it a second time made it call itself.
++    const OptiShadeDetours::Turn turn;
++    if (o_reflex_slGetPluginFunction &&
++        OptiShadeDetours::AlreadyHooked(KernelBaseProxy::GetProcAddress_()(slReflex, "slGetPluginFunction"),
++                                        hkreflex_slGetPluginFunction))
++    {
++        LOG_DEBUG("sl.reflex is hooked already");
++        return;
++    }
++
+     if (o_reflex_slGetPluginFunction)
+         unhookReflex();
+ 
+@@ -2403,6 +2443,16 @@
+         return;
+     }
+ 
++    // OptiShade: loaded again while its hook is in place. Placing it a second time made it call itself.
++    const OptiShadeDetours::Turn turn;
++    if (o_pcl_slGetPluginFunction &&
++        OptiShadeDetours::AlreadyHooked(KernelBaseProxy::GetProcAddress_()(slPcl, "slGetPluginFunction"),
++                                        hkpcl_slGetPluginFunction))
++    {
++        LOG_DEBUG("sl.pcl is hooked already");
++        return;
++    }
++
+     if (o_pcl_slGetPluginFunction)
+         unhookPcl();
+ 
+@@ -2461,6 +2511,16 @@
+         return;
+     }
+ 
++    // OptiShade: loaded again while its hook is in place. Placing it a second time made it call itself.
++    const OptiShadeDetours::Turn turn;
++    if (o_common_slGetPluginFunction &&
++        OptiShadeDetours::AlreadyHooked(KernelBaseProxy::GetProcAddress_()(slCommon, "slGetPluginFunction"),
++                                        hkcommon_slGetPluginFunction))
++    {
++        LOG_DEBUG("sl.common is hooked already");
++        return;
++    }
++
+     if (o_common_slGetPluginFunction)
+         unhookCommon();
+ 
+diff --git a/OptiScaler/include/detours/detours.h b/OptiScaler/include/detours/detours.h
+--- a/OptiScaler/include/detours/detours.h
++++ b/OptiScaler/include/detours/detours.h
+@@ -941,6 +941,8 @@
+ #endif // DETOURS_INTERNAL
+ #endif // __cplusplus
+ 
++#include "optishade_detours.h" // OptiShade
++
+ #endif // _DETOURS_H_
+ //
+ ////////////////////////////////////////////////////////////////  End of File.
+diff --git a/OptiScaler/include/detours/optishade_detours.h b/OptiScaler/include/detours/optishade_detours.h
+new file mode 100644
+--- /dev/null
++++ b/OptiScaler/include/detours/optishade_detours.h
+@@ -0,0 +1,108 @@
++#pragma once
++
++// OptiShade: placing hooks from more than one thread. Detours allows one thread at a time and refuses the others
++// (ERROR_INVALID_OPERATION, 10DD). A hook that couldn't be taken off that way was then placed a second time on top of
++// itself, so it called itself until the stack ran out (Microsoft Flight Simulator 2024 as Streamline started). Begin()
++// waits for the other thread instead, and AlreadyHooked() keeps a hook from being placed on itself.
++// Included at the end of detours.h, so every place that hooks uses it. No engine code here: native/hook-test runs it.
++
++#include <atomic>
++#include <chrono>
++#include <mutex>
++
++namespace OptiShadeDetours
++{
++constexpr DWORD LongestWait = 2000; // ms. Never forever: the other thread could itself be waiting for this one.
++
++inline std::atomic<DWORD> owner { 0 };
++inline std::atomic_bool gaveUp { false }; // a transaction that never ended: nobody waits for it again
++inline std::atomic<void (*)(DWORD waited, bool worked)> said { nullptr };
++
++inline LONG Begin()
++{
++    const DWORD me = GetCurrentThreadId();
++    LONG result = ::DetourTransactionBegin();
++    if (result == ERROR_INVALID_OPERATION && owner != me && !gaveUp)
++    {
++        const ULONGLONG start = GetTickCount64();
++        do
++        {
++            Sleep(1);
++            result = ::DetourTransactionBegin();
++        } while (result == ERROR_INVALID_OPERATION && GetTickCount64() - start < LongestWait);
++        gaveUp = result == ERROR_INVALID_OPERATION;
++        if (auto* tell = said.load())
++            tell(static_cast<DWORD>(GetTickCount64() - start), result == NO_ERROR);
++    }
++    if (result == NO_ERROR)
++    {
++        owner = me;
++        gaveUp = false;
++    }
++    return result;
++}
++
++inline LONG Ended(LONG result)
++{
++    DWORD me = GetCurrentThreadId();
++    owner.compare_exchange_strong(me, 0);
++    return result;
++}
++
++/** Where code goes after the jumps at its start: a hook's target leads to the hook itself. */
++inline const BYTE* Follow(const void* code, const void* stopAt = nullptr)
++{
++    const BYTE* at = static_cast<const BYTE*>(code);
++    __try
++    {
++        for (int jumps = 0; at && at != stopAt && jumps < 8; ++jumps)
++        {
++            if (at[0] == 0xE9)
++                at += 5 + *reinterpret_cast<const UNALIGNED LONG*>(at + 1);
++            else if (at[0] == 0xEB)
++                at += 2 + *reinterpret_cast<const signed char*>(at + 1);
++#ifdef _WIN64
++            else if (at[0] == 0xFF && at[1] == 0x25)
++                at = *reinterpret_cast<const BYTE* const UNALIGNED*>(at + 6 + *reinterpret_cast<const UNALIGNED LONG*>(at + 2));
++#endif
++            else
++                break;
++        }
++    }
++    __except (EXCEPTION_EXECUTE_HANDLER)
++    {
++        return nullptr;
++    }
++    return at;
++}
++
++/** Whether calling target already ends up in this hook. */
++inline bool AlreadyHooked(const void* target, const void* hook)
++{
++    if (!target || !hook)
++        return false;
++    const BYTE* end = Follow(target, hook);
++    return end && (end == hook || end == Follow(hook));
++}
++
++/** One thread at a time through "take the old hook off, place the new one". */
++class Turn
++{
++    inline static std::recursive_timed_mutex mutex;
++    bool _mine = mutex.try_lock_for(std::chrono::milliseconds(LongestWait));
++
++  public:
++    Turn() = default;
++    ~Turn()
++    {
++        if (_mine)
++            mutex.unlock();
++    }
++    Turn(const Turn&) = delete;
++    Turn& operator=(const Turn&) = delete;
++};
++} // namespace OptiShadeDetours
++
++#define DetourTransactionBegin() OptiShadeDetours::Begin()
++#define DetourTransactionCommit() OptiShadeDetours::Ended(::DetourTransactionCommit())
++#define DetourTransactionAbort() OptiShadeDetours::Ended(::DetourTransactionAbort())

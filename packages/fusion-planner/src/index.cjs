@@ -63,9 +63,13 @@ function upscalingTechs(features, card) {
  * GlassFix by IFreemz: an effects runtime add-on for Microsoft Flight Simulator
  * 2024 only, so it needs OptiShade's own effects runtime (Image Effects) there.
  */
+// Microsoft Flight Simulator 2024: its EXE, or its EXE beside the one the game was added with by hand (the scan says).
+function isMsfs2024(game) {
+  return String(game.exePath || '').split(/[\\/]/).pop().toLowerCase() === 'flightsimulator2024.exe' || Boolean(game.features?.msfs2024);
+}
+
 function planGlassFix({ game, sharedEffects }) {
-  const exe = String(game.exePath || '').split(/[\\/]/).pop().toLowerCase();
-  if (exe !== 'flightsimulator2024.exe') return component('unavailable', t('For Microsoft Flight Simulator 2024 only.'));
+  if (!isMsfs2024(game)) return component('unavailable', t('For Microsoft Flight Simulator 2024 only.'));
   if (sharedEffects) return component('unavailable', t("Needs OptiShade's Image Effects, but this game uses your own effects mod."));
   return component('available', t('Sharper glass cockpit screens with DLSS and FSR. Needs Image Effects.'));
 }
@@ -75,8 +79,7 @@ function planGlassFix({ game, sharedEffects }) {
  * Simulator 2024 on DirectX 12, so it needs OptiShade's own Image Effects there.
  */
 function planAtmosphere({ game, api, sharedEffects }) {
-  const exe = String(game.exePath || '').split(/[\\/]/).pop().toLowerCase();
-  if (exe !== 'flightsimulator2024.exe') return component('unavailable', t('For Microsoft Flight Simulator 2024 only.'));
+  if (!isMsfs2024(game)) return component('unavailable', t('For Microsoft Flight Simulator 2024 only.'));
   if (api !== 'dx12') return component('unavailable', t('Needs the sim set to DirectX 12.'));
   if (sharedEffects) return component('unavailable', t("Needs OptiShade's Image Effects, but this game uses your own effects mod."));
   return component('available', t('Realistic haze, sky and cloud lighting. Needs Image Effects. Its shaders are built on your PC, which takes several minutes.'));
@@ -88,12 +91,12 @@ function planAtmosphere({ game, api, sharedEffects }) {
  * loads it from there (file-set.cjs), with Image Effects off too. Found only by its file in the game folder.
  */
 function planToneMapper(plan, { game, companions, full }) {
-  const exe = String(game.exePath || '').split(/[\\/]/).pop().toLowerCase();
   const found = companions.find((item) => item.owner === 'tone-mapper');
   const ownCopy = (game.installed?.ownAddons || []).some((file) => /^fs24nativetonemapper\.addon64$/i.test(file));
-  if (exe !== 'flightsimulator2024.exe' || !full) return;
-  // Named for the effects runtime in every install with OptiShade's own, so a tone mapper installed later runs too.
-  if (!plan.sharedEffects) plan.gameFolderAddons = ['FS24NativeTonemapper.addon64'];
+  if (!isMsfs2024(game) || !full) return;
+  // Named for the effects runtime in every install with OptiShade's own, so one installed later runs too: the tone
+  // mapper, and AtmosphereMod from its own installer (never beside OptiShade's copy: one of each name is loaded).
+  if (!plan.sharedEffects) plan.gameFolderAddons = ['FS24NativeTonemapper.addon64', 'AtmosphereMod.addon64'];
   if (found) {
     plan.toneMapper = { file: found.file, version: found.version || null };
     if (plan.sharedEffects) plan.notes.push(t('FS24 Native Tonemapper is installed in this game. Your own effects mod loads it, as before.'));
@@ -207,6 +210,9 @@ function planGame(game, system = { hasNvidiaRtx: false, bestRtxSeries: null }, o
     gpuVendor: card.vendor,
     // The game's own FidelityFX API DLL: its own frame generation stays on it (see game-installer's fusionConfig).
     gameFfxApi: Boolean(features.ffxApi),
+    // The game's own NVIDIA frame generation file beside its EXE (see game-installer's file set, RTX 20 and 30).
+    gameDlssg: Boolean(features.dlssgBesideExe),
+    gameDlssgPinned: Boolean(features.dlssgPinned),
     mode: null,
     loader: null,
     components: {},
@@ -483,4 +489,5 @@ function planGame(game, system = { hasNvidiaRtx: false, bestRtxSeries: null }, o
   return finish('ready', t('Ready to install.'));
 }
 
-module.exports = { cardAbilities, planGame, keyLabel, COMPONENT_IDS };
+module.exports = {
+  isMsfs2024, cardAbilities, planGame, keyLabel, COMPONENT_IDS };

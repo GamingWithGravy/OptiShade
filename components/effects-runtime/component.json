@@ -16,19 +16,19 @@
       "OptiShadeEffects32.dll"
     ],
     "number": 1,
-    "builtAt": "2026-12-20T17:40:57.255Z",
+    "builtAt": "2026-12-22T15:34:58.009Z",
     "artifacts": [
       {
         "file": "OptiShadeEffects64.dll",
         "bits": 64,
-        "sha256": "f496e9df24a2db9e03d5942c5f763ce8dc87259a31006fbd1b63f037ae16925f",
-        "bytes": 5602304
+        "sha256": "1e90e8fe62b8c79e4409ef6d308a57d1891660357b3b5afab430cd2e26fb58e3",
+        "bytes": 5602816
       },
       {
         "file": "OptiShadeEffects32.dll",
         "bits": 32,
-        "sha256": "2bc8f2efbec81209b0264ad8d893664e80b3fbdc7dc7516a3b69461e42200954",
-        "bytes": 4381184
+        "sha256": "ec71c350191de0a1562ef25a3e01c13b3a9a03b965496c33bba7d1fa9d6a365e",
+        "bytes": 4382208
       }
     ]
   },
@@ -157,6 +157,26 @@
       "id": "patch:0024-optishade-sdr-copy-of-hdr-snapshots.patch",
       "kind": "source",
       "summary": "Source patch components/effects-runtime/patches/0024-optishade-sdr-copy-of-hdr-snapshots.patch: beside a snapshot saved as an HDR PNG (HDR10 or scRGB output), an SDR copy (\"... SDR.png\") made relative to a 203-nit paper white with highlights folded up to 1000 nits, for places that show HDR PNGs washed out."
+    },
+    {
+      "id": "patch:0025-optishade-extra-views-only-when-asked.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0025-optishade-extra-views-only-when-asked.patch: Microsoft Flight Simulator's extra views on other displays get the look only with [OPTISHADE] LooksOnExtraViews=1. With two extra 4K views, the sim's GPU hung seconds after their effects runtimes were made (1.0.149); otherwise they are left alone, as before 1.0.149."
+    },
+    {
+      "id": "patch:0026-optishade-deadlock-skip-said-once.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0026-optishade-deadlock-skip-said-once.patch: the \"Ignoring LoadLibrary(...) to avoid possible deadlock\" warning is written once for each library. A game add-on loading the same library from many threads wrote it about 135 times a second for hours (Microsoft Flight Simulator 2024, a 218 MB log). Only the log changes."
+    },
+    {
+      "id": "patch:0027-optishade-original-queue-finds-proxy.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0027-optishade-original-queue-finds-proxy.patch: each Direct3D 12 queue proxy is remembered in the original queue's private data (as the device already is), and a swap chain made with the original queue finds its proxy there. A frame generation layer making the swap chain handed the original queue on, and the effects runtime skipped the swap chain (Microsoft Flight Simulator 2020 with frame generation made by Fusion Engine: no looks, no neural feed)."
+    },
+    {
+      "id": "patch:0028-optishade-foreign-descriptor-heaps.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0028-optishade-foreign-descriptor-heaps.patch: a descriptor heap made without the effects runtime in between is passed on as it is when a wrapped command list is told to use it, instead of read as one of the runtime's own (the same case as 0021, which covered single handles). Read as its own it gave Direct3D a made-up pointer and the graphics card was lost."
     }
   ]
 }

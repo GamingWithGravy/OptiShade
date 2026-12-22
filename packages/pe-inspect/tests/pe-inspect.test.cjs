@@ -253,3 +253,21 @@ test('FS24 Native Tonemapper beside the game EXE is recognised with its own vers
   assert.deepEqual(scan.companions.find((item) => item.owner === 'tone-mapper'), { file: 'FS24NativeTonemapper.addon64', owner: 'tone-mapper', version: '1.1.3' });
   assert.deepEqual(scan.companions.find((item) => item.owner === 'camera-mod'), { file: 'msfs2024-camera-fx-off.addon64', owner: 'camera-mod' });
 });
+
+test('NVIDIA frame generation file beside the EXE: the game keeps its own only when it is as new as OptiShade\'s or newer', async () => {
+  const { detectGameFeatures } = require('../src/game-features.cjs');
+  const exeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'optishade-dlssg-'));
+  const file = path.join(exeDir, 'nvngx_dlssg.dll');
+  const versioned = (version) => Buffer.concat([Buffer.from('MZ'), Buffer.from('FileVersion\0', 'utf16le'), Buffer.from(`${version}\0`, 'utf16le')]);
+  assert.equal((await detectGameFeatures(exeDir)).dlssgBesideExe, false);
+  // Older (the Steam sim's), or a version that can't be read: replaced.
+  fs.writeFileSync(file, versioned('310.2.1.0'));
+  assert.equal((await detectGameFeatures(exeDir)).dlssgBesideExe, false);
+  fs.writeFileSync(file, 'no version');
+  assert.equal((await detectGameFeatures(exeDir)).dlssgBesideExe, false);
+  // As new or newer: the game's own is kept.
+  fs.writeFileSync(file, versioned('310.9.16.0'));
+  assert.equal((await detectGameFeatures(exeDir)).dlssgBesideExe, true);
+  fs.writeFileSync(file, versioned('310,10,0,0'));
+  assert.equal((await detectGameFeatures(exeDir)).dlssgBesideExe, true);
+});

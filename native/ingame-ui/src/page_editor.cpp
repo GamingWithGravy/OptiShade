@@ -640,7 +640,7 @@ namespace optishade
 		ImGui::Dummy(ImVec2(ui::strong_width(titleSize, tr("Look editor")), buttonHeight));
 		if (!effects.available())
 		{
-			ui::card("##noeffects", tr("Image Effects"), nullptr, [] { ui::note(tr("Image Effects isn't installed in this game. Add it in the launcher.")); });
+			no_effects_card(menu);
 			return;
 		}
 		ImGui::Dummy(ImVec2(1.0f, u * 0.2f));

@@ -170,16 +170,18 @@ test('a file already there without a receipt does not stop the install: same byt
   const { createInstaller } = require('../src/transaction.cjs');
   const installer = createInstaller({ settleMs: 0, dataDir: path.join(dir, 'data') });
   const file = (p, text, role, extra = {}) => ({ path: p, kind: 'runtime', role, content: Buffer.from(text), size: text.length, sha256: require('node:crypto').createHash('sha256').update(text).digest('hex'), ...extra });
-  const files = [file('dxgi.dll', 'new loader', 'loader', { adopt: true }), file('OptiShade/OptiShadeMenu.dll', 'new menu', 'menu'), file('nvngx_dlssnr.dll', 'our model', 'dlss5-file'), file('other.dll', 'ours', 'optimfg')];
+  const files = [file('dxgi.dll', 'new loader', 'loader', { adopt: true }), file('OptiShade/OptiShadeMenu.dll', 'new menu', 'menu'), file('nvngx_dlssnr.dll', 'our model', 'dlss5-file'), file('nvngx_dlssg.dll', 'NVIDIA newer', 'game-dlssg'), file('other.dll', 'ours', 'optimfg')];
   fs.writeFileSync(path.join(exeDir, 'dxgi.dll'), 'old loader');
   fs.writeFileSync(path.join(exeDir, 'OptiShade', 'OptiShadeMenu.dll'), 'old menu');
   fs.writeFileSync(path.join(exeDir, 'nvngx_dlssnr.dll'), 'their model');
+  // The game's own older frame generation file (RTX 20/30 with OptiMFG): replaced without asking, put back on removal.
+  fs.writeFileSync(path.join(exeDir, 'nvngx_dlssg.dll'), 'game older');
   const review = await installer.preview({ gameKey: 'g', exeDir, files });
   assert.deepEqual(review.conflicts, []);
   const result = await installer.install({ gameKey: 'g', gameName: 'Game', exeDir, files, plan: { loader: { file: 'dxgi.dll' } } });
   assert.equal(result.status, 'installed');
   assert.equal(fs.readFileSync(path.join(exeDir, 'nvngx_dlssnr.dll'), 'utf8'), 'our model', 'the model the user chose for this card');
-  assert.equal((await installer.install({ gameKey: 'g', gameName: 'Game', exeDir, files: files.slice(0, 3), plan: { loader: { file: 'dxgi.dll' } } })).status, 'installed', 'an update keeps where the original is');
+  assert.equal((await installer.install({ gameKey: 'g', gameName: 'Game', exeDir, files: files.slice(0, 4), plan: { loader: { file: 'dxgi.dll' } } })).status, 'installed', 'an update keeps where the original is');
   assert.equal(fs.readFileSync(path.join(exeDir, 'dxgi.dll'), 'utf8'), 'new loader');
   const originals = path.join(dir, 'data', 'installs', 'originals', 'g');
   const tx = fs.readdirSync(originals)[0];
@@ -187,6 +189,7 @@ test('a file already there without a receipt does not stop the install: same byt
   assert.equal(fs.readFileSync(path.join(originals, tx, 'OptiShade', 'OptiShadeMenu.dll'), 'utf8'), 'old menu');
   await installer.uninstall({ gameKey: 'g' });
   assert.equal(fs.readFileSync(path.join(exeDir, 'nvngx_dlssnr.dll'), 'utf8'), 'their model', 'put back');
+  assert.equal(fs.readFileSync(path.join(exeDir, 'nvngx_dlssg.dll'), 'utf8'), 'game older', 'the game\'s own frame generation file put back');
   // A file that belongs to another mod still stops it.
   fs.writeFileSync(path.join(exeDir, 'other.dll'), 'another mod');
   assert.deepEqual((await installer.preview({ gameKey: 'g', exeDir, files })).conflicts, ['other.dll']);

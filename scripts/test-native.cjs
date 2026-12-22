@@ -1,8 +1,9 @@
 'use strict';
 
 // Runs the native unit tests that need nothing but themselves: which picture is which eye, other headset layers,
-// frame pacing, the menu's widgets and the power guard. They are built by the native builds (headset-view,
-// ingame-ui harness, power-test); one that isn't built here is named and skipped, never counted as passed.
+// frame pacing, the menu's widgets, every
+// control of the whole menu (clicked, reverted, saved), the power guard and hooks placed from two threads. They are built by the native builds (headset-view,
+// ingame-ui harness, power-test, hook-test); one that isn't built here is named and skipped, never counted as passed.
 // The ones that need a VR runtime or a frame generation DLL beside them (VrTest, FramesTest, MakerTest) stay manual.
 //
 //   node scripts/test-native.cjs
@@ -14,8 +15,11 @@ const { spawnSync } = require('node:child_process');
 const buildRoot = path.join(__dirname, '..', 'delete when work is complete', 'native-build');
 const TESTS = [
   'ingame-ui-fusion-harness/Release/WidgetsTest.exe',
+  'ingame-ui-fusion-harness/Release/MenuTest.exe',
   'ingame-ui-fusion-harness/Release/MfgGuardTest.exe',
   'power-test/Release/PowerTest.exe',
+  'hook-test/Release/HookTest.exe',
+  'hook-test/Release/TurnTest.exe',
 ];
 
 let failed = 0;

@@ -437,7 +437,9 @@ namespace optishade::bridge
 
 	namespace
 	{
-		std::mutex g_ownerLock;
+		// Held while the effects run early, so a runtime is never let go of under render_now (recursive: the runtime's own
+		// events can arrive on the thread that holds it).
+		std::recursive_mutex g_ownerLock;
 		effect_runtime *g_owner = nullptr;
 		ULONGLONG g_ownerAt = 0;
 		unsigned long long g_ownerArea = 0;
@@ -487,7 +489,7 @@ namespace optishade::bridge
 		bool owner = false, say = false;
 		unsigned long long ownerArea = 0;
 		{
-			const std::lock_guard<std::mutex> lock(g_ownerLock);
+			const std::lock_guard<std::recursive_mutex> lock(g_ownerLock);
 			// The owner keeps it while it draws; a larger picture, or any once the owner has stopped, takes over.
 			if (g_owner == runtime || g_owner == nullptr || now - g_ownerAt > 1000 || area > g_ownerArea)
 			{
@@ -553,16 +555,25 @@ namespace optishade::bridge
 		g_early.clear();
 	}
 
+	void forget_runtime(reshade::api::effect_runtime *runtime)
+	{
+		const std::lock_guard<std::recursive_mutex> lock(g_ownerLock);
+		if (g_owner == runtime)
+		{
+			g_owner = nullptr;
+			g_ownerArea = 0;
+		}
+	}
+
 	int render_now()
 	{
 		using namespace reshade::api;
-		effect_runtime *runtime = nullptr;
-		{
-			const std::lock_guard<std::mutex> lock(g_ownerLock);
-			if (g_owner == nullptr || GetTickCount64() - g_ownerAt > 1000)
-				return 0;
-			runtime = g_owner;
-		}
+		// The runtime is let go of when its swap chain goes (frame generation swaps the game's swap chain, an RTX 3080 Ti
+		// in Microsoft Flight Simulator 2024 crashed here on a runtime already gone): the lock holds it for this run.
+		const std::lock_guard<std::recursive_mutex> ownerLock(g_ownerLock);
+		if (g_owner == nullptr || GetTickCount64() - g_ownerAt > 1000)
+			return 0;
+		effect_runtime *const runtime = g_owner;
 		device *const dev = runtime->get_device();
 		command_queue *const queue = runtime->get_command_queue();
 		// DirectX 11 and 12: the runtime's queue is the picture's own (in DirectX 11 the game's immediate context, whose

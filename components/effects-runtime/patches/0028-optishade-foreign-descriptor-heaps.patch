@@ -1,0 +1,37 @@
+diff --git a/source/d3d12/d3d12_command_list.cpp b/source/d3d12/d3d12_command_list.cpp
+index 36612c4..3d68778 100644
+--- a/source/d3d12/d3d12_command_list.cpp
++++ b/source/d3d12/d3d12_command_list.cpp
+@@ -10,6 +10,7 @@
+ #include "dll_log.hpp"
+ #include "com_utils.hpp"
+ #include "addon_manager.hpp"
++#include <atomic> // OptiShade
+ 
+ using reshade::d3d12::to_handle;
+ 
+@@ -503,7 +504,23 @@ void STDMETHODCALLTYPE D3D12GraphicsCommandList::SetDescriptorHeaps(UINT NumDesc
+ #if RESHADE_ADDON >= 2
+ 	temp_mem<ID3D12DescriptorHeap *, 2> heaps(NumDescriptorHeaps);
+ 	for (UINT i = 0; i < NumDescriptorHeaps; ++i)
+-		heaps[i] = static_cast<D3D12DescriptorHeap *>(ppDescriptorHeaps[i])->_orig;
++	{
++		// OptiShade: a heap made on the device without this runtime in between (an upscaler opened with the real device,
++		// recording on a command list this runtime wraps) isn't one of ours: read as one, it gave Direct3D a made-up
++		// pointer, and the graphics card was lost (Microsoft Flight Simulator 2020 as DLSS started).
++		D3D12DescriptorHeap *proxy = nullptr;
++		if (ppDescriptorHeaps[i] != nullptr && SUCCEEDED(ppDescriptorHeaps[i]->QueryInterface(__uuidof(D3D12DescriptorHeap), reinterpret_cast<void **>(&proxy))))
++		{
++			heaps[i] = proxy->_orig;
++			proxy->Release(); // The caller keeps it alive
++			continue;
++		}
++
++		heaps[i] = ppDescriptorHeaps[i];
++		static std::atomic<bool> said = false;
++		if (heaps[i] != nullptr && !said.exchange(true))
++			reshade::log::message(reshade::log::level::warning, "A descriptor heap made without Image Effects in between is used on a wrapped command list: passed on as it is.");
++	}
+ 	ppDescriptorHeaps = heaps.p;
+ #endif
+ 

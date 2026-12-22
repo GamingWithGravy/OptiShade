@@ -43,11 +43,26 @@ test('installs exactly the listed files, checks them and records the install', a
   const targetDir = target();
   const desktop = fakeDesktop();
   const result = await setup.installApp({ sourceDir, targetDir, shortcuts: { startMenu: true, desktop: false }, desktop });
-  assert.deepEqual(result, { version: '1.0.0', files: 3, shortcuts: ['C:\\Links\\startMenu\\OptiShade.lnk', 'C:\\Links\\uninstall\\OptiShade.lnk'], updated: false });
+  assert.deepEqual(result, { version: '1.0.0', files: 3, shortcuts: ['C:\\Links\\startMenu\\OptiShade.lnk', 'C:\\Links\\uninstall\\OptiShade.lnk'], updated: false, skipped: [] });
   assert.equal(fs.readFileSync(path.join(targetDir, 'resources', 'runtimes', 'a.dll'), 'utf8'), 'dll');
   assert.equal(fs.existsSync(path.join(targetDir, setup.MANIFEST)), false, 'only the listed files are copied');
   assert.deepEqual(desktop.calls, [['link', 'startMenu'], ['link', 'uninstall'], ['entry', '1.0.0']], 'the uninstaller always has its own Start menu entry');
   assert.equal((await setup.readInstall(targetDir)).version, '1.0.0');
+});
+
+test('an antivirus taking the NVIDIA settings helper doesn\'t stop the install: it is left out and said', async () => {
+  const sourceDir = makeSource('1.0.0', { 'OptiShade.exe': 'exe', 'resources/tools/OptiShade NVIDIA Settings.exe': 'helper', 'resources/app/main.cjs': 'main' });
+  fs.rmSync(path.join(sourceDir, 'resources', 'tools', 'OptiShade NVIDIA Settings.exe'));
+  const targetDir = target();
+  const result = await setup.installApp({ sourceDir, targetDir, shortcuts: {}, desktop: fakeDesktop() });
+  assert.deepEqual(result.skipped, ['resources/tools/OptiShade NVIDIA Settings.exe']);
+  const receipt = await setup.readInstall(targetDir);
+  assert.ok(!receipt.files.some((file) => /NVIDIA Settings/.test(file.path)), 'not recorded as installed');
+  assert.equal(fs.readFileSync(path.join(targetDir, 'resources', 'app', 'main.cjs'), 'utf8'), 'main');
+  // Any other file missing still stops the install.
+  const other = makeSource('1.0.0', { 'OptiShade.exe': 'exe', 'resources/app/main.cjs': 'main' });
+  fs.rmSync(path.join(other, 'resources', 'app', 'main.cjs'));
+  await assert.rejects(setup.installApp({ sourceDir: other, targetDir: target(), shortcuts: {}, desktop: fakeDesktop() }));
 });
 
 test('a damaged file stops a first install and leaves nothing behind', async () => {

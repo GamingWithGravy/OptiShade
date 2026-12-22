@@ -1,0 +1,61 @@
+diff --git a/OptiScaler/proxies/Streamline_Proxy.h b/OptiScaler/proxies/Streamline_Proxy.h
+--- a/OptiScaler/proxies/Streamline_Proxy.h
++++ b/OptiScaler/proxies/Streamline_Proxy.h
+@@ -64,6 +64,9 @@
+ 
+     static HMODULE Module() { return _dll; }
+ 
++    // OptiShade: its own Streamline couldn't be loaded in this session.
++    static bool LoadFailed() { return _loadFailed; }
++
+     static bool LoadStreamline()
+     {
+         if (_dll != nullptr)
+@@ -86,8 +89,19 @@
+         std::filesystem::path slInterposerPath = localSlPath / L"sl.interposer.dll";
+         LOG_INFO(L"Trying to load sl.interposer.dll from dll path: {}", slInterposerPath.wstring());
+         _dll = NtdllProxy::LoadLibraryExW_Ldr(slInterposerPath.c_str(), NULL, NULL);
++        const DWORD loadError = _dll == nullptr ? GetLastError() : 0;
+ 
+         State::EnableChecks(owner);
++
++        // OptiShade: without it the game has no frame generation above its own 2x, and only Windows knows why.
++        if (_dll == nullptr && !_loadFailed)
++        {
++            _loadFailed = true;
++            std::error_code ec;
++            LOG_ERROR(L"NVIDIA's newer frame generation didn't load: Windows error {}, file {}: {}", loadError,
++                      std::filesystem::exists(slInterposerPath, ec) ? L"there" : L"not found",
++                      slInterposerPath.wstring());
++        }
+ 
+         if (_dll != nullptr)
+         {
+@@ -555,6 +569,7 @@
+ 
+   private:
+     inline static HMODULE _dll = nullptr;
++    inline static bool _loadFailed = false; // OptiShade
+     inline static feature_version _slVersion {};
+     inline static bool _isInited = false;
+     inline static bool _isD3D11Inited = false;
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -23,6 +23,7 @@
+ #include <misc/optishade_snapshot.h>
+ #include <misc/IdentifyGpu.h>
+ #include <hooks/Streamline_Hooks.h>
++#include <proxies/Streamline_Proxy.h>
+ #include "input/input_system_internal.h"
+ 
+ #include <cstdio>
+@@ -357,6 +358,8 @@
+     // makes them; and whether the game's Streamline is an older one that keeps its own frame generation (2x at most).
+     if (k == "fg.shown")
+         return put(out, capacity, std::to_string(OptiShadeShown::PerGameFrame()));
++    if (k == "fg.failed")
++        return put(out, capacity, StreamlineProxy::LoadFailed() ? "1" : "0");
+     if (k == "sl.old")
+         return put(out, capacity, StreamlineHooks::oldStreamlineKeepsItsOwn() ? "1" : "0");
+     if (k == "fg.problem")

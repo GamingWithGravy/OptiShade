@@ -52,10 +52,12 @@ namespace optishade
 
 	private:
 		void read();
+		bool compat_installed() const; // RTX 20/30: the community package is OptiMFG's engine here
 
 		std::filesystem::path _controlPath;
 		std::filesystem::path _statusPath;
 		std::filesystem::path _compatIni; // Plugins\\dlssg_sm86.ini: the RTX 20/30 package's settings
+		std::filesystem::path _unlocker;  // Plugins\\OptiMFG.asi: OptiMFG's RTX 40/50 engine
 		MfgStatus _status;
 		std::string _error;
 		std::chrono::steady_clock::time_point _lastRead{};

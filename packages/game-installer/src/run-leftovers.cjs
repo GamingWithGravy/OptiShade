@@ -24,7 +24,7 @@ const OWN_SETTINGS = [/^dlss5-feed\.cfg$/i];
 // Beside the game EXE, only where OptiMFG was installed.
 const OPTIMFG_FILES = (OPTIMFG.runFiles || []).map((pattern) => new RegExp(`^${pattern.split('*').map((part) => part.replace(/[.]/g, '[.]')).join('.*')}$`, 'i'));
 // Folders only OptiShade makes, removed when empty (deepest first).
-const FOLDERS = ['Resources/plugins/OptiShadeXPlane/64', 'Resources/plugins/OptiShadeXPlane', 'OptiShade/XPlane', 'OptiShade/Plugins/View', 'OptiShade/Plugins/dlssg_sm86/logs', 'OptiShade/Plugins/dlssg_sm86', 'OptiShade/Plugins', 'OptiShade/NVIDIA', 'OptiShade/Upscalers', 'OptiShade/D3D12', 'OptiShade/Shaders/OptiShade', 'OptiShade/Shaders', 'OptiShade/Textures', 'OptiShade/Looks', 'OptiShade/Snapshots', 'OptiShade'];
+const FOLDERS = ['Resources/plugins/OptiShadeXPlane/64', 'Resources/plugins/OptiShadeXPlane', 'OptiShade/XPlane', 'OptiShade/Plugins/View', 'OptiShade/Plugins/dlssg_sm86/logs', 'OptiShade/Plugins/dlssg_sm86/jit', 'OptiShade/Plugins/dlssg_sm86', 'OptiShade/Plugins', 'OptiShade/NVIDIA', 'OptiShade/Upscalers', 'OptiShade/D3D12', 'OptiShade/Shaders/OptiShade', 'OptiShade/Shaders', 'OptiShade/Textures', 'OptiShade/Looks', 'OptiShade/Snapshots', 'OptiShade'];
 
 async function filesIn(dir) {
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
@@ -54,6 +54,9 @@ async function findLeftovers({ exeDir, parts, keepSettings = false }) {
   if (parts.compat) {
     const logs = `${OPTISHADE_DIR}/Plugins/dlssg_sm86/logs`;
     for (const name of await filesIn(path.join(exeDir, ...logs.split('/')))) if (/\.log$/i.test(name)) found.push(`${logs}/${name}`);
+    // Since 0.4.3 the package keeps its compiled kernels for this game beside itself.
+    const jit = `${OPTISHADE_DIR}/Plugins/dlssg_sm86/jit`;
+    for (const name of await filesIn(path.join(exeDir, ...jit.split('/')))) found.push(`${jit}/${name}`);
   }
   return found;
 }

@@ -4,6 +4,7 @@
 #include "widgets.h"
 #include "i18n.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <string>
 
@@ -95,7 +96,8 @@ namespace optishade
 			});
 			ImGui::Separator();
 			ui::setting_row(tr("Size"), tr("Or drag the readout's bottom-right corner while this menu is open."), [&] {
-				ui::track_int("##overlayscale", &s.overlayScale, 60, 250, "%d%%");
+				if (ui::track_int("##overlayscale", &s.overlayScale, 60, 250, "%d%%"))
+					s.overlayScale = std::clamp(s.overlayScale, 60, 250); // a typed number can be anything
 			});
 			if (s.hardwareMonitor == 0)
 				return;

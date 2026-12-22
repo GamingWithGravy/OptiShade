@@ -252,12 +252,20 @@ function setupStarter() {
     ['Uninstall OptiShade.exe', 'Uninstall OptiShade'],
     ['resources/tools/OptiShade Cleanup.exe', 'OptiShade Cleanup'],
     ['resources/tools/OptiShade NVIDIA Settings.exe', 'OptiShade NVIDIA Settings'],
-  ]) setVersion(path.join(outDir, ...file.split('/')), description);
+  ]) setVersion(path.join(outDir, ...file.split('/')), description, HELPER_VERSIONS[file] || version);
 }
 
-function setVersion(file, description) {
+// The small helpers carry their own version, changed only when their code changes (native/setup-starter), so each
+// release ships the very same file as before: antivirus judges a file by its exact bytes, and a new stamp alone made the
+// NVIDIA settings helper a never-seen program that was taken as a trojan on a player's PC (1.0.149).
+const HELPER_VERSIONS = {
+  'resources/tools/OptiShade NVIDIA Settings.exe': '1.0.148',
+  'resources/tools/OptiShade Cleanup.exe': '1.0.148',
+};
+
+function setVersion(file, description, stamp = version) {
   const tool = path.join(cleanupRoot, 'native-build', 'setup-starter', 'Release', 'set-version.exe');
-  const result = spawnSync(tool, [file, version, description, path.basename(file)], { encoding: 'utf8' });
+  const result = spawnSync(tool, [file, stamp, description, path.basename(file)], { encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`Setting the version on ${path.basename(file)} failed: ${result.stderr || result.stdout}`);
 }
 

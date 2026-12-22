@@ -9,17 +9,35 @@
 // Built as OptiShadeFusionTest12Sl22 against NVIDIA's Streamline 2.2.1 (as Microsoft Flight Simulator 2020 has it): its
 // calls are that version's (slSetTag, Reflex markers, no PCL), with that version's files in the streamline folder.
 // Every few seconds it says how many pictures the swap chain showed for each of the game's frames (DXGI's own count).
+// OPTISHADE_TEST_SL_PLAIN_DEVICE=1: the device from d3d12.dll itself, the factory from Streamline (Microsoft Flight Simulator 2020).
+// OPTISHADE_TEST_BARE_QUEUE=1: the swap chain made with the queue under the effects runtime's wrapper.
+// OPTISHADE_TEST_REAL_NGX=1: DLSS opened with the device under the effects runtime's wrapper while the window goes on
+// recording on wrapped lists, as in Microsoft Flight Simulator 2020 with frame generation made by Fusion Engine.
+// =2: the window also clears DLSS's output that way when DLSS starts (a handle from the real device's heap on the wrapped
+// list), as DLSS does on some cards: Image Effects 1.0.148 crashed there.
+// OPTISHADE_TEST_PARK=<ms>: that often the window goes on with a new command list and leaves the one before as it is,
+// neither reset nor released, as a game's pool of lists does once a busy moment is over.
+// OPTISHADE_TEST_RESIZE_EVERY=<ms>: ResizeBuffers that often. OPTISHADE_TEST_CHAIN_EVERY=<ms>: the swap chain is let go
+// and made again that often, as games do around frame generation. OPTISHADE_TEST_POPOUT_EVERY=<ms>: the pop-out closes and
+// opens again that often. All for what stays in memory afterwards.
 // OPTISHADE_TEST_POPOUT_AT=<seconds>: a second window opens then (1204x1204, as a flight sim's instrument pop-out), with
 // its own swap chain on the same queue, shown after every frame of the main one.
+// OPTISHADE_TEST_DINPUT=1: DirectInput used as a camera add-on with controller support does it (ChasePlane): the mouse, the
+// keyboard and every controller opened through one IDirectInput8W on a thread of its own, then each one read. =2: the
+// controllers are opened first.
 #include <Windows.h>
 #include <d3d12.h>
 #include <d3dcompiler.h>
 #include <dbghelp.h>
 #include <dxgi1_5.h>
+#define DIRECTINPUT_VERSION 0x0800
+#include <dinput.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cwchar>
 #include <string>
 #include <utility>
 #include <vector>
@@ -43,6 +61,8 @@ using PCLMarker = ReflexMarker; // 2.2: the markers are Reflex's
 
 #pragma comment(lib, "dbghelp.lib")
 #pragma comment(lib, "dxgi.lib")
+#pragma comment(lib, "dinput8.lib")
+#pragma comment(lib, "dxguid.lib")
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "d3dcompiler.lib")
 
@@ -57,6 +77,10 @@ namespace
 			return 0;
 		if (message == WM_DESTROY)
 		{
+			wchar_t name[32] = {};
+			GetWindowTextW(window, name, 32);
+			if (std::wcsstr(name, L"pop-out") != nullptr) // a pop-out closing isn't the game closing
+				return 0;
 			PostQuitMessage(0);
 			return 0;
 		}
@@ -102,6 +126,74 @@ namespace
 		}
 		std::fflush(stdout);
 		return EXCEPTION_EXECUTE_HANDLER;
+	}
+
+	// Where the test's DirectInput got to: 0 not started, 1 reading, 2 finished.
+	volatile LONG dinputState = 0;
+
+	DWORD WINAPI read_direct_input(void *window)
+	{
+		char order[8] = {};
+		GetEnvironmentVariableA("OPTISHADE_TEST_DINPUT", order, sizeof(order));
+		InterlockedExchange(&dinputState, 1);
+		const HMODULE library = LoadLibraryW(L"dinput8.dll");
+		using Create = HRESULT(WINAPI *)(HINSTANCE, DWORD, REFIID, void **, IUnknown *);
+		const auto create = reinterpret_cast<Create>(library ? GetProcAddress(library, "DirectInput8Create") : nullptr);
+		IDirectInput8W *input = nullptr;
+		if (!create || FAILED(create(GetModuleHandleW(nullptr), DIRECTINPUT_VERSION, IID_IDirectInput8W, reinterpret_cast<void **>(&input), nullptr)))
+		{
+			std::printf("DirectInput: not started\n");
+			return 1;
+		}
+		std::vector<GUID> guids = { GUID_SysMouse, GUID_SysKeyboard };
+		input->EnumDevices(DI8DEVCLASS_GAMECTRL, [](const DIDEVICEINSTANCEW *one, void *list) -> BOOL {
+			static_cast<std::vector<GUID> *>(list)->push_back(one->guidInstance);
+			return DIENUM_CONTINUE;
+		}, &guids, DIEDFL_ATTACHEDONLY);
+		if (order[0] == '2')
+			std::rotate(guids.begin(), guids.begin() + 2, guids.end());
+		struct Opened { IDirectInputDevice8W *device; DWORD bytes; };
+		std::vector<Opened> devices;
+		unsigned controllers = 0;
+		for (const GUID &guid : guids)
+		{
+			IDirectInputDevice8W *device = nullptr;
+			if (FAILED(input->CreateDevice(guid, &device, nullptr)) || !device)
+				continue;
+			device->SetDataFormat(guid == GUID_SysMouse ? &c_dfDIMouse2 : guid == GUID_SysKeyboard ? &c_dfDIKeyboard : &c_dfDIJoystick2);
+			DIPROPDWORD size = { { sizeof(DIPROPDWORD), sizeof(DIPROPHEADER), 0, DIPH_DEVICE }, 32 };
+			device->SetProperty(DIPROP_BUFFERSIZE, &size.diph);
+			device->SetCooperativeLevel(static_cast<HWND>(window), DISCL_BACKGROUND | DISCL_NONEXCLUSIVE);
+			device->Acquire();
+			const bool mouse = guid == GUID_SysMouse, keyboard = guid == GUID_SysKeyboard;
+			controllers += !mouse && !keyboard;
+			devices.push_back({ device, static_cast<DWORD>(mouse ? sizeof(DIMOUSESTATE2) : keyboard ? 256 : sizeof(DIJOYSTATE2)) });
+		}
+		std::printf("DirectInput: %zu of %zu devices opened, %u of them controllers\n", devices.size(), guids.size(), controllers);
+		std::fflush(stdout);
+		unsigned states = 0, events = 0, tries = 0;
+		for (int round = 0; round < 100; ++round, Sleep(10))
+			for (const auto &[device, bytes] : devices)
+			{
+				BYTE state[sizeof(DIJOYSTATE2)] = {};
+				DIDEVICEOBJECTDATA data[8] = {};
+				DWORD count = 8;
+				++tries;
+				device->Poll();
+				states += SUCCEEDED(device->GetDeviceState(bytes, state));
+				events += SUCCEEDED(device->GetDeviceData(sizeof(DIDEVICEOBJECTDATA), data, &count, 0));
+			}
+		unsigned kept = 0;
+		for (const auto &[device, bytes] : devices)
+		{
+			device->Unacquire();
+			kept += device->Release() != 0;
+		}
+		input->Release();
+		std::printf("DirectInput: of %u reads, %u states and %u event lists came back; %u devices not let go\n", tries, states, events, kept);
+		std::fflush(stdout);
+		InterlockedExchange(&dinputState, 2);
+		return 0;
 	}
 
 	bool ok(HRESULT hr, const char *what)
@@ -352,7 +444,10 @@ int main(int argc, char **argv)
 		adapter = nullptr;
 	}
 	const HMODULE d3d12 = LoadLibraryW(L"d3d12.dll");
-	const auto createDevice = slWanted > 0 ? streamline.createDevice : reinterpret_cast<PFN_D3D12_CREATE_DEVICE>(GetProcAddress(d3d12, "D3D12CreateDevice"));
+	// OPTISHADE_TEST_SL_PLAIN_DEVICE=1: the device (and so its queue) from d3d12.dll itself while the factory is
+	// Streamline's, as Microsoft Flight Simulator 2020 does: Streamline then gets a queue that isn't its own.
+	const bool plainDevice = number("OPTISHADE_TEST_SL_PLAIN_DEVICE", 0) > 0;
+	const auto createDevice = slWanted > 0 && !plainDevice ? streamline.createDevice : reinterpret_cast<PFN_D3D12_CREATE_DEVICE>(GetProcAddress(d3d12, "D3D12CreateDevice"));
 	const auto serialize = reinterpret_cast<PFN_D3D12_SERIALIZE_ROOT_SIGNATURE>(GetProcAddress(d3d12, "D3D12SerializeRootSignature"));
 	ID3D12Device *device = nullptr;
 	if (!ok(createDevice(adapter, D3D_FEATURE_LEVEL_12_0, IID_PPV_ARGS(&device)), "D3D12CreateDevice"))
@@ -374,7 +469,22 @@ int main(int argc, char **argv)
 	sd.Flags = tearing ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0;
 	IDXGISwapChain1 *chain1 = nullptr;
 	IDXGISwapChain3 *chain = nullptr;
-	if (!ok(factory->CreateSwapChainForHwnd(queue, window, &sd, nullptr, nullptr, &chain1), "CreateSwapChainForHwnd") || !ok(chain1->QueryInterface(IID_PPV_ARGS(&chain)), "IDXGISwapChain3"))
+	// OPTISHADE_TEST_BARE_QUEUE=1: the swap chain is made with the queue under the effects runtime's wrapper, as a layer
+	// in between can hand it on (frame generation made by Fusion Engine in Microsoft Flight Simulator 2020). The window
+	// still draws on its own queue.
+	IUnknown *swapQueue = queue;
+	if (number("OPTISHADE_TEST_BARE_QUEUE", 0) > 0)
+	{
+		static const GUID unwrapped = { 0x7f2c9a11, 0x3b4e, 0x4d6a, { 0x81, 0x2f, 0x5e, 0x9c, 0xd3, 0x7a, 0x1b, 0x42 } };
+		IUnknown *bare = nullptr;
+		std::printf("bare queue: %s\n", SUCCEEDED(queue->QueryInterface(unwrapped, reinterpret_cast<void **>(&bare))) ? "found under the wrapper" : "no wrapper");
+		if (bare != nullptr)
+		{
+			swapQueue = bare;
+			bare->Release(); // the window's own queue keeps it alive
+		}
+	}
+	if (!ok(factory->CreateSwapChainForHwnd(swapQueue, window, &sd, nullptr, nullptr, &chain1), "CreateSwapChainForHwnd") || !ok(chain1->QueryInterface(IID_PPV_ARGS(&chain)), "IDXGISwapChain3"))
 		return 2;
 
 	// Textures: colour, motion, what DLSS writes, TAA's two histories, depth
@@ -504,12 +614,25 @@ int main(int argc, char **argv)
 	using Release = NVSDK_NGX_Result(NVSDK_CONV *)(NVSDK_NGX_Handle *);
 	using CloseDevice = NVSDK_NGX_Result(NVSDK_CONV *)(ID3D12Device *);
 	NVSDK_NGX_FeatureCommonInfo info = {};
+	ID3D12Device *ngxDevice = device;
+	if (number("OPTISHADE_TEST_REAL_NGX", 0) > 0)
+	{
+		static const GUID unwrapped = { 0x7f2c9a11, 0x3b4e, 0x4d6a, { 0x81, 0x2f, 0x5e, 0x9c, 0xd3, 0x7a, 0x1b, 0x42 } };
+		ID3D12Device *bare = nullptr;
+		std::printf("bare device: %s\n", SUCCEEDED(device->QueryInterface(unwrapped, reinterpret_cast<void **>(&bare))) ? "found under the wrapper" : "no wrapper");
+		if (bare != nullptr)
+		{
+			ngxDevice = bare;
+			bare->Release(); // the window's own device keeps it alive
+		}
+	}
 	NVSDK_NGX_Parameter *parameters = nullptr;
 	NVSDK_NGX_Handle *feature = nullptr;
+	NVSDK_NGX_Handle *resetFor = nullptr;
 	const auto openDlss = [&] {
 		if (parameters == nullptr)
 		{
-			std::printf("NGX init %x\n", static_cast<unsigned>(find<Init>(ngx, "NVSDK_NGX_D3D12_Init_Ext")(231313132, folder, device, NVSDK_NGX_Version_API, &info)));
+			std::printf("NGX init %x\n", static_cast<unsigned>(find<Init>(ngx, "NVSDK_NGX_D3D12_Init_Ext")(231313132, folder, ngxDevice, NVSDK_NGX_Version_API, &info)));
 			std::printf("NGX parameters %x\n", static_cast<unsigned>(find<Parameters>(ngx, "NVSDK_NGX_D3D12_GetCapabilityParameters")(&parameters)));
 		}
 		if (parameters == nullptr || feature != nullptr)
@@ -540,7 +663,7 @@ int main(int argc, char **argv)
 		feature = nullptr;
 		if (shutNgx)
 		{
-			std::printf("NGX shutdown %x\n", static_cast<unsigned>(find<CloseDevice>(ngx, "NVSDK_NGX_D3D12_Shutdown1")(device)));
+			std::printf("NGX shutdown %x\n", static_cast<unsigned>(find<CloseDevice>(ngx, "NVSDK_NGX_D3D12_Shutdown1")(ngxDevice)));
 			parameters = nullptr;
 		}
 	};
@@ -571,6 +694,13 @@ int main(int argc, char **argv)
 		}
 		if (most > 0 && GetTickCount64() - began > most * 1000ull)
 			break;
+		static const bool readInput = number("OPTISHADE_TEST_DINPUT", 0) > 0;
+		if (readInput && dinputState == 0 && GetTickCount64() - began > 3000)
+		{
+			dinputState = 1;
+			if (HANDLE thread = CreateThread(nullptr, 0, read_direct_input, window, 0, nullptr))
+				CloseHandle(thread);
+		}
 		if (nextSwitch < plan.size() && GetTickCount64() - began > plan[nextSwitch].first * 1000ull)
 		{
 			taa = plan[nextSwitch].second;
@@ -580,6 +710,40 @@ int main(int argc, char **argv)
 				letDlssGo();
 			else
 				openDlss();
+		}
+		{
+			static const ULONGLONG resizeEvery = static_cast<ULONGLONG>(number("OPTISHADE_TEST_RESIZE_EVERY", 0)), chainEvery = static_cast<ULONGLONG>(number("OPTISHADE_TEST_CHAIN_EVERY", 0));
+			static ULONGLONG changedAt = GetTickCount64();
+			static int changes = 0;
+			const ULONGLONG every = resizeEvery > 0 ? resizeEvery : chainEvery;
+			if (every > 0 && GetTickCount64() - changedAt >= every)
+			{
+				changedAt = GetTickCount64();
+				idle();
+				HRESULT result = S_OK;
+				if (resizeEvery > 0)
+					result = chain->ResizeBuffers(0, 0, 0, DXGI_FORMAT_UNKNOWN, sd.Flags);
+				else
+				{
+					chain->Release();
+					chain1->Release();
+					chain = nullptr;
+					chain1 = nullptr;
+					result = factory->CreateSwapChainForHwnd(swapQueue, window, &sd, nullptr, nullptr, &chain1);
+					if (SUCCEEDED(result))
+						result = chain1->QueryInterface(IID_PPV_ARGS(&chain));
+				}
+				if (FAILED(result))
+				{
+					std::printf("swap chain change %d failed %lx\n", changes, static_cast<unsigned long>(result));
+					return 6;
+				}
+				if (++changes % 5 == 0)
+				{
+					std::printf("swap chain changed %d times\n", changes);
+					std::fflush(stdout);
+				}
+			}
 		}
 		sl::FrameToken *token = nullptr;
 		if (slWanted > 0)
@@ -641,6 +805,16 @@ int main(int argc, char **argv)
 		{
 			fence->SetEventOnCompletion(done[index], event);
 			WaitForSingleObject(event, 3000);
+		}
+		static const ULONGLONG park = static_cast<ULONGLONG>(number("OPTISHADE_TEST_PARK", 0));
+		static ULONGLONG parkedAt = GetTickCount64();
+		if (park > 0 && GetTickCount64() - parkedAt >= park)
+		{
+			parkedAt = GetTickCount64();
+			for (auto &allocator : allocators) // the parked list keeps its own
+				device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator));
+			device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocators[index], nullptr, IID_PPV_ARGS(&list));
+			list->Close();
 		}
 		allocators[index]->Reset();
 		list->Reset(allocators[index], nullptr);
@@ -706,7 +880,25 @@ int main(int argc, char **argv)
 			parameters->Set(NVSDK_NGX_Parameter_Jitter_Offset_Y, 0.f);
 			parameters->Set(NVSDK_NGX_Parameter_MV_Scale_X, 1.f);
 			parameters->Set(NVSDK_NGX_Parameter_MV_Scale_Y, 1.f);
-			parameters->Set(NVSDK_NGX_Parameter_Reset, frame == 0 ? 1 : 0);
+			parameters->Set(NVSDK_NGX_Parameter_Reset, feature != resetFor ? 1 : 0); // a new DLSS starts with no past, as games ask
+			if (feature != resetFor && ngxDevice != device && number("OPTISHADE_TEST_REAL_NGX", 0) > 1)
+			{
+				static ID3D12DescriptorHeap *seen = nullptr, *hidden = nullptr;
+				D3D12_DESCRIPTOR_HEAP_DESC heaps = { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 1, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE };
+				ngxDevice->CreateDescriptorHeap(&heaps, IID_PPV_ARGS(&seen));
+				heaps.Flags = D3D12_DESCRIPTOR_HEAP_FLAG_NONE;
+				ngxDevice->CreateDescriptorHeap(&heaps, IID_PPV_ARGS(&hidden));
+				ngxDevice->CreateUnorderedAccessView(output, nullptr, nullptr, seen->GetCPUDescriptorHandleForHeapStart());
+				ngxDevice->CreateUnorderedAccessView(output, nullptr, nullptr, hidden->GetCPUDescriptorHandleForHeapStart());
+				std::printf("clearing with the real device's handle\n");
+				std::fflush(stdout);
+				ID3D12DescriptorHeap *const used[] = { seen };
+				const FLOAT none[4] = {};
+				list->SetDescriptorHeaps(1, used);
+				list->ClearUnorderedAccessViewFloat(seen->GetGPUDescriptorHandleForHeapStart(), hidden->GetCPUDescriptorHandleForHeapStart(), output, none, 0, nullptr);
+				std::printf("cleared\n");
+			}
+			resetFor = feature;
 			parameters->Set(NVSDK_NGX_Parameter_DLSS_Render_Subrect_Dimensions_Width, WIDTH);
 			parameters->Set(NVSDK_NGX_Parameter_DLSS_Render_Subrect_Dimensions_Height, HEIGHT);
 			const auto result = evaluate(list, feature, parameters, nullptr);
@@ -758,12 +950,29 @@ int main(int argc, char **argv)
 			static const int popoutAt = static_cast<int>(number("OPTISHADE_TEST_POPOUT_AT", 0));
 			static IDXGISwapChain1 *popout = nullptr;
 			static bool tried = false;
+			static HWND popWindow = nullptr;
+			static const ULONGLONG popEvery = static_cast<ULONGLONG>(number("OPTISHADE_TEST_POPOUT_EVERY", 0));
+			static ULONGLONG popChanged = 0;
+			if (popEvery > 0 && tried && GetTickCount64() - popChanged >= popEvery)
+			{
+				popChanged = GetTickCount64();
+				if (popout != nullptr)
+				{
+					idle();
+					popout->Release();
+					popout = nullptr;
+					DestroyWindow(popWindow);
+				}
+				else
+					tried = false;
+			}
 			if (popoutAt > 0 && !tried && GetTickCount64() - began > popoutAt * 1000ull)
 			{
 				tried = true;
+				popChanged = GetTickCount64();
 				RECT box = { 0, 0, 1204, 1204 };
 				AdjustWindowRect(&box, WS_OVERLAPPEDWINDOW, FALSE);
-				HWND popWindow = CreateWindowW(wc.lpszClassName, L"OptiShade test pop-out", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+				popWindow = CreateWindowW(wc.lpszClassName, L"OptiShade test pop-out", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
 					60, 60, box.right - box.left, box.bottom - box.top, nullptr, nullptr, wc.hInstance, nullptr);
 				DXGI_SWAP_CHAIN_DESC1 pd = sd;
 				pd.Width = pd.Height = 1204;

@@ -160,6 +160,10 @@ async function openProgram(targetDir, files) {
  * that fails keeps the version that was there.
  * @param {{sourceDir: string, targetDir: string, shortcuts: {startMenu: boolean, desktop: boolean}, desktop: object, onProgress?: Function, now?: Date}} request
  */
+// Files OptiShade runs without: when an antivirus blocks or removes one, the install goes on without it (and says so),
+// rather than failing whole. The launcher's Driver settings page says the helper is missing until it's allowed.
+const OPTIONAL = new Set(['resources/tools/optishade nvidia settings.exe']);
+
 async function installApp({ sourceDir, targetDir, shortcuts, desktop, onProgress = () => {}, now = new Date() }) {
   const problem = await checkInstallDir(targetDir, { sourceDir });
   if (problem) throw new Error(problem);
@@ -182,6 +186,7 @@ async function installApp({ sourceDir, targetDir, shortcuts, desktop, onProgress
 
   const staged = [];   // {temp, to}
   const swapped = [];  // {to, old}
+  const skipped = [];  // optional files an antivirus kept out
   try {
     await fs.mkdir(targetDir, { recursive: true });
     // 1. Every new file, checked, beside its place.
@@ -197,15 +202,27 @@ async function installApp({ sourceDir, targetDir, shortcuts, desktop, onProgress
       if ((await fs.stat(to).catch(() => null))?.size === file.size && (await sha256(to).catch(() => null)) === file.sha256) continue;
       await fs.mkdir(path.dirname(to), { recursive: true });
       staged.push({ temp, to });
+      const optional = OPTIONAL.has(file.path.toLowerCase());
       try {
         await steady.copy(from, temp);
       } catch (error) {
+        if (optional && ['ENOENT', 'EPERM', 'EACCES', 'EBUSY'].includes(error.code)) {
+          staged.pop();
+          await steady.remove(temp, { force: true }).catch(() => {});
+          skipped.push(file.path);
+          continue;
+        }
         if (error.code === 'ENOSPC') throw new Error(notEnoughSpace(targetDir, needed, await freeSpace(targetDir)));
         if (error.code === 'ENOENT') throw new Error(t('{file} is missing from this copy of OptiShade. If your antivirus removed it, check your antivirus quarantine (Windows Security > Protection history with Microsoft Defender), then download OptiShade again.', { file: file.path }));
         if (['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw new Error(t('Windows blocked {file} ({code}). Your antivirus may have locked or removed it: check your antivirus quarantine (Windows Security > Protection history with Microsoft Defender).', { file: file.path, code: error.code }));
         throw new Error(t("{file} couldn't be copied ({code}). Check the drive is working and try again.", { file: file.path, code: error.code || error.message }));
       }
       const copied = await sha256(temp).catch(() => null);
+      if (copied === null && optional) {
+        staged.pop();
+        skipped.push(file.path);
+        continue;
+      }
       if (copied === null) throw new Error(t('{file} disappeared while it was being installed, so your antivirus removed it. Open your antivirus quarantine (Windows Security > Protection history with Microsoft Defender), allow it, then run Setup again.', { file: file.path }));
       if (copied !== file.sha256) throw new Error(t('{file} is damaged in this copy of OptiShade. Download it again.', { file: file.path }));
     }
@@ -228,7 +245,12 @@ async function installApp({ sourceDir, targetDir, shortcuts, desktop, onProgress
       }
     }
     // Antivirus can remove a program moments after it's written: it has to still be there.
-    for (const { to } of swapped) if (!(await exists(to))) throw new Error(t('{file} disappeared right after it was installed, so your antivirus removed it. Open your antivirus quarantine (Windows Security > Protection history with Microsoft Defender), allow it, then run Setup again.', { file: path.basename(to) }));
+    for (const { to } of swapped) {
+      if (await exists(to)) continue;
+      const relative = path.relative(targetDir, to).split(path.sep).join('/');
+      if (OPTIONAL.has(relative.toLowerCase())) { skipped.push(relative); continue; }
+      throw new Error(t('{file} disappeared right after it was installed, so your antivirus removed it. Open your antivirus quarantine (Windows Security > Protection history with Microsoft Defender), allow it, then run Setup again.', { file: path.basename(to) }));
+    }
 
     // Files from an earlier version that this one no longer has.
     const keep = new Set(manifest.files.map((file) => file.path.toLowerCase()));
@@ -254,11 +276,13 @@ async function installApp({ sourceDir, targetDir, shortcuts, desktop, onProgress
     await desktop.setUninstallEntry({ version: manifest.version, installDir: targetDir, exe, sizeKb: Math.ceil(size / 1024) });
     madeEntry = !previous;
 
-    const receipt = { version: manifest.version, installedAt: now.toISOString(), files: manifest.files.map(({ path: p, size: s, sha256: h }) => ({ path: p, size: s, sha256: h })), shortcuts: links, refreshed: manifest.version };
+    // Only what is there: a file kept out is put in by the next install or update that gets through.
+    const out = new Set(skipped.map((item) => item.toLowerCase()));
+    const receipt = { version: manifest.version, installedAt: now.toISOString(), files: manifest.files.filter((file) => !out.has(file.path.toLowerCase())).map(({ path: p, size: s, sha256: h }) => ({ path: p, size: s, sha256: h })), shortcuts: links, refreshed: manifest.version };
     await fs.writeFile(path.join(targetDir, `${RECEIPT}${NEW_SUFFIX}`), `${JSON.stringify(receipt, null, 2)}\n`);
     await steady.rename(path.join(targetDir, `${RECEIPT}${NEW_SUFFIX}`), path.join(targetDir, RECEIPT));
     for (const { old } of swapped) if (old) await steady.remove(old, { force: true }).catch(() => {});
-    return { version: manifest.version, files: total, shortcuts: links, updated: Boolean(previous) };
+    return { version: manifest.version, files: total, shortcuts: links, updated: Boolean(previous), skipped };
   } catch (error) {
     // A first install that fails leaves nothing behind; an update goes back to what was there.
     for (const { temp } of staged) await steady.remove(temp, { force: true }).catch(() => {});

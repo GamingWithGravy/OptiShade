@@ -46,6 +46,7 @@ namespace optishade
 	void MfgLink::init(const Settings &settings)
 	{
 		_compatIni = settings.folder / L"Plugins" / L"dlssg_sm86.ini";
+		_unlocker = settings.folder / L"Plugins" / L"OptiMFG.asi";
 		const std::wstring control = ini_string(settings.ini, L"OptiMFG", L"ControlFile");
 		const std::wstring status = ini_string(settings.ini, L"OptiMFG", L"StatusFile");
 		// Only a plain file name beside the game EXE is accepted.
@@ -75,18 +76,17 @@ namespace optishade
 		_status.requestedMode = keepMode;
 		_status.requestedMultiplier = keepMultiplier;
 		_status.dynamicTarget = keepTarget;
-		if (_controlPath.empty() || !std::filesystem::exists(_controlPath))
+		// RTX 20 and 30: OptiMFG's engine there is the community package, decided by what is installed (its settings, and
+		// not the RTX 40/50 engine), whatever control file a menu action left behind (one showed "OptiMFG waiting to start").
+		if (compat_installed())
 		{
-			// RTX 20 and 30: the community frame generation package is installed instead of OptiMFG.
-			std::error_code compatError;
-			if (!_compatIni.empty() && std::filesystem::exists(_compatIni, compatError))
-			{
-				_status.installed = true;
-				_status.compat = true;
-				_status.compatFrames = GetPrivateProfileIntW(L"FrameGeneration", L"MaxGeneratedFrames", 3, _compatIni.c_str());
-			}
+			_status.installed = true;
+			_status.compat = true;
+			_status.compatFrames = GetPrivateProfileIntW(L"FrameGeneration", L"MaxGeneratedFrames", 3, _compatIni.c_str());
 			return;
 		}
+		if (_controlPath.empty() || !std::filesystem::exists(_controlPath))
+			return;
 		_status.installed = true;
 
 		// What OptiShade (or the runtime's defaults) asked for.
@@ -143,9 +143,21 @@ namespace optishade
 		_status.displayedFps = static_cast<double>(fromXe ? xeShown : dlssShown) / 1000.0;
 	}
 
+	bool MfgLink::compat_installed() const
+	{
+		std::error_code error;
+		return !_compatIni.empty() && std::filesystem::exists(_compatIni, error) && !std::filesystem::exists(_unlocker, error);
+	}
+
 	bool MfgLink::request(MfgMode mode, unsigned int multiplier, unsigned int dynamicTarget)
 	{
 		_error.clear();
+		// The RTX 40/50 engine's file is never written on RTX 20 and 30 cards.
+		if (compat_installed())
+		{
+			_error = tr("On RTX 20 and 30 cards, pick the multiplier on the Performance page.");
+			return false;
+		}
 		if (_controlPath.empty())
 		{
 			_error = tr("OptiMFG isn't installed in this game.");

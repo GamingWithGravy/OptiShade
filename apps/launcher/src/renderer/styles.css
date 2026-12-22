@@ -262,6 +262,8 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
 .component-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .component-card-actions .button { min-width: 0; flex: 1; }
 .component-card > p.component-notice { margin: 10px 0 0; color: var(--warn); font-size: 12px; line-height: 1.45; }
+.component-card > p.component-notice.is-fine { color: var(--muted); }
+.real-components .component-card > p.component-notice.is-found { display: block; min-height: 0; overflow: visible; }
 .game-preflight-card { margin-top: 15px; padding: 17px; border: 1px solid var(--line-strong); border-radius: 15px; background: linear-gradient(130deg, var(--panel), var(--panel-raised)); }
 .game-preflight-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
 .game-preflight-head h3 { margin: 3px 0; font-size: 14px; }
@@ -1224,3 +1226,21 @@ html[data-motion="off"] .nav-link.has-updates, html[data-motion="off"] .update-p
 .suggestion-actions { display: flex; justify-content: flex-end; }
 .addon-soon { border-style: dashed; opacity: .82; }
 .addon-soon h3 { color: var(--muted); }
+
+/* Components: the game comes first, then each card says what's on this PC and what's in that game. */
+.component-game { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 14px; padding: 16px 18px; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.component-game.is-asking { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.component-game-pick { display: grid; flex: 0 1 340px; gap: 6px; min-width: 230px; }
+.component-game-pick label { font-size: 13px; font-weight: 750; }
+.component-game-pick .select-wrap { width: 100%; }
+.component-game-pick .select-control { min-height: 44px; font-size: 14px; font-weight: 650; }
+.component-game-text { flex: 1 1 260px; min-width: 0; }
+.component-game-text strong { display: block; font-size: 13px; }
+.component-game-text small { display: block; margin-top: 3px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.component-tick { width: 18px; height: 18px; flex: none; margin: 0 10px 0 0; accent-color: var(--accent); cursor: pointer; }
+.component-card-top .component-icon { margin-right: auto; }
+.component-card.is-in-game { border-color: color-mix(in srgb, var(--success) 45%, var(--line)); }
+.real-components .component-card-actions { flex-wrap: wrap; }
+.real-components .component-card-actions .button { flex: 1 1 calc(50% - 4px); }
+.real-components .component-card-actions .text-action { flex: 1 1 100%; text-align: left; }
+.component-picked.surface-card { position: sticky; z-index: 5; bottom: 12px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding: 12px 16px; border-color: var(--accent); box-shadow: 0 10px 28px #0007; }

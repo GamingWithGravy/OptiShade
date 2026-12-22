@@ -71,6 +71,7 @@ button:disabled { opacity: .45; cursor: default; filter: none; }
 .problem { margin-top: 8px; color: var(--danger); font-size: 12px; }
 .note { color: var(--muted); font-size: 12px; }
 .note.flush { margin: 0; }
+.note.warn { color: var(--warn); }
 .note.gap-top { margin: 8px 0 0; }
 .note.gap-bottom { margin: 0 0 6px; }
 

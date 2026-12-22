@@ -17,6 +17,7 @@ const upscalers = require('./upscaler-libraries.cjs');
 const nvidia = require('./nvidia-runtime.cjs');
 const neural = require('./neural-model.cjs');
 const compat = require('./dlssg-compat.cjs');
+const toneMapper = require('./tone-mapper.cjs');
 const { t } = require('@optishade/i18n');
 const { hashFile } = nvidia;
 
@@ -42,7 +43,7 @@ async function foldersIn(dir) {
  *   parts?: object}} options series: the RTX series of the chosen card; parts: stand-ins for tests
  */
 function createComponentStore({ runtimesDir, fetchedRuntimesDir, updateStateFile = null, series = () => null, parts = {} }) {
-  const use = { framegen, cockpit, atmosphere, upscalers, nvidia, neural, compat, ...parts };
+  const use = { framegen, cockpit, atmosphere, upscalers, nvidia, neural, compat, toneMapper, ...parts };
   const at = (...names) => path.join(fetchedRuntimesDir, ...names);
   const releasesFor = (id) => (updateStateFile ? addonUpdates.releasesFor(id, updateStateFile) : Promise.resolve(undefined));
 
@@ -90,8 +91,14 @@ function createComponentStore({ runtimesDir, fetchedRuntimesDir, updateStateFile
   const model = () => use.neural.modelFor(series());
   const withStreamline = () => (series() || 0) >= 40;
 
-  const items = {
-    optimfg: {
+  // OptiMFG is one component on every card: its engine on RTX 20 and 30 is the community package (the same OptiMFG card,
+  // download and removal), elsewhere the unlocker.
+  const rtx2030 = () => [20, 30].includes(series());
+  const compatEngine = simple({
+    folder: 'dlssg-compat', version: use.compat.DLSSG_COMPAT.version, label: use.compat.DLSSG_COMPAT.version, downloadMb: () => 139,
+    ready: () => use.compat.hasDlssgCompat(fetchedRuntimesDir), ensure: (onStep) => use.compat.ensureDlssgCompat({ fetchedRuntimesDir, onStep }),
+  });
+  const unlockerEngine = {
       async read() {
         if (await use.framegen.framegenVersionOf(path.join(runtimesDir, ...FRAMEGEN_FILE)).catch(() => null)) return { state: 'included', version: use.framegen.FRAMEGEN_RELEASES[0].version, bytes: 0 };
         const have = await use.framegen.framegenVersionOf(at(...FRAMEGEN_FILE)).catch(() => null);
@@ -127,12 +134,14 @@ function createComponentStore({ runtimesDir, fetchedRuntimesDir, updateStateFile
         await fs.mkdir(path.dirname(historyFile), { recursive: true });
         await fs.writeFile(historyFile, `${JSON.stringify({ ...history, fetched: null }, null, 2)}\n`);
       },
+  };
+
+  const items = {
+    optimfg: {
+      read: () => (rtx2030() ? compatEngine : unlockerEngine).read(),
+      download: (onStep) => (rtx2030() ? compatEngine : unlockerEngine).download(onStep),
+      remove: () => (rtx2030() ? compatEngine : unlockerEngine).remove(),
     },
-    dlssg: simple({
-      folder: 'dlssg-compat', version: use.compat.DLSSG_COMPAT.version, label: use.compat.DLSSG_COMPAT.version, downloadMb: () => 90,
-      ready: () => use.compat.hasDlssgCompat(fetchedRuntimesDir), ensure: (onStep) => use.compat.ensureDlssgCompat({ fetchedRuntimesDir, onStep }),
-      when: () => [20, 30].includes(series()),
-    }),
     upscalers: simple({
       folder: 'upscaler-libraries', version: use.upscalers.UPSCALER_LIBRARIES.version, label: use.upscalers.UPSCALER_LIBRARIES.label, downloadMb: () => 260,
       ready: () => use.upscalers.hasUpscalerLibraries(fetchedRuntimesDir), ensure: (onStep) => use.upscalers.ensureUpscalerLibraries({ fetchedRuntimesDir, onStep }),
@@ -199,6 +208,25 @@ function createComponentStore({ runtimesDir, fetchedRuntimesDir, updateStateFile
       },
       // The release folders only: what it set up in the sim is recorded beside them.
       async remove() { for (const name of await foldersIn(at('atmosphere-mod'))) if (await fs.stat(at('atmosphere-mod', name, 'verified.json')).catch(() => null)) await clear('atmosphere-mod', name); },
+    },
+    // FS24 Native Tonemapper: the author's official release, checked and unpacked once on this PC (the same folder the
+    // install takes it from), like the other components.
+    toneMapper: {
+      async read() {
+        const newest = (await releasesFor('toneMapper'))?.[0]?.version || null;
+        const have = [];
+        for (const name of await foldersIn(at('fs24-tonemapper'))) if (await fs.stat(at('fs24-tonemapper', name, 'verified.json')).catch(() => null)) have.push(name);
+        have.sort(addonUpdates.compareVersions);
+        const best = have.at(-1) || null;
+        const newer = best && newest && addonUpdates.compareVersions(newest, best) > 0;
+        return { state: !best ? 'missing' : newer ? 'update' : 'ready', version: best || newest, latest: newer ? newest : null, bytes: best ? await sizeOf(at('fs24-tonemapper')) : 0, downloadMb: best && !newer ? 0 : 1 };
+      },
+      async download(onStep) {
+        const release = await use.toneMapper.ensureToneMapperRelease({ fetchedRuntimesDir, releases: await releasesFor('toneMapper'), onStep });
+        for (const name of await older('fs24-tonemapper', release.version)) if (await fs.stat(at('fs24-tonemapper', name, 'verified.json')).catch(() => null)) await clear('fs24-tonemapper', name);
+      },
+      // The release folders only: games that have it keep theirs.
+      async remove() { for (const name of await foldersIn(at('fs24-tonemapper'))) if (await fs.stat(at('fs24-tonemapper', name, 'verified.json')).catch(() => null)) await clear('fs24-tonemapper', name); },
     },
   };
 

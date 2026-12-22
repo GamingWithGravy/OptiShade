@@ -53,6 +53,27 @@ test('last session: a wait the game came back from (a long load) is not a black 
   assert.deepEqual(black.problems, ['stalled']);
 });
 
+test('last session: a start that froze at the game\'s first DirectX call offers a start without OptiShade', async () => {
+  const exeDir = game('[18:56:40.473430] [W] Util::LoadProxyLibrary Can\'t find nvngx.dll, returning nullptr!');
+  const effects = path.join(exeDir, 'OptiShade', 'OptiShadeEffects.log');
+  const first = '18:56:49:965 [11444] | INFO  | Redirecting CreateDXGIFactory1(riid = {C1B6694F}, ppFactory = 0000004B129FF550) ...\r\n';
+  const write = (text, ageMs) => { fs.writeFileSync(effects, text); const at = new Date(Date.now() - ageMs); fs.utimesSync(effects, at, at); };
+  write(first, 60_000);
+  const last = await readLastSession(exeDir);
+  assert.deepEqual(last.problems, ['stoppedAtStart']);
+  const notice = startNotice({ name: 'Sim', last });
+  assert.deepEqual(notice.lines.map((line) => [line.id, line.fix]), [['stopped-at-start', 'without']]);
+  write(first, 1_000);
+  assert.deepEqual((await readLastSession(exeDir)).problems, [], 'it may still be starting');
+  write(`${first}18:56:50:020 [11444] | INFO  | Redirecting D3D12CreateDevice(pAdapter = 0) ...\r\n`, 60_000);
+  assert.deepEqual((await readLastSession(exeDir)).problems, []);
+  write(first, 3_600_000);
+  assert.deepEqual((await readLastSession(exeDir)).problems, [], 'a log from an earlier start');
+  write(first, 60_000);
+  fs.writeFileSync(path.join(exeDir, 'OptiShade', 'Fusion.log'), '[18:56:41.0] [W] The game draws with DirectX 12');
+  assert.deepEqual((await readLastSession(exeDir)).problems, [], 'the game went on to draw');
+});
+
 test('last session: Smooth Motion on its own is said once for a game, not before every start', async () => {
   const last = await readLastSession(game('[10:00:01.0] [W] NVIDIA Smooth Motion is on for this game (NvPresent64.dll loaded): stands aside'));
   assert.equal(startNotice({ name: 'Sim', last }).lines[0].id, 'smooth-motion');

@@ -1,5 +1,7 @@
 'use strict';
 
+const { isMsfs2024 } = require('@optishade/fusion-planner');
+
 // IPC for installing, repairing and removing OptiShade in a game. The
 // renderer sends only a game id and choices; every path comes from the
 // library scan and the Fusion plan in this process. An install must use the
@@ -12,7 +14,7 @@ const fsSync = require('node:fs');
 const path = require('node:path');
 const { ipcMain, shell, dialog, BrowserWindow } = require('electron');
 const winTar = require('@optishade/win-tar');
-const { effectFinder, addonUpdates, atmosphere: atmosphereMod, toneMapper: toneMapperMod, dlssSwaps: dlssSwapsMod, shortcuts, dlss5File, effectsLibrary, nvidiaRuntime, ownDlssFiles, neuralModel, dlssVersions, upscalerLibraries, dlssgCompat, effectPackList, DEFAULT_EFFECT_PACKS, buildFileSet, ensureCockpitAddon, ensureFramegenRuntime, isGameRunning, includedLooks, looksForGame, installedLookIds, ownAddons, createUpdateCheck, readEffectsInventory, rolesInPlace, fetchedOrInGame, framegenVersionOf, FRAMEGEN_RELEASES, COCKPIT_ADDON_FILE, otherFrameMaker, framesByFusion } = require('@optishade/game-installer');
+const { effectFinder, addonUpdates, atmosphere: atmosphereMod, toneMapper: toneMapperMod, addonsElsewhere: elsewhereMod, dlssSwaps: dlssSwapsMod, shortcuts, dlss5File, effectsLibrary, nvidiaRuntime, ownDlssFiles, neuralModel, dlssVersions, upscalerLibraries, dlssgCompat, effectPackList, DEFAULT_EFFECT_PACKS, buildFileSet, ensureCockpitAddon, ensureFramegenRuntime, isGameRunning, includedLooks, looksForGame, installedLookIds, ownAddons, createUpdateCheck, readEffectsInventory, rolesInPlace, fetchedOrInGame, framegenVersionOf, FRAMEGEN_RELEASES, COCKPIT_ADDON_FILE, otherFrameMaker, framesByFusion } = require('@optishade/game-installer');
 const { t, tn } = require('@optishade/i18n');
 
 // Marks text written into a table; it is translated where it's sent, with t().
@@ -27,7 +29,7 @@ function fingerprint(review) {
 }
 
 // Parts a game can go without: one that can't be written doesn't undo the others.
-const OPTIONAL_PARTS = { optimfg: 'OptiMFG', 'dlssg-compat': N_('Frame generation for RTX 20 and 30'), 'glass-cockpit-fix': 'GlassFix', 'atmosphere-mod': 'AtmosphereMod', 'own-addon': N_('Your add-on'), 'dlss5-file': N_('The neural rendering model') };
+const OPTIONAL_PARTS = { optimfg: 'OptiMFG', 'dlssg-compat': N_('OptiMFG for RTX 20 and 30'), 'glass-cockpit-fix': 'GlassFix', 'atmosphere-mod': 'AtmosphereMod', 'own-addon': N_('Your add-on'), 'dlss5-file': N_('The neural rendering model') };
 
 // The look a first install starts with, unless the user picks another or none.
 const DEFAULT_LOOK = 'fusion-cinema';
@@ -223,14 +225,16 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     // FS24 Native Tonemapper by Lupo (Microsoft Flight Simulator 2024), under its author's permission: the
     // official release is fetched and checked at review; it is installed and its shaders prepared once OptiShade's own
     // files are in. A copy its own installer put there stays as it is unless it's ticked here.
-    const toneMapperPossible = /^flightsimulator2024\.exe$/i.test(path.basename(game.exePath)) && game.plan.mode === 'full';
+    const toneMapperPossible = isMsfs2024(game) && game.plan.mode === 'full';
     const toneState = toneMapperPossible ? await toneMapperMod.toneMapperState(exeDir) : { present: false, byOptiShade: false };
-    const wantToneMapper = toneMapperPossible && want(toneMapperAsked, 'toneMapper', toneState.byOptiShade, false);
+    // Added before as a single file (no tablet app, tools or settings): the complete release takes its place.
+    const toneLone = toneMapperPossible && !toneState.present && toneMapperMod.loneCopy(receipt);
+    const wantToneMapper = toneMapperPossible && ((toneLone && typeof toneMapperAsked !== 'boolean') || want(toneMapperAsked, 'toneMapper', toneState.byOptiShade, false));
     const tone = { release: null, problem: null, community: null };
     if (wantToneMapper) {
       try {
         tone.release = await toneMapperMod.ensureToneMapperRelease({ fetchedRuntimesDir, releases: await releasesFor('toneMapper') });
-        tone.community = await atmosphereMod.communityFolder(exeDir);
+        tone.community = await toneMapperMod.toneMapperCommunity(exeDir, await atmosphereMod.communityFolder(exeDir));
         const blockers = await toneMapperMod.toneMapperBlockers(exeDir);
         if (blockers.length) tone.problem = blockers.join(' ');
       } catch (error) {
@@ -299,9 +303,17 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     // to 51, as its author's installer does with --renodx.
     const renodx = useAtmosphere && (gameAddons.some((item) => /renodx/i.test(item.file)) || (await fsp.readdir(exeDir).catch(() => [])).some((name) => /^renodx.*\.addon64$/i.test(name)));
     const atmosphereSpec = useAtmosphere ? { addonPath: atmo.release.addon, dataDir: atmosphereData, tunables: path.join(atmosphereData, 'tunables.ini'), registerSpace: renodx ? 51 : 50 } : null;
-    const files = buildFileSet(game.plan, { runtimesDir, fetchedPacksDir, framegenPath: mfg.path, cockpitAddonPath: cockpit.path, atmosphere: atmosphereSpec, dlss5Path: keptDlss5?.path || null, neural: neuralSpec, upscalerFiles, fetchedRuntimesDir, effectsLibraryDir: libraryDir, ownAddons: gameAddons, nvidiaDir: nvidiaRuntime.nvidiaFolder(fetchedRuntimesDir), nvidiaOwn: dlssFiles, components: { neuralFeed: useNeuralFeed && useDlss5, nvidia: useNvidia, nvidiaStreamline: !foreignStreamline, dlss5: useDlss5, optimfg: useMfg, imageEffects, effectPacks: chosenPacks, includedLooks: chosenLooks, startLook, activeFile: startLook ? null : backOn, glassFix: useCockpit, atmosphere: useAtmosphere, xplane: wantXplane, headset: wantHeadset } });
+    // Add-ons the player installed from elsewhere (their author's installer, flightsim.to): what is there, and whether
+    // it's up to date. AtmosphereMod's own copy runs with its own settings, unless OptiShade's goes in.
+    const simAddons = isMsfs2024(game) && game.plan.mode === 'full';
+    const elsewhere = simAddons ? await elsewhereMod.addonsElsewhere({ exeDir, receipt, latest: Object.fromEntries(await Promise.all(['glassFix', 'atmosphere', 'toneMapper'].map(async (id) => [id, (await addonUpdates.releasesFor(id, updateStateFile || ''))[0].version]))) }) : {};
+    const atmosphereBeside = simAddons && !game.plan.sharedEffects && !useAtmosphere && !(atmo.problem && had('atmosphere-mod')) ? await elsewhereMod.atmosphereOwnSettings(exeDir) : null;
+    const elsewhereText = (id) => (elsewhere[id] ? elsewhereMod.describeElsewhere(id, elsewhere[id], { runtime: imageEffects || Boolean(game.plan.toneMapper), shared: Boolean(game.plan.sharedEffects), planned: true }) : null);
+    const files = buildFileSet(game.plan, { runtimesDir, fetchedPacksDir, framegenPath: mfg.path, cockpitAddonPath: cockpit.path, atmosphere: atmosphereSpec, atmosphereBeside, dlss5Path: keptDlss5?.path || null, neural: neuralSpec, upscalerFiles, fetchedRuntimesDir, effectsLibraryDir: libraryDir, ownAddons: gameAddons, nvidiaDir: nvidiaRuntime.nvidiaFolder(fetchedRuntimesDir), nvidiaOwn: dlssFiles, components: { neuralFeed: useNeuralFeed && useDlss5, nvidia: useNvidia, nvidiaStreamline: !foreignStreamline, dlss5: useDlss5, optimfg: useMfg, imageEffects, effectPacks: chosenPacks, includedLooks: chosenLooks, startLook, activeFile: startLook ? null : backOn, glassFix: useCockpit, atmosphere: useAtmosphere, xplane: wantXplane, headset: wantHeadset } });
     // AtmosphereMod that can't be downloaded now stays as the game has it.
     if (atmo.problem && had('atmosphere-mod')) files.push(...receipt.files.filter((file) => file.role === 'atmosphere-mod').map((file) => ({ ...file, carried: true })));
+    // The single-file tone mapper stays while the full release that takes its place can't go in.
+    if (toneLone && wantToneMapper && !useToneMapper) files.push(...toneMapperMod.loneFiles(receipt));
     // DLSS files another tool swapped (DLSS Swapper): with the user's agreement (ticked by default), the swapped file and
     // its backup are set aside, to be put back when OptiShade is removed, and the game's own file goes back in its place
     // as part of the install. One OptiShade puts there itself is never touched; ones put back earlier stay.
@@ -401,10 +413,14 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
       atmosphereSpace: atmosphereSpec?.registerSpace || null,
       atmosphereChosen: useAtmosphere,
       toneMapperAvailable: toneMapperPossible,
+      toneMapperLone: toneLone,
       toneMapperWanted: wantToneMapper,
       toneMapperChosen: useToneMapper,
       toneMapperInstalled: Boolean(toneState.byOptiShade),
       toneMapperOwn: Boolean(toneState.present && !toneState.byOptiShade),
+      toneMapperElsewhere: useToneMapper ? null : elsewhereText('toneMapper'),
+      atmosphereElsewhere: useAtmosphere ? null : elsewhereText('atmosphere'),
+      glassFixElsewhere: useCockpit ? null : elsewhereText('glassFix'),
       toneMapperVersion: tone.release?.version || null,
       toneMapperProblem: tone.problem,
       toneMapperEfb: useToneMapper && tone.community ? path.join(tone.community, 'fs24-native-tonemapper') : null,
@@ -539,7 +555,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
       added.push('glassfix-install');
     }
     if (fresh.review.optimfgCompat && !has('dlssg-compat')) {
-      if (await part('dlssg-compat', t('Frame generation for RTX 20 and 30'), ['dlssg-compat', 'dlssg-compat-settings'], () => dlssgCompat.ensureDlssgCompat({ fetchedRuntimesDir, onStep: send }))) added.push('dlssg-compat-install');
+      if (await part('dlssg-compat', t('OptiMFG for RTX 20 and 30'), ['dlssg-compat', 'dlssg-compat-settings'], () => dlssgCompat.ensureDlssgCompat({ fetchedRuntimesDir, onStep: send }))) added.push('dlssg-compat-install');
     }
     if (fresh.review.upscalers && !has('upscaler-library')) {
       if (await part('upscalers', t('The XeSS and FSR files'), ['upscaler-library'], () => upscalerLibraries.ensureUpscalerLibraries({ fetchedRuntimesDir, onStep: send }))) added.push('upscalers-install');
@@ -588,7 +604,9 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
         const release = await toneMapperMod.ensureToneMapperRelease({ fetchedRuntimesDir, releases: await releasesFor('toneMapper'), onStep: toneStep });
         // Installed, but its shaders not prepared (the sim was just updated, say): it is in the game, and Play
         // prepares them before the sim starts.
-        await toneMapperMod.installToneMapper({ release, exeDir: fresh.review.exeDir, community: await atmosphereMod.communityFolder(fresh.review.exeDir), onStep: toneStep }).catch(async (error) => {
+        const community = await toneMapperMod.toneMapperCommunity(fresh.review.exeDir, await atmosphereMod.communityFolder(fresh.review.exeDir));
+        if (!community) warnings.push(t('FS24 Native Tonemapper is installed without its EFB tablet app: your Community folder wasn\'t found. Start the sim once, then press Update for this game.'));
+        await toneMapperMod.installToneMapper({ release, exeDir: fresh.review.exeDir, community, onStep: toneStep }).catch(async (error) => {
           if (!(await toneMapperMod.toneMapperState(fresh.review.exeDir).catch(() => null))?.byOptiShade) throw error;
           toneStep('prepare', 'skipped', error.message);
           warnings.push(t('{part} is installed, but its shaders couldn\'t be prepared yet: {error} Press Play in OptiShade and they are prepared before the sim starts.', { part: toneMapperMod.TONE_MAPPER_NAME, error: error.message }));
@@ -632,8 +650,8 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
 
   // Games a review has just found nothing to change in, by what was thought to be older there.
   const settled = new Map();
-  /** Installed games with older parts: [{id, name, parts, addons}]. */
-  async function gamesBehind() {
+  /** Installed games with older parts: [{id, name, parts, addons}]; addons false: OptiShade's own files only. */
+  async function gamesBehind({ addons = true } = {}) {
     const check = await updateCheck();
     const out = [];
     for (const game of (await library.getPlanned())?.games || []) {
@@ -641,7 +659,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
       const receipt = await installer.readReceipt(game.installKey);
       if (!receipt) continue;
       const parts = check(receipt, game);
-      for (const [id, role, name] of [['glassFix', 'glass-cockpit-fix', 'GlassFix'], ['atmosphere', 'atmosphere-mod', 'AtmosphereMod']]) {
+      if (addons) for (const [id, role, name] of [['glassFix', 'glass-cockpit-fix', 'GlassFix'], ['atmosphere', 'atmosphere-mod', 'AtmosphereMod']]) {
         const file = receipt.files.find((item) => item.role === role);
         if (!file || !updateStateFile) continue;
         const releases = await releasesFor(id);
@@ -927,6 +945,8 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     if (missing.has('dlssg-compat')) await dlssgCompat.ensureDlssgCompat({ fetchedRuntimesDir }).then(() => missing.delete('dlssg-compat'), () => {});
     const before = await installer.readReceipt(fresh.game.installKey);
     const files = [...fresh.files.filter((file) => !missing.has(file.role)), ...(before?.files || []).filter((file) => missing.has(file.role)).map((file) => ({ ...file, carried: true }))];
+    // A repair doesn't put the full tone mapper in, so a single-file one stays until the next update does.
+    if (fresh.review.toneMapperLone && !files.some((file) => toneMapperMod.loneCopy({ files: [file] }))) files.push(...toneMapperMod.loneFiles(before));
     for (const id of fresh.review.sharedEffects ? [] : fresh.review.effectPacks) await effectsLibrary.ensureLibrary({ runtimesDir, libraryDir, only: [id] }).catch(() => {});
     const result = await installer.repair({ gameKey: fresh.game.installKey, gameName: fresh.game.name, exeName: path.basename(fresh.game.exePath), files, plan: fresh.game.plan, choices: choicesOf(fresh.review) });
     if (result.status !== 'installed') throw Object.assign(new Error(result.error), { needsAdmin: result.needsAdmin });

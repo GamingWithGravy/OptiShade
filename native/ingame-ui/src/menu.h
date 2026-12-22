@@ -21,6 +21,7 @@ namespace optishade
 	{
 		Settings settings;
 		Settings saved;               // the choices in the file: what Save settings last wrote
+		std::string otherCard; // "AMD" or "Intel" when that is the dedicated card, else empty
 		MfgLink mfg;
 		Snapshot snapshot;
 		Failures failures;            // effects that failed to compile, and the looks with them
@@ -123,7 +124,8 @@ namespace optishade
 
 	// Controls shared between Home and their own pages.
 	void look_picker(Menu &menu, Effects &effects);   // page_effects.cpp
-	bool mfg_mode_control(Menu &menu, const FusionLink *link);                                      // page_performance.cpp
+	bool mfg_mode_control(Menu &menu, const FusionLink *link);
+	void no_effects_card(const Menu &menu);                                                         // page_effects.cpp                                      // page_performance.cpp
 	// Frame generation made by Fusion Engine from the upscaler (XeSS): switched through its link.
 	bool xess_route(const FusionLink *link);
 	const char *mfg_summary(const MfgStatus &status, const FusionLink *link, int &tone);           // page_performance.cpp

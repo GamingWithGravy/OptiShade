@@ -39,15 +39,18 @@
   // What each download is. The first two are built by OptiShade and come with it.
   const LIBRARY = {
     optimfg: { name: 'OptiMFG', icon: '◌', what: N_('Multi Frame Generation, 2x to 6x. Set it on the Performance page in game.'), has: (game) => game.optimfg },
-    dlssg: { name: N_('RTX 20 and 30 frame generation'), icon: '◍', what: N_('Lets games that only offer DLSS frame generation run it on your card.'), has: (game) => game.optimfg },
     upscalers: { name: N_('XeSS and FSR files'), icon: '▤', what: N_('The newest from Intel and AMD. OptiMFG needs them to use XeSS.'), has: (game) => game.upscalers },
     nvidia: { name: N_('NVIDIA DLSS files'), icon: '▣', what: N_('NVIDIA\'s newest DLSS files for upscaling, ray reconstruction and frame generation, used in place of a game\'s older ones.'), has: (game) => game.nvidia },
     neural: { name: N_('Neural rendering model'), icon: '◆', what: N_('The DLSS 5 neural rendering model for your card. Off in a game until you turn it on in the menu.'), has: (game) => game.dlss5 },
     glassFix: { name: 'GlassFix', by: 'IFreemz', icon: '▱', what: N_('Sharper, steadier glass cockpit screens with DLSS and FSR in Microsoft Flight Simulator 2024.'), has: (game) => game.glassFix },
     atmosphere: { name: 'AtmosphereMod', by: 'tomwhoca', icon: '☼', what: N_('Realistic haze, sky and cloud lighting for Microsoft Flight Simulator 2024. It\'s built from your copy of the sim when you add it.'), has: (game) => game.atmosphere },
+    toneMapper: { name: 'FS24 Native Tonemapper', by: 'Lupo', icon: '◐', what: N_('Natural eye, film looks and HDR10 for Microsoft Flight Simulator 2024, controlled from its EFB tablet app. OptiShade downloads the author\'s official release and prepares its shaders. Free, and not part of OptiShade.'), has: (game) => game.toneMapper === 'optishade' },
   };
+  // The install choice each component is (neural rendering's is named after its file).
+  const OPTION = { neural: 'dlss5' };
+  const optionOf = (id) => OPTION[id] || id;
   // In the window's language.
-  const libraryName = (id) => (LIBRARY[id]?.name ? t(LIBRARY[id].name) : id);
+  const libraryName = (id) => (id === 'imageEffects' ? t('Image Effects') : id === 'xplane' ? t('X-Plane depth and motion') : LIBRARY[id]?.name ? t(LIBRARY[id].name) : id);
 
   /** Before one is removed: what goes, and what stays (in the window's language). */
   function removeText(data, id) {
@@ -63,45 +66,126 @@
     };
   }
 
-  // Every card is the same: icon and state, name, what it is, version and space, then its buttons at the bottom.
-  function cardShell({ id = '', icon, label, tone, title, by = '', what, version, space, note = '', actions = '', kind = '', notice = '' }) {
+  /** The games the Components page can change, and the one chosen (the only one, when there is just one). */
+  const installedGames = (data) => data.games.filter((game) => game.installed);
+  function chosenGame(data, gameId) {
+    const games = installedGames(data);
+    return games.find((game) => game.id === gameId) || (games.length === 1 ? games[0] : null);
+  }
+
+  /** One component in one game: whether it's in, whether it can go in or out, and why not. */
+  function inGame(data, game, id) {
+    if (!game) return null;
+    const full = game.mode === 'full';
+    const fusionOnly = full ? { state: 'available' } : { state: 'unavailable', reason: t('Needs Fusion Engine in this game.') };
+    // In games Fusion Engine can't run in, Image Effects is what loads OptiShade, so it stays.
+    if (id === 'imageEffects' && !full) return { on: true, can: false, removable: false, why: t('Loads OptiShade in this game.') };
+    // Installed from elsewhere (its author's installer, flightsim.to): OptiShade leaves it alone, says whether it's up to
+    // date, and only offers its own copy when that would help.
+    const found = game.elsewhere?.[id] || null;
+    if (id === 'toneMapper' && game.toneMapper === 'own') return { on: true, can: Boolean(found?.offer) && full, removable: false, elsewhere: found, why: found?.text || t('You installed it yourself, so OptiShade leaves it alone.') };
+    const offer = id === 'imageEffects' ? (game.offers.imageEffects?.state === 'later' ? game.offers.imageEffects : fusionOnly)
+      : id === 'upscalers' ? fusionOnly
+        : id === 'toneMapper' ? (game.toneMapper ? fusionOnly : { state: 'unavailable', reason: t('For Microsoft Flight Simulator 2024 only.') })
+          : game.offers[id];
+    const on = id === 'imageEffects' ? game.imageEffects : id === 'xplane' ? game.xplane : LIBRARY[id].has(game);
+    const available = offer?.state === 'available';
+    if (found && !on) return { on: found.works, can: found.offer && available, removable: false, elsewhere: found, withEffects: ['glassFix', 'atmosphere'].includes(id) && !game.imageEffects, why: found.text };
+    const addon = data.addons.find((item) => item.id === id);
+    const update = on && addon?.latest && game.versions?.[id] && compareVersions(addon.latest, game.versions[id]) > 0 ? addon.latest : null;
+    const withEffects = ['glassFix', 'atmosphere'].includes(id) && !game.imageEffects;
+    return { on, can: !on && available, removable: on, update, withEffects, why: on ? '' : !available ? offer?.reason || t('Not available for this game.') : withEffects ? t('Image Effects goes in too, because it needs it.') : '' };
+  }
+
+  /** The install choices that put these components in the game, or take them out. */
+  function installOptions(data, game, ids, include) {
+    const options = Object.fromEntries(ids.map((id) => [optionOf(id), include]));
+    if (include && ids.some((id) => inGame(data, game, id)?.withEffects)) options.imageEffects = true;
+    return options;
+  }
+
+  /** The ticked components the chosen game can get, and the ones it can lose. */
+  function pickedParts(data, gameId, picks) {
+    const game = chosenGame(data, gameId);
+    const states = [...picks].map((id) => [id, inGame(data, game, id)]).filter(([, state]) => state);
+    return { game, install: states.filter(([, state]) => state.can && !state.elsewhere).map(([id]) => id), remove: states.filter(([, state]) => state.on && state.removable).map(([id]) => id) };
+  }
+
+  // Every card is the same: a tick, its state in the chosen game, what it is, where it is (this PC, this game), buttons.
+  function cardShell({ id = '', icon, label, tone, title, by = '', what, pc, pcTitle = '', here, note = '', actions = '', kind = '', notice = '', noticeKind = '', tick = '', options = '' }) {
     return `
       <article class="component-card surface-card ${kind}" ${id ? `data-component="${escapeHtml(id)}"` : ''}>
-        <div class="component-card-top"><span class="component-icon">${escapeHtml(icon)}</span>${badge(label, tone)}</div>
+        <div class="component-card-top">${tick}<span class="component-icon">${escapeHtml(icon)}</span>${badge(label, tone)}</div>
         <h3>${escapeHtml(title)}${by ? ` <span class="addon-by">${th('by {author}', { author: escapeHtml(by) })}</span>` : ''}</h3>
-        <p>${escapeHtml(what)}</p>
-        <div class="component-meta"><span>${th('Version')}<strong title="${escapeHtml(version)}">${escapeHtml(version)}</strong></span><span>${th('Space')}<strong title="${escapeHtml(space)}">${escapeHtml(space)}</strong></span></div>
-        ${notice ? `<p class="component-notice">${escapeHtml(notice)}</p>` : ''}
-        <div class="component-card-actions">${actions || `<small class="component-note">${escapeHtml(note)}</small>`}</div>
+        <p title="${escapeHtml(what)}">${escapeHtml(what)}</p>
+        <div class="component-meta"><span>${th('This PC')}<strong title="${escapeHtml(pcTitle || pc)}">${escapeHtml(pc)}</strong></span><span>${th('This game')}<strong title="${escapeHtml(here)}">${escapeHtml(here)}</strong></span></div>
+        ${notice ? `<p class="component-notice ${noticeKind}">${escapeHtml(notice)}</p>` : ''}
+        <div class="component-card-actions">${actions || `<small class="component-note">${escapeHtml(note)}</small>`}${options}</div>
       </article>`;
   }
 
-  function storeCard(data, item, busy) {
+  // What a component is in the chosen game: badge, text, tick and main button.
+  function gameSide(data, game, id, { downloaded, off, ticked }) {
+    const state = inGame(data, game, id);
+    if (!state) return { state, label: downloaded ? t('Downloaded') : t('Not downloaded'), tone: 'neutral', here: t('Choose a game…'), tick: '', button: '' };
+    const attrs = `data-id="${escapeHtml(id)}" ${off}`;
+    const usable = state.can || (state.on && state.removable);
+    const tick = usable ? `<input type="checkbox" class="component-tick" data-component-tick="${escapeHtml(id)}" aria-label="${escapeHtml(libraryName(id))}" ${ticked ? 'checked' : ''} ${off}>` : '';
+    if (state.elsewhere) {
+      const button = state.can ? `<button class="button ${state.on ? 'secondary' : 'primary'}" data-action="component-into-game" ${attrs}>${state.on ? th('Let OptiShade look after it') : th('Install')}</button>` : '';
+      return { state, label: t('Detected'), tone: state.on ? 'success' : 'warning', here: state.on ? t('Installed by you') : t('Not running'), tick: '', button };
+    }
+    if (state.on) {
+      const button = `${state.update ? `<button class="button primary" data-action="component-into-game" ${attrs}>${th('Update')}</button>` : ''}${state.removable ? `<button class="button secondary" data-action="component-out-of-game" ${attrs}>${th('Remove from game')}</button>` : ''}`;
+      return { state, label: t('In this game'), tone: 'success', here: state.update ? t('Update ready') : state.why || t('Installed'), tick, button };
+    }
+    if (!state.can) return { state, label: t('Not for this game'), tone: 'neutral', here: state.why, tick, button: '' };
+    return {
+      state, tick, label: downloaded ? t('Downloaded, not installed') : t('Not in this game'), tone: downloaded ? 'warning' : 'neutral', here: t('Not installed'),
+      button: `<button class="button primary" data-action="component-into-game" ${attrs}>${downloaded ? th('Install') : th('Download and install')}</button>`,
+    };
+  }
+
+  function storeCard(data, item, { busy, game, picks }) {
     const about = LIBRARY[item.id];
     const working = busy?.id === item.id;
-    const [label, tone] = working ? [busy.removing ? N_('Removing') : N_('Downloading'), 'warning'] : STATES[item.state] || STATES.problem;
     const id = escapeHtml(item.id);
     const off = busy ? 'disabled' : '';
+    const downloaded = ['ready', 'update', 'included'].includes(item.state);
+    const side = gameSide(data, game, item.id, { downloaded, off, ticked: picks.has(item.id) });
     const own = item.id === 'neural' && data.dlss5 ? (data.dlss5.version ? t('Yours ({version})', { version: data.dlss5.version }) : t('Yours')) : item.id === 'nvidia' && data.dlssVersion ? t('DLSS {version} (your choice)', { version: data.dlssVersion }) : item.id === 'nvidia' && (data.nvidiaOwn || []).some((file) => file.yours) ? t('{version} and your files', { version: item.version }) : null;
-    const version = item.state === 'update' && item.latest ? `${item.version} → ${item.latest}` : own || item.version;
-    const space = item.state === 'included' ? t('Comes with OptiShade') : item.bytes || item.oldBytes ? t('{size} on this PC', { size: size((item.bytes || 0) + (item.state === 'included' ? 0 : item.oldBytes || 0)) }) : item.downloadMb ? t('About {mb} MB to download', { mb: item.downloadMb }) : t('Not on this PC');
+    const version = item.state === 'update' && item.latest ? `${item.version} → ${item.latest}` : own || item.version || '';
+    const space = item.state === 'included' ? t('Comes with OptiShade') : item.bytes || item.oldBytes ? t('{size} on this PC', { size: size((item.bytes || 0) + (item.oldBytes || 0)) }) : item.downloadMb ? t('About {mb} MB to download', { mb: item.downloadMb }) : t('Not on this PC');
+    const pc = item.state === 'included' ? t('Comes with OptiShade') : t(STATES[item.state]?.[0] || STATES.problem[0]);
+    const [label, tone] = working ? [busy.removing ? t('Removing') : t('Downloading'), 'warning'] : [side.label, side.tone];
     const buttons = [];
     if (working) buttons.push(`<small class="component-note" data-component-progress="${id}">${escapeHtml(busy.detail || (busy.removing ? t('Removing…') : t('Starting…')))}</small>`);
     else {
-      if (item.state === 'missing' && item.downloadable !== false) buttons.push(`<button class="button primary" data-action="component-download" data-id="${id}" ${off}>${th('Download')}</button>`);
-      if (item.state === 'update') buttons.push(`<button class="button primary" data-action="component-download" data-id="${id}" ${off}>${th('Update')}</button>`);
-      if (item.state === 'ready' || item.state === 'update') buttons.push(`<button class="button secondary" data-action="component-remove" data-id="${id}" ${off}>${th('Remove')}</button>`);
-      if (item.state === 'included' && item.oldBytes) buttons.push(`<button class="button secondary" data-action="component-remove" data-id="${id}" ${off}>${th('Clear {size}', { size: escapeHtml(size(item.oldBytes)) })}</button>`);
+      const stale = item.id === 'toneMapper' && game?.toneMapper === 'optishade' && game.toneMapperStale;
+      if (stale) buttons.push(`<button class="button primary" data-action="tonemapper-prepare" data-id="${escapeHtml(game.id)}" ${off}>${th('Prepare shaders again')}</button>`);
+      buttons.push(side.button);
+      if (item.state === 'missing' && item.downloadable !== false && !side.state?.on) buttons.push(`<button class="button secondary" data-action="component-download" data-id="${id}" ${off}>${side.button ? th('Download only') : th('Download')}</button>`);
+      if (item.state === 'update') buttons.push(`<button class="button ${side.button ? 'secondary' : 'primary'}" data-action="component-download" data-id="${id}" ${off}>${th('Update download')}</button>`);
       if (item.state === 'problem') buttons.push(`<button class="button secondary" data-action="component-download" data-id="${id}" ${off}>${th('Download again')}</button>`);
-      if (OPTIONS[item.id]) buttons.push(`<button class="button secondary" data-action="component-options" data-id="${id}" ${off}>${th('Options…')}</button>`);
+      if (item.state === 'ready') buttons.push(`<button class="button secondary" data-action="component-remove" data-id="${id}" ${off}>${th('Delete download')}</button>`);
+      if (item.state === 'included' && item.oldBytes) buttons.push(`<button class="button secondary" data-action="component-remove" data-id="${id}" ${off}>${th('Clear {size}', { size: escapeHtml(size(item.oldBytes)) })}</button>`);
     }
-    return cardShell({ id: item.id, icon: about.icon, label: t(label), tone, title: libraryName(item.id), by: about.by, what: item.problem || t(about.what), version: version || t('Newest'), space, note: t('Nothing to do here'), actions: buttons.join('') });
+    const notice = working ? '' : item.id === 'toneMapper' && game?.toneMapper === 'optishade' && game.toneMapperStale ? t('Microsoft Flight Simulator 2024 has updated since its shaders were prepared. Prepare them again so it keeps working.') : side.state?.elsewhere || side.state?.can ? side.state.why : '';
+    const options = OPTIONS[item.id] && !working ? `<button class="text-action" data-action="component-options" data-id="${id}" ${off}>${th('Options…')}</button>` : '';
+    return cardShell({ id: item.id, icon: about.icon, label, tone, title: libraryName(item.id), by: about.by, what: item.problem || t(about.what), pc, pcTitle: [version, space].filter(Boolean).join(' · '), here: side.here, note: t('Nothing to do here'), actions: buttons.join(''), notice, noticeKind: side.state?.elsewhere ? `is-found ${side.state.on && !side.state.can ? 'is-fine' : ''}` : '', tick: working ? '' : side.tick, options, kind: side.state && !side.state.on && !side.state.can ? 'is-unavailable' : side.state?.on ? 'is-in-game' : '' });
   }
 
-  // Built by OptiShade: always here.
-  function includedCard(item) {
-    const [label, tone] = STATES.included;
-    return cardShell({ icon: item.icon, label: t(label), tone, title: item.name, what: item.what, version: item.version, space: t('Comes with OptiShade'), note: t('Updates with OptiShade') });
+  // Built by OptiShade: always on this PC. Fusion Engine is part of every install it can run in.
+  function includedCard(data, item, { busy, game, picks }, id = null) {
+    const base = { icon: item.icon, title: item.name, what: item.what, pc: t('Comes with OptiShade'), note: t('Updates with OptiShade') };
+    if (!id) {
+      const on = game?.mode === 'full';
+      return cardShell({ ...base, label: !game ? t('Included') : on ? t('In this game') : t('Not for this game'), tone: !game || on ? 'success' : 'neutral', here: !game ? t('Choose a game…') : on ? t('Installed') : t('Not available for this game.'), kind: game ? (on ? 'is-in-game' : 'is-unavailable') : '' });
+    }
+    const side = gameSide(data, game, id, { downloaded: false, off: busy ? 'disabled' : '', ticked: picks.has(id) });
+    // Nothing to download: the button only installs.
+    const button = side.state?.can ? `<button class="button primary" data-action="component-into-game" data-id="${escapeHtml(id)}" ${busy ? 'disabled' : ''}>${th('Install')}</button>` : side.button;
+    return cardShell({ ...base, id, label: game ? side.label : t('Included'), tone: game ? side.tone : 'success', here: side.here, actions: button, tick: side.tick, kind: side.state?.on ? 'is-in-game' : side.state && !side.state.can ? 'is-unavailable' : '' });
   }
 
   // What some components let you choose, in a window of its own so the cards stay alike.
@@ -138,36 +222,62 @@
     return `<div class="component-meta"><span>${th('DLSS 5 model')}<strong>${text}</strong></span></div><div class="component-dlss5">${button}<small>${th('Picked for your card ({models}). The RTX 50 model comes with OptiShade. The model for other cards is downloaded from GitHub. To use a different version, pick your own {file}. Games that are closed get it straight away.', { models: ours, file: 'nvngx_dlssnr.dll' })}</small></div>`;
   }
 
-  /** @param {object} data components:list  @param {{busy?: object|null}} view */
-  function componentsPage(data, { busy = null } = {}) {
-    const here = Object.fromEntries(data.store.map((item) => [item.id, item]));
+  // Only what this PC's card can use. One it can't use stays listed while it's on this PC or in a game, to take it out.
+  const RTX_ONLY = ['neural', 'nvidia'];
+  function storeFor(data, card) {
+    if (!data) return [];
+    return data.store.filter((item) => !card || card.dlss || !RTX_ONLY.includes(item.id) || !['missing', 'problem'].includes(item.state) || data.games.some((game) => game.installed && LIBRARY[item.id].has(game)));
+  }
+
+  // The components a game can have on this page, in the order they're shown.
+  const ORDER = ['imageEffects', 'xplane', 'neural', 'optimfg', 'upscalers', 'nvidia', 'glassFix', 'atmosphere', 'toneMapper'];
+
+  /** @param {object} data components:list  @param {{busy?: object|null, gameId?: string|null, picks?: Set<string>}} view */
+  function componentsPage(data, { busy = null, gameId = null, picks = new Set(), card = null } = {}) {
+    const store = storeFor(data, card);
+    const here = Object.fromEntries(store.map((item) => [item.id, item]));
     const core = Object.fromEntries(data.core.map((item) => [item.id, item]));
-    const card = (id) => (here[id] ? storeCard(data, here[id], busy) : '');
-    const unannounced = cardShell({ kind: 'component-unannounced', icon: '?', label: t('Coming later'), tone: 'neutral', title: t('Unannounced component'), what: t('Something new for OptiShade is on the way. Details when it\'s ready.'), version: '–', space: '–', note: t('Nothing to do yet') });
-    // FS24 Native Tonemapper by Lupo: OptiShade installs the author's official release into Microsoft Flight
-    // Simulator 2024 from the game's install review (Library), with his permission. Named as he asks, with its licence.
-    const toneGame = data.games.find((game) => game.toneMapper);
-    // Its shaders prepared for an older version of the sim (MSFS 2024 updated since): said on the card, with a button.
-    const toneStale = toneGame?.toneMapper === 'optishade' && toneGame.toneMapperStale;
-    const toneActions = data.games.filter((game) => game.toneMapper).slice(0, 1).map((game) => (game.toneMapper === 'optishade'
-      ? `${toneStale ? `<button class="button primary" data-action="tonemapper-prepare" data-id="${escapeHtml(game.id)}">${th('Prepare shaders again')}</button>` : ''}<button class="button secondary" data-action="addon-change" data-id="${escapeHtml(game.id)}" data-addon="toneMapper" data-include="0">${th('Remove')}</button>`
-      : `<button class="button primary" data-action="addon-change" data-id="${escapeHtml(game.id)}" data-addon="toneMapper" data-include="1">${th('Install')}</button>`)).join('');
-    const toneMapper = cardShell({ kind: 'component-addon', icon: '◐', label: toneStale ? t('Shaders out of date') : toneGame?.toneMapper === 'optishade' ? t('Installed') : t('Available'), tone: toneStale ? 'warn' : toneGame?.toneMapper === 'optishade' ? 'good' : 'neutral', title: 'FS24 Native Tonemapper', by: 'Lupo', what: t('Natural eye, film looks and HDR10 for Microsoft Flight Simulator 2024, controlled from its EFB tablet app. OptiShade downloads the author\'s official release and prepares its shaders. Free, and not part of OptiShade.'), note: toneGame ? '' : t('Install OptiShade in Microsoft Flight Simulator 2024 first.'), version: data.toneMapper?.version || '–', space: t('In the game folder'), actions: toneActions, notice: toneStale ? t('Microsoft Flight Simulator 2024 has updated since its shaders were prepared. Prepare them again so it keeps working.') : '' });
-    const cards = [
-      includedCard(core['upscaling-runtime']), includedCard(core['effects-runtime']), card('neural'),
-      card('optimfg'), card('upscalers'), card('nvidia'),
-      card('dlssg'), card('glassFix'), card('atmosphere'), toneMapper, unannounced,
-    ].join('');
-    const have = data.store.filter((item) => item.state !== 'missing' && item.state !== 'problem');
+    const games = installedGames(data);
+    const game = chosenGame(data, gameId);
+    const view = { busy, game, picks };
+    const off = busy ? 'disabled' : '';
+    const cards = [includedCard(data, core['upscaling-runtime'], view), includedCard(data, core['effects-runtime'], view, 'imageEffects')];
+    // X-Plane's own part, only shown for X-Plane.
+    const xplane = Boolean(game && (game.xplane || game.offers.xplane));
+    if (xplane) cards.push(includedCard(data, { icon: '✈', name: libraryName('xplane'), what: t('Adds a small plugin to X-Plane\'s {folder} folder. It only reads the camera and the aircraft\'s position, and lets Fusion Engine read X-Plane\'s depth, so neural rendering and frame generation use X-Plane\'s real depth and motion. The menu\'s Performance page can turn that off, and has DLAA (experimental).', { folder: 'Resources/plugins' }) }, view, 'xplane'));
+    // What the chosen game can have first; what it can't is last.
+    const shown = ORDER.filter((id) => here[id]);
+    const fits = (id) => { const state = inGame(data, game, id); return !state || state.on || state.can; };
+    for (const id of [...shown.filter(fits), ...shown.filter((id) => !fits(id))]) cards.push(storeCard(data, here[id], view));
+    cards.push(cardShell({ kind: 'component-unannounced', icon: '?', label: t('Coming later'), tone: 'neutral', title: t('Unannounced component'), what: t('Something new for OptiShade is on the way. Details when it\'s ready.'), pc: '–', here: '–', note: t('Nothing to do yet') }));
+
+    const states = game ? ORDER.filter((id) => id === 'imageEffects' || (id === 'xplane' ? xplane : here[id])).map((id) => [id, inGame(data, game, id)]) : [];
+    const possible = states.filter(([, state]) => state.on || state.can);
+    const open = states.filter(([, state]) => state.can && !state.elsewhere).length;
+    const picker = games.length
+      ? `<select id="componentGame" class="select-control" ${off}>${game ? '' : `<option value="" selected>${th('Choose a game…')}</option>`}${games.map((item) => `<option value="${escapeHtml(item.id)}" ${item.id === game?.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}</select>`
+      : `<button class="button primary" data-page="library">${th('Library')}</button>`;
+    const text = !games.length ? [t('No games with OptiShade yet'), t('Install OptiShade in a game from the Library first. Then choose it here.')]
+      : !game ? [t('Choose a game first'), t('You then see what it has, and can install or remove components in it.')]
+        : [t('{count} of {total} components are in {game}', { count: possible.filter(([, state]) => state.on).length, total: possible.length, game: game.name }), t('Tick several to install or remove them together. You see every file before anything changes.')];
+    const bar = `<section class="component-game surface-card ${game ? '' : 'is-asking'}"><div class="component-game-pick"><label for="componentGame">${th('Which game?')}</label>${games.length ? `<span class="select-wrap">${picker}</span>` : picker}</div>
+        <div class="component-game-text"><strong>${escapeHtml(text[0])}</strong><small>${escapeHtml(text[1])}</small></div>
+        ${open ? `<button class="button secondary" data-action="component-tick-all" ${off}>${th('Tick all not installed')}</button>` : ''}</section>`;
+
+    const ticked = pickedParts(data, gameId, picks);
+    const both = ticked.install.length + ticked.remove.length;
+    const run = game && both ? `<div class="component-picked surface-card" role="status"><strong>${th('{count} ticked', { count: both })}</strong><div class="component-head-actions"><button class="button secondary" data-action="component-tick-none" ${off}>${th('Untick all')}</button>${ticked.remove.length ? `<button class="button secondary" data-action="component-picked-remove" ${off}>${th('Remove {count} from {game}', { count: ticked.remove.length, game: escapeHtml(game.name) })}</button>` : ''}${ticked.install.length ? `<button class="button primary" data-action="component-picked-install" ${off}>${th('Install {count} in {game}', { count: ticked.install.length, game: escapeHtml(game.name) })}</button>` : ''}</div></div>` : '';
+
+    const have = store.filter((item) => item.state !== 'missing' && item.state !== 'problem');
     // Everything not on this PC yet that can be downloaded here. (Effect packs are on the Image Effects page.)
-    const missing = data.store.filter((item) => (item.state === 'missing' || item.state === 'problem') && item.downloadable !== false).length;
-    const newer = data.store.filter((item) => item.state === 'update');
-    const used = data.store.reduce((sum, item) => sum + (item.bytes || 0) + (item.oldBytes || 0), 0);
-    const head = `<div class="effects-toolbar included-head"><div><strong>${th('{have} of {total} ready on this PC', { have: have.length, total: data.store.length })}</strong><small>${used ? `${th('{size} used.', { size: size(used) })} ` : ''}${th('Download once, use in every game. Add one to a game from that game\'s page.')}</small></div>
-        <div class="component-head-actions">${missing ? `<button class="button primary" data-action="component-download-all" ${busy ? 'disabled' : ''}>${thn('Download {count} missing', 'Download all {count} missing', missing, { count: missing })}</button>` : ''}${newer.length ? `<button class="button primary" data-action="component-update-all" ${busy ? 'disabled' : ''}>${newer.length === 1 ? th('Update {name}', { name: escapeHtml(libraryName(newer[0].id)) }) : th('Update all {count}', { count: newer.length })}</button>` : ''}<button class="button secondary" data-page="library">${th('Library')}</button></div></div>`;
-    return `${head}
-      <section class="component-grid real-components">${cards}</section>
-      <aside class="notice-card"><span class="notice-icon">ⓘ</span><div><strong>${th('Downloads and games are separate')}</strong><p>${th('Downloading, updating or removing something here never changes a game. A game gets its own copy when you add it, and anything missing is downloaded then. Nothing runs in the background.')}</p></div></aside>`;
+    const missing = store.filter((item) => (item.state === 'missing' || item.state === 'problem') && item.downloadable !== false).length;
+    const newer = store.filter((item) => item.state === 'update');
+    const used = store.reduce((sum, item) => sum + (item.bytes || 0) + (item.oldBytes || 0), 0);
+    const pc = `<div class="effects-toolbar included-head"><div><strong>${th('{have} of {total} ready on this PC', { have: have.length, total: store.length })}</strong><small>${used ? th('{size} used.', { size: size(used) }) : ''}</small></div>
+        <div class="component-head-actions">${missing ? `<button class="button secondary" data-action="component-download-all" ${off}>${thn('Download {count} missing', 'Download all {count} missing', missing, { count: missing })}</button>` : ''}${newer.length ? `<button class="button primary" data-action="component-update-all" ${off}>${newer.length === 1 ? th('Update {name}', { name: escapeHtml(libraryName(newer[0].id)) }) : th('Update all {count}', { count: newer.length })}</button>` : ''}</div></div>`;
+    return `${bar}${pc}
+      <section class="component-grid real-components">${cards.join('')}</section>${run}
+      <aside class="notice-card"><span class="notice-icon">ⓘ</span><div><strong>${th('Downloaded and installed are two things')}</strong><p>${th('Downloading puts one copy on this PC. A game only uses it once it\'s installed in that game. Deleting a download never changes a game.')}</p></div></aside>`;
   }
 
   // What one of your own add-ons is, as a sentence.
@@ -183,37 +293,15 @@
     const game = data.games.find((item) => item.id === gameId);
     if (!game) return `<div class="empty-state compact is-loading"><span>◈</span><h3>${th('Reading components…')}</h3></div>`;
     const id = escapeHtml(game.id);
-    const full = game.mode === 'full';
-    const addon = (name) => data.addons.find((item) => item.id === name);
-    const behind = (name) => Boolean(game[name] && addon(name)?.latest && game.versions?.[name] && compareVersions(addon(name).latest, game.versions[name]) > 0);
-    const vr = game.offers.headset?.state === 'available' || game.headset;
-    const optimfgText = [
-      game.offers.optimfg?.builtIn === true ? game.offers.optimfg.reason : t('Multi Frame Generation, set on the Performance page in game.'),
-      vr ? t('Includes VR (experimental): your look, neural rendering and frame generation in your headset.') : '',
-      vr && game.headsetLog ? t('Last VR session: {details}.', { details: [game.headsetLog.runtime, game.headsetLog.graphics, game.headsetLog.look, game.headsetLog.frames].filter(Boolean).join(' · ') }) : '',
-    ].filter(Boolean).join(' ');
-    const parts = [
-      full && { id: 'imageEffects', name: t('Image Effects'), text: t('Looks, effect packs and the Look editor. GlassFix, AtmosphereMod and part of neural rendering run inside it, so they pause while it\'s off.'), on: game.imageEffects, offer: { state: 'available' } },
-      { id: 'dlss5', name: t('Neural rendering model'), text: t('DLSS 5 neural rendering for your card. Off until you turn it on in the menu.'), on: game.dlss5, offer: game.offers.neural },
-      { id: 'optimfg', name: t('OptiMFG frame generation'), text: optimfgText, on: game.optimfg, offer: game.offers.optimfg },
-      { id: 'nvidia', name: t('NVIDIA\'s newest DLSS files'), text: t('Used in place of the game\'s older ones. The game\'s own files aren\'t touched.'), on: game.nvidia, offer: game.offers.nvidia },
-      full && { id: 'upscalers', name: t('XeSS and FSR files'), text: t('The newest from Intel and AMD. OptiMFG needs them to use XeSS.'), on: game.upscalers, offer: { state: 'available' } },
-      (game.xplane || game.offers.xplane) && { id: 'xplane', name: t('X-Plane depth and motion'), text: t('Adds a small plugin to X-Plane\'s {folder} folder. It only reads the camera and the aircraft\'s position, and lets Fusion Engine read X-Plane\'s depth, so neural rendering and frame generation use X-Plane\'s real depth and motion. The menu\'s Performance page can turn that off, and has DLAA (experimental).', { folder: 'Resources/plugins' }), on: game.xplane, offer: game.offers.xplane },
-      addon('glassFix') && game.offers.glassFix?.state !== 'unavailable' && { id: 'glassFix', name: t('GlassFix by IFreemz'), text: addon('glassFix').what, on: game.glassFix, offer: game.offers.glassFix, needsEffects: true, update: behind('glassFix') ? addon('glassFix').latest : null },
-      addon('atmosphere') && game.offers.atmosphere?.state !== 'unavailable' && { id: 'atmosphere', name: t('AtmosphereMod by tomwhoca'), text: addon('atmosphere').what, on: game.atmosphere, offer: game.offers.atmosphere, needsEffects: true, update: behind('atmosphere') ? addon('atmosphere').latest : null },
-    ].filter(Boolean);
-    const yours = game.sharedEffects ? [] : (data.ownAddons || []).filter((item) => item.bitness === game.bitness);
-    for (const item of yours) parts.push({ id: `own:${item.file}`, name: item.file, text: ownAddonText(item), on: (game.ownAddons || []).some((name) => name.toLowerCase() === item.file.toLowerCase()), own: item.file, offer: { state: 'available' }, needsEffects: true });
-    const rows = parts.map((part) => {
-      let action;
-      if (part.own && (part.on || game.imageEffects)) action = `<button class="button ${part.on ? 'secondary' : 'primary'}" data-action="own-addon-change" data-id="${id}" data-file="${escapeHtml(part.own)}" data-include="${part.on ? 0 : 1}">${part.on ? th('Remove') : th('Add')}</button>`;
-      else if (part.on) action = `${part.update ? `<button class="button primary" data-action="addon-change" data-id="${id}" data-addon="${part.id}" data-include="1">${th('Update to {version}', { version: escapeHtml(part.update) })}</button>` : ''}<button class="button secondary" data-action="addon-change" data-id="${id}" data-addon="${part.id}" data-include="0">${th('Remove')}</button>`;
-      else if (part.offer?.state !== 'available') action = `<small class="component-note">${escapeHtml(part.offer?.reason || t('Not available for this game.'))}</small>`;
-      else if (part.needsEffects && !game.imageEffects) action = `<small class="component-note">${th('Needs Image Effects.')}</small>`;
-      else action = `<button class="button primary" data-action="addon-change" data-id="${id}" data-addon="${part.id}" data-include="1">${th('Add')}</button>`;
-      return `<div class="update-row part-row"><div><strong>${escapeHtml(part.name)}</strong><small>${escapeHtml(part.text)}</small></div>${badge(part.on ? t('In this game') : t('Not added'), part.on ? 'success' : 'neutral')}<div class="update-row-actions">${action}</div></div>`;
-    }).join('');
-    return `<article class="surface-card"><div class="surface-head"><div><h3>${th('Components')}</h3><p>${th('Add or remove each one on its own. You see what changes first.')}</p></div>${game.sharedEffects ? '' : `<button class="button secondary" data-action="own-addon-import" data-id="${id}">${th('Add your own add-on…')}</button>`}</div><div class="update-rows">${rows}</div></article>`;
+    const row = (name, text, tag = '', tone = '') => `<div class="update-row part-row"><div><strong>${escapeHtml(name)}</strong><small>${escapeHtml(text)}</small></div>${tag ? badge(tag, tone) : ''}</div>`;
+    const about = Object.fromEntries(data.core.map((item) => [item.id, item.what]));
+    const vr = game.headset ? [t('Includes VR (experimental): your look, neural rendering and frame generation in your headset.'), game.headsetLog ? t('Last VR session: {details}.', { details: [game.headsetLog.runtime, game.headsetLog.graphics, game.headsetLog.look, game.headsetLog.frames].filter(Boolean).join(' · ') }) : ''].filter(Boolean).join(' ') : '';
+    const rows = [
+      game.mode === 'full' ? row('Fusion Engine', about['upscaling-runtime'] || '', t('In this game'), 'success') : '',
+      ...ORDER.map((part) => [part, inGame(data, game, part)]).filter(([, state]) => state.on || state.elsewhere).map(([part, state]) => row(libraryName(part), state.elsewhere ? state.why : part === 'imageEffects' ? about['effects-runtime'] || '' : LIBRARY[part] ? [t(LIBRARY[part].what), part === 'optimfg' ? vr : ''].filter(Boolean).join(' ') : '', state.elsewhere ? t('Detected') : state.update ? t('Update ready') : t('In this game'), state.update || !state.on ? 'warning' : 'success')),
+      ...(game.ownAddons || []).map((file) => row(file, t('Your own add-on'), t('In this game'), 'success')),
+    ].join('');
+    return `<article class="surface-card"><div class="surface-head"><div><h3>${th('In this game')}</h3><p>${th('Install, update and remove them on the Components page, all in one place.')}</p></div><div class="component-head-actions"><button class="button primary" data-action="components-for-game" data-id="${id}">${th('Change components')}</button><button class="button secondary" data-action="addons-for-game" data-id="${id}">${th('Your own add-ons')}</button></div></div><div class="update-rows">${rows}</div></article>`;
   }
 
   function offerLine(offer) {
@@ -266,6 +354,7 @@
       } else {
         const offer = game.offers[addon.id];
         const on = Boolean(game[addon.id]);
+        const found = on ? null : game.elsewhere?.[addon.id] || null;
         const id = escapeHtml(game.id);
         const have = game.versions?.[addon.id] || null;
         const behind = on && addon.latest && have && compareVersions(addon.latest, have) > 0;
@@ -280,8 +369,13 @@
           state = N_('Installed');
           tone = 'success';
           action = `<button class="button secondary" data-action="addon-change" data-id="${id}" data-addon="${escapeHtml(addon.id)}" data-include="0">${th('Remove')}</button>`;
+        } else if (found && !(found.offer && offer?.state === 'available')) {
+          state = N_('Detected');
+          tone = found.works ? 'success' : 'warning';
+          reason = found.text;
         } else if (offer?.state === 'available') {
-          state = N_('Available');
+          state = found ? N_('Detected') : N_('Available');
+          if (found) { tone = found.works ? 'success' : 'warning'; reason = found.text; }
           action = `<button class="button primary" data-action="addon-change" data-id="${id}" data-addon="${escapeHtml(addon.id)}" data-include="1">${th('Add to {game}', { game: escapeHtml(game.name) })}</button>`;
           if (['glassFix', 'atmosphere'].includes(addon.id) && !game.imageEffects) {
             action = `<button class="button secondary" disabled>${th('Needs Image Effects')}</button>`;
@@ -319,7 +413,7 @@
           <h3>FS24 Native Tonemapper <span class="addon-by">${th('by {author}', { author: 'Lupo' })}</span></h3>
           <p>${th('Natural eye, film looks and HDR10 for Microsoft Flight Simulator 2024, controlled from its EFB tablet app. OptiShade downloads the author\'s official release and prepares its shaders. Free, and not part of OptiShade.')}</p>
           <small class="addon-credit">FS24 Native Tonemapper by Lupo · github.com/SVitalini/FS24-Native-Tonemapper</small>
-          ${theirs ? `<p class="addon-reason">${th('You installed it yourself, so OptiShade leaves it alone.')}</p>` : ''}
+          ${theirs ? `<p class="addon-reason">${game.elsewhere?.toneMapper ? escapeHtml(game.elsewhere.toneMapper.text) : th('You installed it yourself, so OptiShade leaves it alone.')}</p>` : ''}
           ${stale ? `<p class="addon-reason">${th('Microsoft Flight Simulator 2024 has updated since its shaders were prepared. Prepare them again so it keeps working.')}</p>` : ''}
           <div class="addon-card-footer"><span class="addon-state ${tone === 'success' ? 'enabled' : ''}"><i></i>${escapeHtml(state)}</span>${action}</div>
         </article>`;
@@ -336,5 +430,5 @@
       <aside class="notice-card"><span class="notice-icon">ⓘ</span><div><strong>${th('You see every change first')}</strong><p>${th('Adding or removing an add-on shows you the exact files first, just like an install. OptiShade changes only those.')}</p></div></aside>`, gameId: game?.id || null };
   }
 
-  window.OptiShadeComponentsView = Object.freeze({ componentsPage, addonsPage, gameParts, removeText, libraryName, optionsOf });
+  window.OptiShadeComponentsView = Object.freeze({ componentsPage, addonsPage, gameParts, removeText, libraryName, optionsOf, chosenGame, inGame, installOptions, pickedParts, storeFor, ORDER });
 })();

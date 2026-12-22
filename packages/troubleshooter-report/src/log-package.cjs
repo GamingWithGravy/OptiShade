@@ -240,6 +240,23 @@ async function createLogPackage({ report, destination, description = '', include
       }
     }
 
+    // The RTX 20 and 30 frame generation package's own logs (the newest two): they say why the game's DLSS Frame
+    // Generation stayed off (another frame generation mod seen, GPU scheduling off, a driver too old, a load error).
+    for (const game of report.games) {
+      const folder = path.join(game.exeDir, 'OptiShade', 'Plugins', 'dlssg_sm86', 'logs');
+      const found = [];
+      for (const name of await fs.readdir(folder).catch(() => [])) {
+        const stat = await fs.stat(path.join(folder, name)).catch(() => null);
+        if (stat?.isFile()) found.push({ name, at: stat.mtimeMs });
+      }
+      for (const { name } of found.sort((a, b) => b.at - a.at).slice(0, 2)) {
+        const part = await tail(path.join(folder, name), LOG_BYTES);
+        if (!part) continue;
+        await write(`Logs/${safeName(game.name)}/RTX 20-30 frame generation - ${safeName(name)}.txt`, part.text);
+        logs += 1;
+      }
+    }
+
     // The depth pictures X-Plane's check saves (greys only, small).
     for (const game of report.games) {
       const folder = path.join(game.exeDir, 'OptiShade', 'XPlane');

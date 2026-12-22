@@ -33,9 +33,10 @@ const { isOptiShadeFile } = require('@optishade/pe-inspect');
 
 // Optional files the user may have put there themselves: theirs is kept and used.
 const KEEP_THEIRS = new Set(['nvidia-streamline']);
-// The neural rendering model the user chose for this card replaces one found there (another card's doesn't run). What
-// was there is kept, and put back when OptiShade is removed.
-const REPLACE_AND_RESTORE = new Set(['dlss5-file']);
+// The neural rendering model the user chose for this card replaces one found there (another card's doesn't run), and
+// NVIDIA's newer frame generation file replaces a game's older one beside the EXE on RTX 20 and 30 (OptiMFG). What was
+// there is kept, and put back when OptiShade is removed; the user isn't asked.
+const REPLACE_AND_RESTORE = new Set(['dlss5-file', 'game-dlssg']);
 const { allowGameWrites } = require('./folder-access.cjs');
 const { t } = require('@optishade/i18n');
 // Without these OptiShade can't start in the game: one that vanishes right after it was written undoes the install.

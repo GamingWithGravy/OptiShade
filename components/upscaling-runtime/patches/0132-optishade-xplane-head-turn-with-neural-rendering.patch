@@ -1,0 +1,192 @@
+diff --git a/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp b/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
+index e5d5246..816cced 100644
+--- a/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
++++ b/OptiScaler/inputs/NVNGX_DLSS_Dx12.cpp
+@@ -1133,7 +1133,11 @@ static NVSDK_NGX_Result TryEvaluateOptiFeature(ID3D12GraphicsCommandList* InCmdL
+     OptiShadeXPlane::Upscaler(InCmdList, InParameters, feature->DepthInverted());
+ 
+     // Prepare upscaling inputs
+-    UpscalerInputsDx12::UpscaleStart(InCmdList, InParameters, feature);
++    {
++        // OptiShade: only frame generation gets the head's turn in X-Plane's cockpit; the call is as it was after this
++        const OptiShadeXPlane::CockpitTurn cockpitTurn(InCmdList, InParameters, feature->DepthInverted());
++        UpscalerInputsDx12::UpscaleStart(InCmdList, InParameters, feature);
++    }
+     FSR3FG::SetUpscalerInputs(InCmdList, InParameters, feature);
+ 
+     // Evaluate the feature
+diff --git a/OptiScaler/misc/optishade_xplane.cpp b/OptiScaler/misc/optishade_xplane.cpp
+index c8034fd..41378a8 100644
+--- a/OptiScaler/misc/optishade_xplane.cpp
++++ b/OptiScaler/misc/optishade_xplane.cpp
+@@ -178,6 +178,8 @@ std::vector<std::pair<uint64_t, Live>> oldLives;
+ VkImage liveImage = VK_NULL_HANDLE;
+ OptiShadeXPlaneFrame current;
+ bool currentValid = false, feedWas = false, freshStart = true, inCockpit = false;
++TurnFollow turnFollow; // in the cockpit with neural rendering on
++uint64_t turnsGiven = 0;
+ // The frame whose depth and motion were given last (for the camera frame generation is told).
+ uint64_t givenNumber = ~0ull;
+ // OptiShade (only noted): the drawn camera's X-Plane frame against the one before, frame by frame.
+@@ -1213,7 +1215,7 @@ void CurrentFrame(bool asked, const Shot& shot)
+     // nothing at all the made frames smeared whenever the pilot looked around). Outside views keep depth and motion.
+     if (!now.external && !inCockpit)
+         Log("Inside the aircraft: X-Plane's depth stands aside (the windscreen hides the world's); frame generation gets "
+-            "the head's turn, or estimates with neural rendering on.");
++            "the head's turn (with neural rendering on, while you look around).");
+     if (now.external && inCockpit)
+         Log("Outside the aircraft: X-Plane's depth and motion are used again.");
+     inCockpit = !now.external;
+@@ -2124,9 +2126,10 @@ void OptiShadeXPlane::Present()
+     {
+         lastSaid = tick;
+         Log("Depth and motion given %llu times, missed %llu, jumps %llu; jitter: %s, %llu frames shifted, %zu pipelines "
+-            "with a fixed viewport. Drawn camera: %llu frames in step, %llu the same frame again, %llu a frame skipped.",
++            "with a fixed viewport. Drawn camera: %llu frames in step, %llu the same frame again, %llu a frame skipped. "
++            "Cockpit with neural rendering: head's turn given %llu times.",
+             given, missed, jumps, jitterText.c_str(), shiftedFrames, fixedViewport.size(), drawnInStep, drawnRepeated,
+-            drawnSkipped);
++            drawnSkipped, turnsGiven);
+     }
+     char reading[512];
+     if (OptiShadeXPlaneMotion::Reading(reading, sizeof(reading)))
+@@ -2231,8 +2234,8 @@ std::string OptiShadeXPlane::FeedText()
+ {
+     std::scoped_lock guard(lock);
+     if (feedText == "In use" && inCockpit)
+-        return "In use. In the cockpit, frame generation follows your head's turn only (estimates with neural rendering "
+-               "on): X-Plane's windscreen hides the world's depth";
++        return "In use. In the cockpit, frame generation follows your head's turn only (with neural rendering on, "
++               "while you look around): X-Plane's windscreen hides the world's depth";
+     return feedText;
+ }
+ 
+@@ -2346,3 +2349,67 @@ void OptiShadeXPlane::Upscaler(ID3D12GraphicsCommandList* commands, NVSDK_NGX_Pa
+     if (jumped)
+         parameters->Set(NVSDK_NGX_Parameter_Reset, 1);
+ }
++
++OptiShadeXPlane::CockpitTurn::CockpitTurn(ID3D12GraphicsCommandList* commands, NVSDK_NGX_Parameter* parameters,
++                                          bool inverted)
++{
++    if (!Wanted() || commands == nullptr || parameters == nullptr ||
++        !Config::Instance()->FGEnabled.value_or_default())
++        return;
++    const auto resource = [&](const char* name)
++    {
++        ID3D12Resource* r = nullptr;
++        if (parameters->Get(name, &r) != NVSDK_NGX_Result_Success || r == nullptr)
++            parameters->Get(name, (void**) &r);
++        return r;
++    };
++    ID3D12Resource* const oldDepth = resource(NVSDK_NGX_Parameter_Depth);
++    ID3D12Resource* const oldMotion = resource(NVSDK_NGX_Parameter_MotionVectors);
++    if (oldDepth == nullptr || oldMotion == nullptr)
++        return;
++    {
++        std::scoped_lock guard(lock);
++        const auto description = oldDepth->GetDesc();
++        if (!currentValid || !current.inside || description.Width != current.width ||
++            description.Height != current.height)
++        {
++            turnFollow.on = false;
++            return;
++        }
++        // Another seat or view: no turn to follow, the estimate stays. A still head keeps it too: it follows the world
++        // through the glass, which the head's turn alone doesn't.
++        if (current.jumped || !turnFollow.Take(TurnPixels(current.before, current.now,
++                                                           std::clamp(current.near_, 0, NEARS - 1), current.width,
++                                                           current.height)))
++            return;
++    }
++    if (parameters->Get(NVSDK_NGX_Parameter_MV_Scale_X, &scaleXWas) != NVSDK_NGX_Result_Success)
++        scaleXWas = 1.0f;
++    if (parameters->Get(NVSDK_NGX_Parameter_MV_Scale_Y, &scaleYWas) != NVSDK_NGX_Result_Success)
++        scaleYWas = 1.0f;
++    ID3D12Resource *depth = nullptr, *motion = nullptr;
++    uint32_t width = 0, height = 0;
++    bool jumped = false;
++    if (!Inputs(commands, inverted, &depth, &motion, width, height, jumped))
++        return;
++    depthWas = oldDepth;
++    motionWas = oldMotion;
++    changed = parameters;
++    parameters->Set(NVSDK_NGX_Parameter_Depth, depth);
++    parameters->Set(NVSDK_NGX_Parameter_MotionVectors, motion);
++    parameters->Set(NVSDK_NGX_Parameter_MV_Scale_X, 1.0f);
++    parameters->Set(NVSDK_NGX_Parameter_MV_Scale_Y, 1.0f);
++    std::scoped_lock guard(lock);
++    if (++turnsGiven == 1)
++        Log("In the cockpit with neural rendering on: frame generation follows the head's turn while you look around.");
++}
++
++OptiShadeXPlane::CockpitTurn::~CockpitTurn()
++{
++    if (changed == nullptr)
++        return;
++    changed->Set(NVSDK_NGX_Parameter_Depth, depthWas);
++    changed->Set(NVSDK_NGX_Parameter_MotionVectors, motionWas);
++    changed->Set(NVSDK_NGX_Parameter_MV_Scale_X, scaleXWas);
++    changed->Set(NVSDK_NGX_Parameter_MV_Scale_Y, scaleYWas);
++}
+diff --git a/OptiScaler/misc/optishade_xplane.h b/OptiScaler/misc/optishade_xplane.h
+index 07aa808..7dde0c7 100644
+--- a/OptiScaler/misc/optishade_xplane.h
++++ b/OptiScaler/misc/optishade_xplane.h
+@@ -40,6 +40,22 @@ bool Inputs(ID3D12GraphicsCommandList* commands, bool inverted, ID3D12Resource**
+             uint32_t& width, uint32_t& height, bool& jumped);
+ // In place of an upscaler call's own depth and motion, where they are the picture's size.
+ void Upscaler(ID3D12GraphicsCommandList* commands, NVSDK_NGX_Parameter* parameters, bool inverted);
++// In the cockpit, while the pilot looks around: the head's turn in place of the neural feed's estimate, for frame
++// generation only. Taken before frame generation reads the call and put back when this goes, so DLSS and neural
++// rendering get the call as it was made.
++class CockpitTurn
++{
++  public:
++    CockpitTurn(ID3D12GraphicsCommandList* commands, NVSDK_NGX_Parameter* parameters, bool inverted);
++    ~CockpitTurn();
++    CockpitTurn(const CockpitTurn&) = delete;
++    CockpitTurn& operator=(const CockpitTurn&) = delete;
++
++  private:
++    NVSDK_NGX_Parameter* changed = nullptr;
++    ID3D12Resource *depthWas = nullptr, *motionWas = nullptr;
++    float scaleXWas = 1.0f, scaleYWas = 1.0f;
++};
+ // DLAA is wanted here: the neural feed must run DLSS on X-Plane's picture (it can't pass the picture straight through).
+ bool JitterWanted();
+ // X-Plane's own camera of the frame whose depth and motion were given last, for frame generation: where it is and which
+diff --git a/OptiScaler/misc/optishade_xplane_camera.h b/OptiScaler/misc/optishade_xplane_camera.h
+index e7220b5..8a449df 100644
+--- a/OptiScaler/misc/optishade_xplane_camera.h
++++ b/OptiScaler/misc/optishade_xplane_camera.h
+@@ -152,4 +152,29 @@ bool At(int which, uint32_t sequence, Camera& out);
+ // lag: entries after (or before) the frame's own.
+ bool PoseOf(const Shot& shot, int source, int lag, Pose& out);
+ bool Moved(const Shot& shot, int entries);
++// How far the pilot's head turn moved the middle of the picture, in pixels, from one frame to the next.
++inline double TurnPixels(const Pose& before, const Pose& now, int part, uint32_t width, uint32_t height)
++{
++    const Move m = Then(before.part[part], Back(now.part[part]));
++    const double z = m.r[8]; // where the middle of the picture was, seen from the head as it was
++    if (z <= 1e-3)
++        return 1e9; // behind: a very large turn
++    return std::hypot(m.r[2] / z * before.projection[0] * width * 0.5, m.r[5] / z * before.projection[5] * height * 0.5);
++}
++
++// Whether frame generation follows the head's turn: from a clear turn until the head is nearly still again. In between
++// it stays as it is, so the choice doesn't go back and forth from frame to frame.
++struct TurnFollow
++{
++    static constexpr double START = 4.0, STOP = 2.0; // pixels a frame
++    bool on = false;
++    bool Take(double pixels)
++    {
++        if (pixels >= START)
++            on = true;
++        else if (!(pixels >= STOP))
++            on = false;
++        return on;
++    }
++};
+ } // namespace OptiShadeXPlaneCamera

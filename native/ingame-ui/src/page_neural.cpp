@@ -454,6 +454,8 @@ namespace optishade
 						ui::note(format(one ? tr("Model at %d%% of your setting with one pass, to make room.") : tr("Model at %d%% of your setting, to make room."), share).c_str());
 					else if (one)
 						ui::note(tr("Model with one pass, to make room."));
+					if (const int held = link.get_int("nr.memHeld"); held > 0 && !one)
+						ui::note(format(tr("Passes held at %d: there isn't graphics memory for more."), held).c_str());
 					if (link.get_bool("nr.memSpent"))
 						ui::note(tr("The model can't free any more. Lower the game's texture setting or resolution, or turn off frame generation."));
 				}

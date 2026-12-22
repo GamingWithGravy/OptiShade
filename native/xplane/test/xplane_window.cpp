@@ -4,6 +4,7 @@
 //
 //   X-Plane.exe <frames> [pass|dynamic] [plain|reversed] [msaa] [fly] [big] [noplugin] [shot]   (shot: screen.bmp near the end)
 //   fly: from the cockpit of an aircraft that flies and turns; big: 2560x1440. truth.txt gets the real motion at nine places.
+//   scene: the picture shows the scene, with fine detail (else plain grey); look: from frame 1200 the pilot looks around quickly (5 degrees a frame at most), once the camera check has passed
 //   msaa: 8 samples with a stencil and no shaders, drawn as small clears, as dynamic rendering does in X-Plane
 #define VK_USE_PLATFORM_WIN32_KHR
 #define VK_NO_PROTOTYPES
@@ -76,6 +77,8 @@ namespace
 		bool inside = false;
 	};
 
+	double lookFactor = 1.0;
+
 	View view_at(int frame, bool fly)
 	{
 		const double t = frame * 0.02;
@@ -96,7 +99,7 @@ namespace
 		const double radius = 60.0 / 0.25;
 		v.aircraft = looking({ -radius * std::cos(v.aircraftHeading) + radius, 40.0 + 2.0 * std::sin(t * 0.5), -radius * std::sin(v.aircraftHeading) }, v.aircraftPitch, v.aircraftHeading, v.aircraftRoll);
 		v.head = { -0.3, 0.6, -1.0 };
-		v.headHeading = 0.35 * std::sin(t * 1.3);
+		v.headHeading = 0.35 * std::sin(t * 1.3 + 1.3 * (lookFactor - 1.0) * std::fmax(0.0, t - 24.0));
 		v.headPitch = -0.2 + 0.1 * std::sin(t * 0.8);
 		const Frame head = looking(v.head, v.headPitch, v.headHeading, 0.0);
 		v.eye.place = v.aircraft.from(v.head);
@@ -204,7 +207,7 @@ namespace
 int main(int argc, char **argv)
 {
 	const int frames = argc > 1 ? std::atoi(argv[1]) : 600;
-	bool dynamic = false, reversed = true, plugin = true, shot = false, msaa = false, fly = false, fsr = false;
+	bool dynamic = false, reversed = true, plugin = true, shot = false, msaa = false, fly = false, fsr = false, scene = false;
 	for (int i = 2; i < argc; ++i)
 	{
 		if (!std::strcmp(argv[i], "dynamic")) dynamic = true;
@@ -212,6 +215,8 @@ int main(int argc, char **argv)
 		if (!std::strcmp(argv[i], "noplugin")) plugin = false;
 		if (!std::strcmp(argv[i], "shot")) shot = true;
 		if (!std::strcmp(argv[i], "fly")) fly = true;
+		if (!std::strcmp(argv[i], "scene")) scene = true;
+		if (!std::strcmp(argv[i], "look")) lookFactor = 8.0;
 		if (!std::strcmp(argv[i], "outside")) SetEnvironmentVariableW(L"OPTISHADE_TEST_OUTSIDE", L"1");
 		if (!std::strcmp(argv[i], "big")) { W = 2560; H = 1440; }
 		if (!std::strcmp(argv[i], "msaa")) msaa = dynamic = true;
@@ -391,7 +396,7 @@ int main(int argc, char **argv)
 	float *pixels = nullptr;
 	{
 		VkBufferCreateInfo info = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO };
-		info.size = W * H * 4;
+		info.size = W * H * 8; // depth, then the picture
 		info.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
 		check(vk.CreateBuffer(device, &info, nullptr, &buffer), "CreateBuffer");
 		VkMemoryRequirements need = {};
@@ -579,6 +584,28 @@ int main(int argc, char **argv)
 				const double distance = t / length; // along the camera's direction
 				const double value = t <= 0.0 || distance > 20000.0 ? 0.0 : NEAR_PLANE / distance;
 				pixels[y * W + x] = float(reversed ? value : 1.0 - value);
+				if (!scene)
+					continue;
+				// Lines and small marks: on the aircraft where they are on it, on the ground and the spheres in the world.
+				const Vec d = ray(x + 0.5, y + 0.5, length);
+				double r = 0.45, g = 0.6, b = 0.8;
+				if (t > 0.0)
+				{
+					Vec p = { v.eye.place.x + d.x * t, v.eye.place.y + d.y * t, v.eye.place.z + d.z * t };
+					if (own)
+						p = v.aircraft.to(p);
+					const double cell = own ? 0.05 : 4.0, u = p.x / cell, w = (own ? p.y + p.z : p.z) / cell;
+					const double iu = std::floor(u), iw = std::floor(w), fu = u - iu, fw = w - iw;
+					const unsigned mark = static_cast<unsigned>(static_cast<int>(iu) * 73856093 ^ static_cast<int>(iw) * 19349663) >> 3;
+					const bool line = fu < 0.06 || fw < 0.06, dot = std::hypot(fu - 0.5, fw - 0.5) < 0.12 + 0.05 * (mark % 4);
+					r = g = b = own ? 0.12 : 0.55;
+					if (line)
+						r = g = b = own ? 0.4 : 0.8;
+					else if (dot)
+						r = mark & 1 ? 0.9 : 0.2, g = mark & 2 ? 0.9 : 0.3, b = mark & 4 ? 0.9 : 0.2;
+				}
+				const auto byte = [](double value) { return static_cast<uint32_t>(value * 255.0); };
+				reinterpret_cast<uint32_t *>(pixels)[W * H + y * W + x] = byte(b) | byte(g) << 8 | byte(r) << 16 | 0xff000000u;
 			}
 		});
 		// The real motion, from where each of nine points is to where it was.
@@ -725,6 +752,14 @@ int main(int argc, char **argv)
 		VkClearColorValue grey = { { 0.2f + 0.1f * float(std::sin(frame * 0.05)), 0.3f, 0.4f, 1.0f } };
 		const VkImageSubresourceRange all = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
 		vk.CmdClearColorImage(commands, backs[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &grey, 1, &all);
+		if (scene)
+		{
+			VkBufferImageCopy copy = {};
+			copy.bufferOffset = VkDeviceSize(W) * H * 4;
+			copy.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+			copy.imageExtent = { W, H, 1 };
+			vk.CmdCopyBufferToImage(commands, buffer, backs[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+		}
 		barrier(backs[index], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
 		check(vk.EndCommandBuffer(commands), "EndCommandBuffer");
 		const VkPipelineStageFlags stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;

@@ -144,7 +144,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID)
 		reshade::register_event<reshade::addon_event::reshade_screenshot>(&on_screenshot);
 		reshade::register_event<reshade::addon_event::reshade_present>(&on_present);
 		reshade::register_event<reshade::addon_event::destroy_swapchain>([](reshade::api::swapchain *, bool) { bridge::drop_early_views(); });
-		reshade::register_event<reshade::addon_event::destroy_effect_runtime>([](reshade::api::effect_runtime *runtime) { if (!is_extra_view(runtime)) bridge::drop_early_views(); });
+		reshade::register_event<reshade::addon_event::destroy_effect_runtime>([](reshade::api::effect_runtime *runtime) { bridge::forget_runtime(runtime); if (!is_extra_view(runtime)) bridge::drop_early_views(); });
 #ifdef OPTISHADE_HARNESS
 		harness::start(g_menu, g_host);
 #endif

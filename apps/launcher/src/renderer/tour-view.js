@@ -156,7 +156,7 @@
     {
       id: 'tab-parts', game: 'installed', tab: 'parts', target: '#pageView .os-tab-body',
       title: N_('Components'),
-      text: N_('The parts in this game. Add or remove one any time, and you\'ll see the review first.'),
+      text: N_('The parts in this game. Press Change components to add or remove some, and you\'ll see the review first.'),
       when: (s) => Boolean(s.installedId),
     },
     {
@@ -210,8 +210,8 @@
     },
     {
       id: 'driver', page: 'nvidia', target: '[data-page="nvidia"].os-rail-stop', area: '#pageView',
-      title: N_('Driver settings'),
-      text: N_('NVIDIA cards only: DLSS presets, a frame limit and power settings for each game, saved in NVIDIA\'s own driver. Anything you change can be undone.'),
+      title: N_('Your graphics card'),
+      text: N_('Options for the card in this PC. NVIDIA: DLSS presets, a frame limit and power settings for each game, saved in NVIDIA\'s own driver. AMD and Intel: the upscaler OptiShade uses and what the game sees. Anything you change can be undone.'),
     },
     {
       id: 'settings', page: 'settings', target: '[data-page="settings"].os-rail-stop', area: '#pageView',
@@ -219,7 +219,7 @@
       text: N_('How the launcher looks, which page it opens on, update checks, and removing OptiShade from every game. You can take this tour again from here.'),
     },
     {
-      id: 'performance', page: 'performance', target: '[data-page="performance"].os-rail-stop', area: '#pageView',
+      id: 'performance', when: (s) => s.neuralPages !== false, page: 'performance', target: '[data-page="performance"].os-rail-stop', area: '#pageView',
       title: N_('Performance'),
       text: N_('Find the best neural rendering settings for your PC. You start the benchmark in the game, once you\'re flying; here you see each game\'s last result.'),
     },

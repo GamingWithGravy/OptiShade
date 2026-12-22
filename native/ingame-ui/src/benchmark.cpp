@@ -195,7 +195,12 @@ namespace optishade::bench
 			{
 				link.set("nr.passes", b.passes);
 				if (!link.get("nr.scale").empty())
-					link.set("nr.scale", b.scale);
+				{
+					if (b.scaleAuto)
+						link.set("nr.scaleAuto", 1);
+					else
+						link.set("nr.scale", b.scale);
+				}
 				if (!b.half.empty())
 					link.set("nr.halfRate", b.half);
 				if (!b.before.empty())
@@ -553,6 +558,7 @@ namespace optishade::bench
 			b.enabled = link->get_bool("nr.enabled");
 			b.passes = link->get_int("nr.passes", 1);
 			b.scale = link->get_float("nr.scale", 1.0f);
+			b.scaleAuto = link->get("nr.scaleAuto") == "1";
 			b.half = link->get("nr.halfRate");
 			b.before = link->get("nr.beforeUpscale");
 			b.turns = link->get("nr.turns");

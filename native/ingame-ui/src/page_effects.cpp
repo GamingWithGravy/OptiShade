@@ -176,6 +176,24 @@ namespace optishade
 		}
 	}
 
+	// Image Effects is in this game's OptiShade folder (it didn't start), or isn't: two different answers for the player.
+	bool effects_in_folder(const Menu &menu)
+	{
+		std::error_code error;
+		return std::filesystem::exists(menu.settings.folder / L"OptiShadeEffects64.dll", error) ||
+			std::filesystem::exists(menu.settings.folder / L"OptiShadeEffects32.dll", error);
+	}
+
+	void no_effects_card(const Menu &menu)
+	{
+		const bool there = effects_in_folder(menu);
+		ui::card("##noeffects", tr("Image Effects"), nullptr, [&] {
+			ui::note(there
+				? tr("Image Effects is installed in this game but didn't start this time, so your looks can't show yet. Restart the game. If it stays like this, send logs from the launcher's Help page.")
+				: tr("Image Effects isn't installed in this game. To add it, open the launcher, go to Library, tick Image Effects and press Update."));
+		});
+	}
+
 	void draw_effects(Menu &menu, Host &host)
 	{
 		ui::page_title(tr("Image effects"), tr("Choose a saved look or switch effects on and off. Open the Look editor to fine-tune."));
@@ -183,9 +201,7 @@ namespace optishade
 		Effects &effects = host.effects();
 		if (!effects.available())
 		{
-			ui::card("##noeffects", tr("Image Effects"), nullptr, [] {
-				ui::note(tr("Image Effects isn't installed in this game. To add it, open the launcher, go to Library, tick Image Effects and press Update."));
-			});
+			no_effects_card(menu);
 			return;
 		}
 		const std::filesystem::path looksFolder = looks_folder(menu, effects);

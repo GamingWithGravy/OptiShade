@@ -1,0 +1,50 @@
+diff --git a/source/d3d12/d3d12_command_queue.cpp b/source/d3d12/d3d12_command_queue.cpp
+index 2b5073e9..22b05f29 100644
+--- a/source/d3d12/d3d12_command_queue.cpp
++++ b/source/d3d12/d3d12_command_queue.cpp
+@@ -18,6 +18,11 @@ D3D12CommandQueue::D3D12CommandQueue(D3D12Device *device, ID3D12CommandQueue *or
+ 	// Explicitly add a reference to the device, to ensure it stays valid for the lifetime of this queue object
+ 	static_cast<D3D12Device *>(_device)->AddRef();
+ 
++	// OptiShade: remember this proxy on the original queue, the way the device does, so a swap chain made with the
++	// original queue (another layer in between handed it on unwrapped) still finds the effects runtime's queue.
++	D3D12CommandQueue *const command_queue_proxy = this;
++	_orig->SetPrivateData(__uuidof(D3D12CommandQueue), sizeof(command_queue_proxy), &command_queue_proxy);
++
+ #if RESHADE_ADDON
+ 	reshade::invoke_addon_event<reshade::addon_event::init_command_queue>(this);
+ #endif
+@@ -28,6 +33,9 @@ D3D12CommandQueue::~D3D12CommandQueue()
+ 	reshade::invoke_addon_event<reshade::addon_event::destroy_command_queue>(this);
+ #endif
+ 
++	// OptiShade: the original queue can outlive this proxy, so it must not keep pointing at it
++	_orig->SetPrivateData(__uuidof(D3D12CommandQueue), 0, nullptr);
++
+ 	// Release the device reference below at the end of 'D3D12CommandQueue::Release' rather than here, since the '~command_queue_impl' destructor still has to run with the device alive
+ }
+ 
+diff --git a/source/dxgi/dxgi.cpp b/source/dxgi/dxgi.cpp
+index 9d8657f6..5b571d1f 100644
+--- a/source/dxgi/dxgi.cpp
++++ b/source/dxgi/dxgi.cpp
+@@ -341,6 +341,19 @@ reshade::api::device_api query_device(IUnknown *&device, com_ptr<IUnknown> &devi
+ 			return reshade::api::device_api::d3d11;
+ 		}
+ 	}
++	// OptiShade: the same for a Direct3D 12 queue. A frame generation layer making the swap chain can pass the original
++	// queue on (Microsoft Flight Simulator 2020 with frame generation made by Fusion Engine), and the effects runtime
++	// then never started: no looks and no neural feed in that game.
++	if (com_ptr<ID3D12CommandQueue> command_queue_d3d12_orig;
++		SUCCEEDED(device->QueryInterface(&command_queue_d3d12_orig)))
++	{
++		if (com_ptr<D3D12CommandQueue> command_queue_d3d12 = get_private_pointer_d3dx<D3D12CommandQueue>(command_queue_d3d12_orig.get()))
++		{
++			reshade::log::message(reshade::log::level::info, "Swap chain made with the original Direct3D 12 queue: using its proxy queue.");
++			device_proxy = std::move(reinterpret_cast<com_ptr<IUnknown> &>(command_queue_d3d12));
++			return reshade::api::device_api::d3d12;
++		}
++	}
+ 
+ 	// Did not find a proxy device
+ 	return static_cast<reshade::api::device_api>(0);

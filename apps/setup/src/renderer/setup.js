@@ -155,6 +155,7 @@
         <h1>${state.result.updated ? th('OptiShade is updated') : th('OptiShade is installed')}</h1>
         <p>${thn('Version {version} · {count} files checked.', 'Version {version} · {count} files checked.', state.result.files, { version: escapeHtml(state.result.version) })}</p>
         ${state.replaced ? `<p class="note">${thn('The older OptiShade was replaced in {count} game(s). Install OptiShade {version} in them from the Library. Your looks are already there.', 'The older OptiShade was replaced in {count} game(s). Install OptiShade {version} in them from the Library. Your looks are already there.', state.replaced.games.filter((game) => game.status === 'replaced').length, { version: escapeHtml(state.result.version) })}</p>` : ''}
+        ${(state.result.skipped || []).length ? `<p class="note warn">${th('Your antivirus kept out {file}. OptiShade works without it: only Driver settings in OptiShade need it. To add it, allow it in your antivirus (with Microsoft Defender: Windows Security > Protection history), then run Setup again.', { file: escapeHtml(state.result.skipped.map((item) => item.split('/').pop()).join(', ')) })}</p>` : ''}
         <p class="note">${th('Open OptiShade, pick a game and press Install. Then start the game and press {key} to open the OptiShade menu.', { key: 'Insert' })}</p>
       </div>
       <div class="actions"><button class="secondary" data-action="close">${th('Close')}</button><button class="primary" data-action="launch">${th('Open OptiShade')}</button></div>`,

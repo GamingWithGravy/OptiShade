@@ -2,6 +2,8 @@
 // allow-listed settings and status, read and written as text.
 #pragma once
 
+#include <cstdlib>
+#include <cstring>
 #include <map>
 #include <string>
 
@@ -31,6 +33,15 @@ namespace optishade
 			const std::string text = get(key);
 			return text.empty() ? fallback : std::strtof(text.c_str(), nullptr);
 		}
+		// Frames shown for each one the game makes. OptiShade's own frame generation says so itself: the count at the screen
+		// needs the game's latency markers, and a game without them (X-Plane) reads 1. Fusion Engine's limit divides by the
+		// same number.
+		int shown_per_game_frame() const
+		{
+			const int made = get_bool("fg.active") ? get_int("fg.running", 0) : 0;
+			const int counted = get_int("fg.shown", 1);
+			return made >= 2 ? made : counted < 1 ? 1 : counted;
+		}
 		int get_int(const char *key, int fallback = 0) const
 		{
 			const std::string text = get(key);
@@ -41,17 +52,18 @@ namespace optishade
 		{
 			if (!_control)
 				return false;
-			const std::string before = get(key);
+			const std::string item = item_of(key);
+			const std::string before = value_of(item);
 			if (_control->set(key, value.c_str()) != 0)
 				return false;
 			if (!lasting(key))
 				return true;
-			const std::string after = get(key);
-			const auto known = _unsaved.find(key);
+			const std::string after = value_of(item);
+			const auto known = _unsaved.find(item);
 			if (known == _unsaved.end())
 			{
 				if (after != before)
-					_unsaved.emplace(key, before);
+					_unsaved.emplace(item, before);
 			}
 			else if (after == known->second)
 				_unsaved.erase(known);
@@ -71,13 +83,53 @@ namespace optishade
 		{
 			const auto before = std::move(_unsaved);
 			_unsaved.clear();
+			if (!_control)
+				return;
+			// Each brightness belongs to its own way of measuring: put back while that way is on, then the way itself.
+			const std::string mode = get("nr.brightnessMode");
+			bool modeMoved = false;
+			for (const auto &[item, value] : before)
+				if (item.rfind(BRIGHTNESS, 0) == 0)
+				{
+					_control->set("nr.brightnessMode", item.c_str() + std::strlen(BRIGHTNESS));
+					_control->set("nr.brightness", value.c_str());
+					modeMoved = true;
+				}
+			if (modeMoved)
+				_control->set("nr.brightnessMode", mode.c_str());
 			// Twice: one setting can decide what another one means.
-			for (int pass = 0; pass < 2 && _control; ++pass)
-				for (const auto &[key, value] : before)
-					_control->set(key.c_str(), value.c_str());
+			for (int pass = 0; pass < 2; ++pass)
+				for (const auto &[item, value] : before)
+				{
+					if (item.rfind(BRIGHTNESS, 0) == 0)
+						continue;
+					if (item == "nr.scale" && value == AUTOMATIC)
+						_control->set("nr.scaleAuto", "1");
+					else
+						_control->set(item.c_str(), value.c_str());
+				}
 		}
 
 	private:
+		// Two keys can be one choice, and one key two: what is remembered until Save settings is the choice.
+		//   The model's size: a size, or Automatic (nr.scaleAuto), which reads as a size too.
+		//   Brightness: one value for each way of measuring it.
+		static constexpr const char *AUTOMATIC = "automatic";
+		static constexpr const char *BRIGHTNESS = "nr.brightness@";
+		std::string item_of(const std::string &key) const
+		{
+			if (key == "nr.scaleAuto")
+				return "nr.scale";
+			if (key == "nr.brightness")
+				return BRIGHTNESS + get("nr.brightnessMode");
+			return key;
+		}
+		std::string value_of(const std::string &item) const
+		{
+			if (item == "nr.scale" && get("nr.scaleAuto") == "1")
+				return AUTOMATIC;
+			return get(item.rfind(BRIGHTNESS, 0) == 0 ? "nr.brightness" : item.c_str());
+		}
 		// The before and after view is for looking, not a setting to keep.
 		// The screen limit is set again at every start from the menu's own setting, never kept in Fusion Engine's file.
 		static bool lasting(const std::string &key) { return key != "nr.compare" && key != "nr.split" && key != "snap.take" && key != "fl.screen"; }

@@ -1,4 +1,4 @@
-# OptiShade 1.0.149
+# OptiShade 1.0.150
 
 OptiShade makes your games look and run better. One launcher finds your games and sets everything up, and one menu in the game lets you change it while you play.
 

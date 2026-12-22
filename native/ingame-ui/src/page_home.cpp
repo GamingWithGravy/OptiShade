@@ -87,8 +87,9 @@ namespace optishade
 		Effects &effects = host.effects();
 		const FusionLink *fusion = host.fusion();
 
+		const bool neural = menu.otherCard.empty();
 		// Neural rendering: start or stop it right here.
-		if (fusion)
+		if (fusion && neural)
 		{
 			bool openSettings = false;
 			const bool on = fusion->get_bool("nr.enabled");
@@ -115,12 +116,12 @@ namespace optishade
 
 		// Quick controls: only the ones this game has.
 		const bool mfg = menu.mfg.status().installed;
-		if (fusion || effects.available() || mfg)
+		if ((fusion && neural) || effects.available() || mfg)
 		{
 			ui::card("##quick", tr("Quick controls"), nullptr, [&] {
 				bool first = true;
 				auto separate = [&] { if (!first) ImGui::Separator(); first = false; };
-				if (fusion)
+				if (fusion && neural)
 				{
 					separate();
 					ui::setting_row(tr("Neural look"), nullptr, [&] { neural_look_picker(*fusion); }, 0.55f);
@@ -145,15 +146,18 @@ namespace optishade
 
 		// Shortcuts to the other pages.
 		const float gap = ImGui::GetStyle().ItemSpacing.x;
-		const float tile = (ImGui::GetContentRegionAvail().x - gap * 2.0f) / 3.0f;
+		const float tile = neural ? (ImGui::GetContentRegionAvail().x - gap * 2.0f) / 3.0f : (ImGui::GetContentRegionAvail().x - gap) / 2.0f;
 		// Tall enough for the longest description once wrapped (it runs to three lines in some languages).
 		float lines = 0.0f;
 		for (const char *text : { tr("Turn on DLSS 5, pick a look, fine-tune."), tr("Looks, effects and the Look editor."), tr("OptiMFG frame generation and upscaling.") })
 			lines = std::max(lines, ImGui::CalcTextSize(text, nullptr, false, tile - u * 2.2f).y);
 		const ImVec2 size(tile, std::max(u * 8.2f, u * 5.3f + lines + u * 0.9f));
-		if (ui::action_tile("##nr", ui::Icon::neural, tr("Neural rendering"), tr("Turn on DLSS 5, pick a look, fine-tune."), size))
-			menu.go_to(page_neural);
-		ImGui::SameLine();
+		if (neural)
+		{
+			if (ui::action_tile("##nr", ui::Icon::neural, tr("Neural rendering"), tr("Turn on DLSS 5, pick a look, fine-tune."), size))
+				menu.go_to(page_neural);
+			ImGui::SameLine();
+		}
 		if (ui::action_tile("##fx", ui::Icon::effects, tr("Image effects"), tr("Looks, effects and the Look editor."), size))
 			menu.go_to(page_effects);
 		ImGui::SameLine();
@@ -164,7 +168,7 @@ namespace optishade
 		// At a glance.
 		ui::chip(host.api_name(), ui::Tone::accent);
 		ImGui::SameLine();
-		if (fusion)
+		if (fusion && neural)
 		{
 			const bool on = fusion->get_bool("nr.enabled");
 			ui::chip(on ? tr("Neural rendering on") : tr("Neural rendering off"), on ? ui::Tone::good : ui::Tone::neutral);

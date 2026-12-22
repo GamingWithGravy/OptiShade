@@ -21,6 +21,8 @@ namespace optishade::bridge
 
 	// The render target views made for running the effects before Fusion Engine draws the menu, let go with the swapchain.
 	void drop_early_views();
+	// A runtime let go of (its swap chain went): the menu no longer runs the effects early on it.
+	void forget_runtime(reshade::api::effect_runtime *runtime);
 	// The bridge, for a menu in this same add-on.
 	const OptiShadeEffectsBridge *bridge();
 }

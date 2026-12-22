@@ -9,6 +9,7 @@ const NVIDIA = require('../../../components/nvidia-runtime/component.json');
 const { hashFile } = require('./nvidia-runtime.cjs');
 const { expectedFramegen } = require('./framegen-runtime.cjs');
 const { upscalerLibraryFiles } = require('./upscaler-libraries.cjs');
+const DLSSG_COMPAT = require('../../../components/dlssg-compat/component.json');
 const { t } = require('@optishade/i18n');
 
 const lower = (value) => String(value || '').toLowerCase();
@@ -38,6 +39,8 @@ async function createUpdateCheck({ runtimesDir, fetchedRuntimesDir, ownModel = n
   const upscalers = new Map(upscalerLibraryFiles(fetchedRuntimesDir).map((file) => [lower(file.name), file.sha256]));
   const own = new Map(ownAddons.map((item) => [lower(item.file), item.sha256]));
   const optimfg = await expectedFramegen({ runtimesDir, fetchedRuntimesDir });
+  // OptiMFG's RTX 20/30 engine: the pinned release's files, by where they go.
+  const compat = new Map(DLSSG_COMPAT.files.map((file) => [lower(file.install), file.sha256]));
 
   function expected(file, receipt, game) {
     const name = lower(path.posix.basename(file.path.replace(/\\/g, '/')));
@@ -50,10 +53,11 @@ async function createUpdateCheck({ runtimesDir, fetchedRuntimesDir, ownModel = n
       case 'headset-view': return { part: t('Headset view'), sha256: name.endsWith('.json') ? runtime.headsetFile : runtime.headset };
       case 'xplane-camera': return { part: t('X-Plane depth and motion'), sha256: runtime.xplane };
       case 'dlss5-file': return { part: t('Neural rendering model'), sha256: ownModel?.sha256 || modelFor(game)?.sha256 || null };
-      case 'nvidia-dlss': return { part: t("NVIDIA's DLSS files"), sha256: dlss.get(name) };
+      case 'nvidia-dlss': case 'game-dlssg': return { part: t("NVIDIA's DLSS files"), sha256: dlss.get(name) };
       case 'nvidia-streamline': return { part: 'NVIDIA Streamline', sha256: streamline.get(name) };
       case 'upscaler-library': return { part: t('XeSS and FSR files'), sha256: upscalers.get(name) };
       case 'optimfg': return { part: 'OptiMFG', sha256: optimfg };
+      case 'dlssg-compat': return { part: 'OptiMFG', sha256: compat.get(lower(file.path.replace(/\\/g, '/').replace(/^OptiShade\/Plugins\//i, ''))) };
       case 'own-addon': return { part: path.posix.basename(file.path), sha256: own.get(name) };
       default: return null;
     }
@@ -69,6 +73,17 @@ async function createUpdateCheck({ runtimesDir, fetchedRuntimesDir, ownModel = n
       // Nothing to compare with (a runtime that isn't here): say nothing rather than guess.
       else if (want?.sha256 && want.sha256 !== file.sha256) parts.add(want.part);
     }
+    // A file this OptiShade adds that the game doesn't have yet: OptiMFG's RTX 20/30 engine needs NVIDIA's newer frame
+    // generation file beside NVIDIA's DLSS files (the driver's older one is refused), and installs before 1.0.150 left
+    // it out.
+    const files = receipt?.files || [];
+    const has = (test) => files.some(test);
+    const at = (file) => lower(file.path.replace(/\\/g, '/'));
+    if (has((file) => file.role === 'dlssg-compat') && has((file) => file.role === 'nvidia-dlss') &&
+        (!has((file) => file.role === 'nvidia-dlss' && path.posix.basename(at(file)) === 'nvngx_dlssg.dll') ||
+         // and beside the EXE, in a game that has none of its own there (1.0.150 build 5 on)
+         (game?.plan && !game.plan.gameDlssg && !game.plan.gameDlssgPinned && !has((file) => file.role === 'game-dlssg'))))
+      parts.add(t("NVIDIA's DLSS files"));
     return [...parts];
   };
 }

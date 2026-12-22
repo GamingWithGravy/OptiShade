@@ -5,7 +5,7 @@ OptiShade uses these projects. Each one's licence is in its folder under `compon
 | Part | Project | Licence | How it is used |
 | --- | --- | --- | --- |
 | [atmosphere-mod](components/atmosphere-mod) | AtmosphereMod v0.10.0 | AtmosphereMod Freeware Licence 1.0 (all rights reserved except as granted); OptiShade installs it with the author's permission, and the author's README documents OptiShade 1.0 fetching the release and installing it | Downloaded from its author or vendor, unmodified |
-| [dlssg-compat](components/dlssg-compat) | dlssg_for_sm86 v0.4.2 | MIT (see licences/); the NVIDIA frame generation runtime it carries is NVIDIA's signed file under NVIDIA's terms | Downloaded from its author or vendor, unmodified |
+| [dlssg-compat](components/dlssg-compat) | dlssg_for_sm86 v0.4.3-bugfix2 | MIT (see licences/); the NVIDIA frame generation runtime it carries is NVIDIA's signed file under NVIDIA's terms | Downloaded from its author or vendor, unmodified |
 | [effects-runtime](components/effects-runtime) | ReShade v6.8.0 | BSD-3-Clause | Built from the pinned source with OptiShade's patches |
 | [framegen-runtime](components/framegen-runtime) | MFG-Unlocker v1.7.3 | MIT | Downloaded from its author or vendor, unmodified |
 | [fs24-tonemapper](components/fs24-tonemapper) | FS24 Native Tonemapper v1.1.3 | Proprietary (PolyForm Strict 1.0.0) with the author's additional permission for installation through OptiShade (see LICENSE.md). Third-party parts keep their own licences (in the release, FS24NativeTonemapper/licenses). | Downloaded from its author or vendor, unmodified |

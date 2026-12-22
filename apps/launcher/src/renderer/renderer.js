@@ -80,12 +80,16 @@
   // The rail: one stop per page, drawn with OptiShade's own icons; its name shows as a tip. Stops for the
   // whole PC sit apart from those for games, with a gap rather than a heading.
   const RAIL_ICON = { cleanup: 'cleanup', home: 'today', library: 'library', gallery: 'gallery', components: 'components', 'image-effects': 'effects', addons: 'addons', updates: 'updates', nvidia: 'nvidia', performance: 'performance', keybinds: 'keybinds', settings: 'settings', support: 'support' };
+  // This PC's dedicated graphics card decides which pages and components are shown (unknown: all of them).
+  const cardView = window.OptiShadeCardView;
+  const thisCard = () => cardView.cardOf(realLibrary?.system?.hardware);
   function navMarkup() {
     const icons = window.OptiShadeIcons;
+    const card = thisCard();
     return model.NAVIGATION.map((group, index) => `
       <div class="os-rail-set" data-set="${index}">
-        ${group.items.map((item) => `
-          <button class="os-rail-stop ${item.id === 'updates' && updatesFound.count ? 'has-news' : ''}" data-page="${item.id}" data-tip="${escapeHtml(t(item.label))}" aria-label="${escapeHtml(t(item.label))}">
+        ${group.items.filter((item) => cardView.pageShown(card, item.id)).map((item) => `
+          <button class="os-rail-stop ${item.id === 'updates' && updatesFound.count ? 'has-news' : ''}" data-page="${item.id}" data-tip="${escapeHtml(cardView.pageLabel(card, item))}" aria-label="${escapeHtml(cardView.pageLabel(card, item))}">
             ${icons ? icons.svg(RAIL_ICON[item.id] || 'today', 21) : ''}${item.id === 'updates' && updatesFound.count ? `<b class="os-rail-count" aria-label="${escapeHtml(tn('{count} ready', '{count} ready', updatesFound.count))}">${updatesFound.count}</b>` : ''}
           </button>`).join('')}
       </div>`).join('');
@@ -150,8 +154,9 @@
   }
 
   function pageTitle() {
-    const label = model.NAVIGATION.flatMap((group) => group.items).find((item) => item.id === state.page)?.label;
-    return label ? t(label) : t('Home');
+    const stop = model.NAVIGATION.flatMap((group) => group.items).find((item) => item.id === state.page);
+    const label = stop && cardView.pageLabel(thisCard(), stop);
+    return label || t('Home');
   }
 
   function pageIntro(trail, title, description, actions = '') {
@@ -238,7 +243,7 @@
     if (gameTab === 'keys') {
       if (keysState.gameId !== current.id) setCurrentGame(current.id);
       if (!keysState.saved && !keysState.loading && !keysState.error) void loadShortcuts(current.id);
-      return keybindsView.page({ games: [current], state: keysState, single: true });
+      return keybindsView.page({ games: [current], state: keysState, single: true, neural: thisCard().dlss });
     }
     if (gameTab === 'snapshots') {
       if (!galleryState.games && !galleryState.loading && !galleryState.error) void loadGallery();
@@ -474,7 +479,8 @@
   const smoothMotionAsked = new Set();
   let smoothMotionResume = null;
   async function askSmoothMotion(game, options) {
-    const nvidiaCard = (realLibrary?.system?.gpus || []).some((gpu) => /nvidia/i.test(typeof gpu === 'string' ? gpu : gpu?.name || ''));
+    const card = thisCard();
+    const nvidiaCard = card.known ? card.vendor === 'nvidia' : (realLibrary?.system?.gpus || []).some((gpu) => /nvidia/i.test(typeof gpu === 'string' ? gpu : gpu?.name || ''));
     if (!nvidiaCard || game.plan?.mode !== 'full' || game.installed?.sharedEffects || !window.optishadeBridge?.nvidiaRead) return false;
     const result = await window.optishadeBridge.nvidiaRead(game.id).catch(() => null);
     if (!result?.ok || !result.settings?.smoothMotionOn) return false;
@@ -560,8 +566,8 @@
 
   // Install steps as a checklist, like the splash screen: each one ticks to done.
   const STEP_LABELS = {
-    'dlssg-compat': N_('Frame generation for RTX 20 and 30'),
-    'dlssg-compat-install': N_('Installing frame generation for RTX 20 and 30'),
+    'dlssg-compat': N_('OptiMFG for RTX 20 and 30'),
+    'dlssg-compat-install': N_('Installing OptiMFG for RTX 20 and 30'),
     upscalers: N_('XeSS and FSR files'),
     'upscalers-install': N_('Installing XeSS and FSR files'),
     neural: N_('Neural rendering model'),
@@ -855,8 +861,13 @@
   let componentsData = { data: null, error: null, loading: false };
   let addonGameId = storage.getItem('optishade.addons.game');
   let componentBusy = null;
+  // The game chosen at the top of the Components page, and what's ticked there.
+  let componentGameId = storage.getItem('optishade.components.game');
+  const componentPicks = new Set();
 
   function forgetComponents() {
+    componentPicks.clear();
+    cardState = { ...cardState, list: null, draft: {}, error: null };
     componentsData = { data: null, error: null, loading: false };
   }
 
@@ -1066,7 +1077,37 @@
     render();
   }
 
+  // AMD and Intel cards: their own options in the same place.
+  let cardState = { list: null, gameId: null, draft: {}, error: null, busy: false, loading: false };
+  async function loadCard() {
+    cardState = { ...cardState, loading: true };
+    const result = await window.optishadeBridge.cardList().catch((error) => ({ ok: false, error: error.message }));
+    const games = result?.ok ? result.games : null;
+    cardState = { ...cardState, loading: false, list: games, draft: {}, error: result?.ok ? null : result?.error || t('Something went wrong.') };
+    if (games && !games.some((game) => game.id === cardState.gameId)) cardState.gameId = (games.find((game) => game.id === selectedLibraryGameId) || games[0])?.id || null;
+    if (state.page === 'nvidia') render();
+  }
+
+  async function saveCard() {
+    const game = cardState.list?.find((item) => item.id === cardState.gameId);
+    if (!game || cardState.busy) return;
+    cardState = { ...cardState, busy: true };
+    render();
+    const result = await window.optishadeBridge.cardSave(game.id, { upscaler: game.upscaler, spoof: game.spoof, ...cardState.draft }).catch((error) => ({ ok: false, error: error.message }));
+    cardState = { ...cardState, busy: false, ...(result?.ok ? { list: result.games, draft: {} } : {}) };
+    render();
+    if (result?.ok) toast(t('Saved'), t('It takes effect next time the game starts.'));
+    else showModal(t('Couldn\'t save it'), result?.error || t('Something went wrong.'), '', closeButton());
+  }
+
+  function cardPage(card) {
+    if (!cardState.list && !cardState.loading && !cardState.error && window.optishadeBridge?.cardList) void loadCard();
+    return `${pageIntro(t('Your graphics card'), card.vendor === 'amd' ? t('AMD options') : t('Intel options'), t('What OptiShade does for your card in each game.'))}${cardView.page(cardState, card, realLibrary?.system?.hardware)}`;
+  }
+
   function nvidiaPage() {
+    const card = thisCard();
+    if (card.vendor === 'amd' || card.vendor === 'intel') return cardPage(card);
     if (!nvidiaState.list && !nvidiaState.loading && !nvidiaState.error && window.optishadeBridge?.nvidiaList) void loadNvidia();
     else if (hasNvidiaCard() && nvidiaState.gameId && !nvidiaState.settings && !nvidiaState.error && !nvidiaState.draft && !nvidiaState.reading) { nvidiaState.reading = true; void loadNvidiaGame(nvidiaState.gameId).finally(() => { nvidiaState.reading = false; }); }
     return `${pageIntro(t('Your graphics driver'), t('Driver settings'), t('Set DLSS presets, a frame limit and power mode for each game. They\u2019re saved in NVIDIA\u2019s own driver.'))}${nvidiaView.page(nvidiaState)}`;
@@ -1136,7 +1177,7 @@
     const games = (realLibrary?.games || []).filter((game) => game.installed);
     if (games.length && !games.some((game) => game.id === keysState.gameId)) keysState.gameId = games[0].id;
     if (keysState.gameId && !keysState.saved && !keysState.loading && !keysState.error) void loadShortcuts(keysState.gameId);
-    return `${pageIntro(t('Shortcuts'), t('Keys'), t('Choose the keys OptiShade uses in each game. You can also change them in game: open OptiShade, then Keys.'))}${keybindsView.page({ games, state: keysState })}`;
+    return `${pageIntro(t('Shortcuts'), t('Keys'), t('Choose the keys OptiShade uses in each game. You can also change them in game: open OptiShade, then Keys.'))}${keybindsView.page({ games, state: keysState, neural: thisCard().dlss })}`;
   }
 
   // Capturing a key: the next key pressed (with Ctrl / Shift / Alt) becomes the shortcut.
@@ -1157,10 +1198,10 @@
   }, true);
 
   function componentsPage() {
-    const intro = pageIntro(t('What OptiShade is made of'), t('Components'), t('Download each component once and use it in every game.'));
+    const intro = pageIntro(t('What OptiShade is made of'), t('Components'), t('Choose a game, then install or remove components in it.'));
     const waiting = componentsState();
     if (waiting) return `${intro}${waiting}`;
-    return `${intro}${componentsView.componentsPage(componentsData.data, { busy: componentBusy })}`;
+    return `${intro}${componentsView.componentsPage(componentsData.data, { busy: componentBusy, gameId: componentGameId, picks: componentPicks, card: thisCard() })}`;
   }
 
   window.optishadeBridge?.onComponentProgress?.((step) => {
@@ -1170,6 +1211,24 @@
     if (line) line.textContent = step.detail;
   });
 
+  // Components into the chosen game, or out of it: the usual review shows every file first (and downloads what's missing).
+  function changeInGame(ids, include) {
+    const data = componentsData.data;
+    const game = data && componentsView.chosenGame(data, componentGameId);
+    if (!game || !ids.length) return;
+    if (byId('modal').open) closeModal(); // a new review, without an earlier one's choices
+    void openInstallReview(game.id, componentsView.installOptions(data, game, ids, include));
+  }
+
+  // Downloaded, but the chosen game doesn't have it: say so and offer it, as a download alone does nothing in a game.
+  function offerInstall(id) {
+    const data = componentsData.data;
+    const game = data && componentsView.chosenGame(data, componentGameId);
+    if (!game || !componentsView.inGame(data, game, id)?.can) return false;
+    showModal(t('{name} is downloaded, but not in your game yet', { name: componentsView.libraryName(id) }), t('Install it in {game} to use it there.', { game: game.name }), '', `<button class="button secondary" data-action="close-modal">${th('Not now')}</button><button class="button primary" data-action="component-into-game" data-id="${escapeHtml(id)}">${th('Install')}</button>`);
+    return true;
+  }
+
   // One download, update or removal; the page shows it as it happens. Returns whether it worked.
   async function changeComponent(id, removing) {
     if (componentBusy) return false;
@@ -1178,11 +1237,12 @@
     const result = await window.optishadeBridge[removing ? 'removeComponent' : 'downloadComponent'](id).catch((error) => ({ ok: false, error: error.message }));
     componentBusy = null;
     const name = componentsView.libraryName(id);
+    const isNew = componentsData.data?.store.find((item) => item.id === id)?.state === 'missing';
     const text = removing ? componentsView.removeText(componentsData.data, id) : null;
     // The page stays as it is while the new state is read.
     const fresh = await window.optishadeBridge.listComponents().catch(() => null);
     if (fresh?.ok) componentsData = { data: fresh, error: null, loading: false }; else forgetComponents();
-    if (result?.ok) toast(text ? text.done : t('{name} is ready', { name }), text ? text.note : t('You can add it to any game it works with.'));
+    if (result?.ok) toast(text ? text.done : t('{name} is ready', { name }), text ? text.note : isNew ? t('It isn\'t in a game yet. Choose a game on the Components page to install it.') : t('You can add it to any game it works with.'));
     else showModal(removing ? t('Couldn\'t remove {name}', { name }) : t('Couldn\'t download {name}', { name }), result?.error || t('Something went wrong.'), '', closeButton());
     if (state.page === 'components') render();
     void findUpdates();
@@ -1272,7 +1332,7 @@
         <article class="surface-card"><div class="surface-head"><div><h3>${th('Appearance')}</h3><p>${th('Pick a theme and how much things move.')}</p></div><span class="settings-icon">◐</span></div><div class="theme-options">${themes.map((theme) => `<button class="theme-choice ${state.settings.theme === theme.id ? 'selected' : ''}" data-action="set-theme" data-id="${theme.id}" aria-pressed="${state.settings.theme === theme.id}"><span class="theme-preview ${theme.sample}"><i></i><i></i><i></i></span><strong>${escapeHtml(theme.name)}</strong>${state.settings.theme === theme.id ? '<span class="theme-check">✓</span>' : ''}</button>`).join('')}</div><p class="theme-warning">${th('Warning: activating Pearl may flashbang your poor eyeballs. Sorry {name}.', { name: 'AirborneGeek' })}</p><div class="setting-row"><div><strong>${th('Subtle motion')}</strong><p>${th('Turn this off to stop animations.')}</p></div><button class="switch ${state.settings.motion ? 'on' : ''}" data-action="toggle-motion" aria-pressed="${state.settings.motion}" aria-label="${th('Subtle motion')}"><span></span></button></div></article>
         <article class="surface-card"><div class="surface-head"><div><h3>${th('Layout')}</h3><p>${th('How the launcher is laid out.')}</p></div><span class="settings-icon">▦</span></div><label class="setting-select"><span><strong>${th('Start on')}</strong><small>${th('The page you see when the launcher opens.')}</small></span><select id="startPage" class="select-control"><option value="home" ${state.settings.startPage === 'home' ? 'selected' : ''}>${th('Home')}</option><option value="last" ${state.settings.startPage === 'last' ? 'selected' : ''}>${th('The last page you had open')}</option></select></label><div class="setting-choice-row"><div><strong>${th('Text size')}</strong><small>${th('Makes text and controls bigger or smaller.')}</small></div><div class="choice-group">${model.TEXT_SIZES.map((size) => `<button class="choice-button ${state.settings.textSize === size ? 'selected' : ''}" data-action="set-text-size" data-id="${size}" aria-pressed="${state.settings.textSize === size}">${size}%</button>`).join('')}</div></div><div class="setting-choice-row"><div><strong>${th('Card spacing')}</strong><small>${th('How close together the cards sit.')}</small></div><div class="choice-group"><button class="choice-button ${state.settings.density === 'comfortable' ? 'selected' : ''}" data-action="set-density" data-id="comfortable" aria-pressed="${state.settings.density === 'comfortable'}">${th('Comfortable')}</button><button class="choice-button ${state.settings.density === 'compact' ? 'selected' : ''}" data-action="set-density" data-id="compact" aria-pressed="${state.settings.density === 'compact'}">${th('Compact')}</button></div></div></article>
         <article class="surface-card"><div class="surface-head"><div><h3>${th('Updates')}</h3><p>${th('The Updates icon lights up when something is ready.')}</p></div><span class="settings-icon">↻</span></div><div class="setting-row"><div><strong>${th('Look for updates when OptiShade opens')}</strong><p>${th('Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. Never in the background, never from a game.')}</p></div><button class="switch ${launcherSettings?.checkUpdates !== false ? 'on' : ''}" data-action="toggle-update-check" aria-pressed="${launcherSettings?.checkUpdates !== false}" aria-label="${th('Look for updates when OptiShade opens')}"><span></span></button></div></article>
-        <article class="surface-card"><div class="surface-head"><div><h3>${th('In games')}</h3><p>${th('What happens when a game with OptiShade starts.')}</p></div><span class="settings-icon">▶</span></div><div class="setting-row"><div><strong>${th('Start with neural rendering on')}</strong><p>${th('Neural rendering turns on by itself a few seconds after a game starts, as if you pressed its key. This sets it for every game; each game can change it in the in-game Settings. It needs Fusion Engine in the game and the neural rendering model from Components.')}</p></div><button class="switch ${launcherSettings?.neuralAtStart === true ? 'on' : ''}" data-action="toggle-neural-at-start" aria-pressed="${launcherSettings?.neuralAtStart === true}" aria-label="${th('Start with neural rendering on')}"><span></span></button></div></article>
+        ${thisCard().dlss ? `<article class="surface-card"><div class="surface-head"><div><h3>${th('In games')}</h3><p>${th('What happens when a game with OptiShade starts.')}</p></div><span class="settings-icon">▶</span></div><div class="setting-row"><div><strong>${th('Start with neural rendering on')}</strong><p>${th('Neural rendering turns on by itself a few seconds after a game starts, as if you pressed its key. This sets it for every game; each game can change it in the in-game Settings. It needs Fusion Engine in the game and the neural rendering model from Components.')}</p></div><button class="switch ${launcherSettings?.neuralAtStart === true ? 'on' : ''}" data-action="toggle-neural-at-start" aria-pressed="${launcherSettings?.neuralAtStart === true}" aria-label="${th('Start with neural rendering on')}"><span></span></button></div></article>` : ''}
         <article class="surface-card"><div class="surface-head"><div><h3>${th('About')}</h3><p>OptiShade ${escapeHtml(environment.appVersion)} · ${environment.buildId ? th('build {id}', { id: escapeHtml(environment.buildId) }) : th('local build')}</p></div><span class="settings-icon">i</span></div><div class="about-lines"><p>${th('OptiShade only runs while you have it open. In a game, only the files it put in that game run, and only while you play.')}</p><p>${th('The launcher\'s data, install records and Troubleshooter reports are kept in {folder}.', { folder: escapeHtml(environment.dataRoot || t('its data folder')) })}</p><p>${th('OptiShade is powered by Fusion Engine. Licences and credits for the open-source projects it uses come with each component.')}</p></div></article>
         <article class="surface-card"><div class="surface-head"><div><h3>${th('Tour')}</h3><p>${th('A quick walk round the launcher. On the way you can install OptiShade in a game you choose, or skip that part.')}</p></div><span class="settings-icon">➜</span></div><button class="button secondary" data-action="tour-replay">${th('Take the tour again')}</button></article>
         ${olderCard}
@@ -1284,7 +1344,6 @@
   // ---- Support: Troubleshooter ------------------------------------------
 
   let supportState = { result: null, busy: false, error: null };
-  let savedLogs = null; // the last logs zip saved, as main described it (never a path)
   // Something Play does before the game starts (FS24 Native Tonemapper's shaders after a sim update).
   window.optishadeBridge?.onPlayStatus?.((status) => toast(status.title, status.text));
   // A newer OptiShade made ready in the background: said once, with a restart straight away on offer.
@@ -1409,7 +1468,8 @@
       cleanup: cleanupPage,
       performance: performancePage,
     };
-    return (pages[state.page] || homePage)();
+    // A page this card has no use for (kept as the last page, say): Home instead.
+    return (cardView.pageShown(thisCard(), state.page) && pages[state.page] ? pages[state.page] : homePage)();
   }
 
   // ---- Moving around: what changes, and how it moves ------------------------------------------------
@@ -1953,7 +2013,7 @@
   }
 
   function showSearch() {
-    const pages = model.NAVIGATION.flatMap((group) => group.items).map((item) => `<button class="search-result" data-page="${item.id}"><span>${escapeHtml(item.icon)}</span><strong>${escapeHtml(t(item.label))}</strong><small>${th('Launcher page')}</small></button>`).join('');
+    const pages = model.NAVIGATION.flatMap((group) => group.items).filter((item) => cardView.pageShown(thisCard(), item.id)).map((item) => `<button class="search-result" data-page="${item.id}"><span>${escapeHtml(item.icon)}</span><strong>${escapeHtml(cardView.pageLabel(thisCard(), item))}</strong><small>${th('Launcher page')}</small></button>`).join('');
     showModal(t('Find a page'), t('Go straight to a page.'), `<label class="search-field modal-search"><span aria-hidden="true">⌕</span><input id="modalSearch" type="search" placeholder="${th('Try “Image Effects”')}" autocomplete="off"></label><div id="searchResults" class="search-results">${pages}</div>`, `<button class="button secondary" data-action="close-modal">${th('Close')}</button>`);
     byId('modalSearch').focus();
   }
@@ -2310,7 +2370,7 @@
            <p class="logs-warning" id="logsWarning" role="alert" hidden></p>
            <label class="logs-check"><input type="checkbox" id="logsDumps"><span><strong>${th('Include crash dumps')}</strong><small>${th('The game\'s newest crash dumps from the last two weeks (up to 64 MB). They can contain parts of the game\'s memory.')}</small></span></label>
            <p class="install-footnote">${th('It holds the Troubleshooter report, OptiShade\'s logs, your PC summary, your settings and what you wrote. Your Windows user folder shows as %USERPROFILE%.')}</p>`,
-          `<button class="button secondary" data-action="close-modal">${th('Cancel')}</button><button class="button secondary" data-action="support-save-logs">${th('Save a copy…')}</button><button class="button primary" data-action="support-send-direct">${th('Send to the OptiShade team')}</button>`);
+          `<button class="button secondary" data-action="close-modal">${th('Cancel')}</button><button class="button primary" data-action="support-send-direct">${th('Send to the OptiShade team')}</button>`);
         break;
       case 'tonemapper-licence': void window.optishadeBridge.openToneMapperLicence?.(); break;
       case 'support-send-suggestion': {
@@ -2338,43 +2398,18 @@
         const includeDumps = Boolean(byId('logsDumps')?.checked);
         showModal(t('Sending your logs…'), t('Keep OptiShade open until it\'s done.'), `<p class="install-footnote" id="uploadProgress">${th('Checking your games and gathering the logs.')}</p>`, '');
         void window.optishadeBridge.sendLogsDirect(description, includeDumps).then((result) => {
-          if (!result?.ok) { showModal(t('Your logs weren\'t sent'), result?.error || t('Something went wrong.'), `<p class="install-footnote">${th('Nothing is lost: try again later, and it carries on where it stopped. You can also share the zip yourself.')}</p>`, `<button class="button secondary" data-action="support-show-logs">${th('Show in folder')}</button><button class="button primary" data-action="support-upload">${th('Try again')}</button>`); return; }
+          if (!result?.ok) { showModal(t('Your logs weren\'t sent'), result?.error || t('Something went wrong.'), `<p class="install-footnote">${th('Nothing is lost: try again later, and it carries on where it stopped.')}</p>`, `<button class="button secondary" data-action="close-modal">${th('Close')}</button><button class="button primary" data-action="support-upload">${th('Try again')}</button>`); return; }
           showModal(t('Logs sent'), t('The OptiShade team has them. Quote this number if you talk to us about it.'), `<p class="report-id"><strong>${escapeHtml(result.reportId)}</strong></p>`, closeButton());
         });
         break;
       }
-      case 'support-save-logs': {
-        if (!logsDescribed()) break;
-        const description = byId('logsDescription')?.value || '';
-        const includeDumps = Boolean(byId('logsDumps')?.checked);
-        showModal(t('Saving your logs…'), t('Checking your games and gathering the logs.'), '', '');
-        void window.optishadeBridge.sendLogs(description, includeDumps).then((result) => {
-          if (!result?.ok) { showModal(t('Couldn\'t save your logs'), result?.error || t('Something went wrong.'), '', closeButton()); return; }
-          if (result.cancelled) { closeModal(); return; }
-          const info = result.logs;
-          const counts = [tn('{count} log', '{count} logs', info.logs), info.dumps ? tn('{count} crash dump', '{count} crash dumps', info.dumps) : ''].filter(Boolean).join(', ');
-          const skipped = info.dumpsSkipped ? ` ${tn('({count} too big to include)', '({count} too big to include)', info.dumpsSkipped)}` : '';
-          savedLogs = info;
-          showModal(t('Logs saved'), escapeHtml(info.name),
-            `<p class="install-footnote">${escapeHtml(counts)}${escapeHtml(skipped)} · ${(info.size / 1048576).toFixed(1)} MB. ${th('Send them straight to the OptiShade team, or share the zip yourself in the OptiShade Discord\'s support channel.')}</p>`,
-            `<button class="button secondary" data-action="support-show-logs">${th('Show in folder')}</button><button class="button secondary" data-action="support-open-discord">${th('Open the OptiShade Discord')}</button><button class="button primary" data-action="support-upload-ask">${th('Send to the OptiShade team')}</button>`);
-        });
-        break;
-      }
-      case 'support-upload-ask':
-        // Said plainly before anything leaves the PC: what goes, where, and that crash dumps hold game memory.
-        showModal(t('Send your logs to the OptiShade team?'), t('The zip goes to OptiShade\'s private diagnostics service, where only the OptiShade team can see it.'),
-          `<p class="install-footnote">${th('It holds the Troubleshooter report, OptiShade\'s logs, your PC summary, your settings and what you wrote. Your Windows user folder shows as %USERPROFILE%.')}</p>${savedLogs?.dumps ? `<p class="install-footnote">${th('It also holds crash dumps, which can contain parts of the game\'s memory.')}</p>` : ''}`,
-          `<button class="button secondary" data-action="close-modal">${th('Cancel')}</button><button class="button primary" data-action="support-upload">${th('Send')}</button>`);
-        break;
       case 'support-upload':
         showModal(t('Sending your logs…'), t('Keep OptiShade open until it\'s done.'), `<p class="install-footnote" id="uploadProgress">${th('Checking the zip…')}</p>`, '');
         void window.optishadeBridge.uploadLogs().then((result) => {
-          if (!result?.ok) { showModal(t('Your logs weren\'t sent'), result?.error || t('Something went wrong.'), `<p class="install-footnote">${th('Nothing is lost: try again later, and it carries on where it stopped. You can also share the zip yourself.')}</p>`, `<button class="button secondary" data-action="support-show-logs">${th('Show in folder')}</button><button class="button primary" data-action="support-upload">${th('Try again')}</button>`); return; }
+          if (!result?.ok) { showModal(t('Your logs weren\'t sent'), result?.error || t('Something went wrong.'), `<p class="install-footnote">${th('Nothing is lost: try again later, and it carries on where it stopped.')}</p>`, `<button class="button secondary" data-action="close-modal">${th('Close')}</button><button class="button primary" data-action="support-upload">${th('Try again')}</button>`); return; }
           showModal(t('Logs sent'), t('The OptiShade team has them. Quote this number if you talk to us about it.'), `<p class="report-id"><strong>${escapeHtml(result.reportId)}</strong></p>`, closeButton());
         });
         break;
-      case 'support-show-logs': void window.optishadeBridge.showSavedLogs(); break;
       case 'support-open-discord': void window.optishadeBridge.openDiscord(); break;
       case 'open-support': void window.optishadeBridge?.openSupportPage?.(); break;
       case 'open-discord': void window.optishadeBridge?.openDiscord?.(); break;
@@ -2646,11 +2681,41 @@
           void loadUpdates();
         });
         break;
-      case 'component-download': void changeComponent(id, false); break;
+      case 'component-download': void changeComponent(id, false).then((ok) => { if (ok && state.page === 'components' && !byId('modal').open) offerInstall(id); }); break;
+      case 'components-for-game':
+        componentGameId = id;
+        storage.setItem('optishade.components.game', id);
+        componentPicks.clear();
+        openGameId = null;
+        setPage('components');
+        void refreshComponents();
+        break;
+      case 'addons-for-game':
+        addonGameId = id;
+        storage.setItem('optishade.addons.game', id);
+        openGameId = null;
+        setPage('addons');
+        break;
+      case 'component-into-game': changeInGame([id], true); break;
+      case 'component-out-of-game': changeInGame([id], false); break;
+      case 'component-picked-install': changeInGame(componentsView.pickedParts(componentsData.data, componentGameId, componentPicks).install, true); break;
+      case 'component-picked-remove': changeInGame(componentsView.pickedParts(componentsData.data, componentGameId, componentPicks).remove, false); break;
+      case 'component-tick-none': componentPicks.clear(); render(); break;
+      case 'component-tick-all': {
+        const game = componentsView.chosenGame(componentsData.data, componentGameId);
+        for (const one of componentsView.ORDER) if (componentsView.inGame(componentsData.data, game, one)?.can) componentPicks.add(one);
+        render();
+        break;
+      }
       case 'component-download-all':
         // Every component missing on this PC, one after another. Stops at the first failure.
         void (async () => {
-          for (const item of (componentsData.data?.store || []).filter((one) => (one.state === 'missing' || one.state === 'problem') && one.downloadable !== false)) if (!await changeComponent(item.id, false)) return;
+          for (const item of componentsView.storeFor(componentsData.data, thisCard()).filter((one) => (one.state === 'missing' || one.state === 'problem') && one.downloadable !== false)) {
+            if (!await changeComponent(item.id, false)) return;
+            // Ticked for the chosen game, so installing them is one press away.
+            const game = componentsData.data && componentsView.chosenGame(componentsData.data, componentGameId);
+            if (game && componentsView.inGame(componentsData.data, game, item.id)?.can) componentPicks.add(item.id);
+          }
           render();
         })();
         break;
@@ -2664,7 +2729,7 @@
         break;
       case 'component-remove': {
         const text = componentsView.removeText(componentsData.data, id);
-        showModal(text.title, text.what, `<p class="install-footnote">${escapeHtml(text.games)}</p>`, `<button class="button secondary" data-action="close-modal">${th('Keep it')}</button><button class="button primary" data-action="component-remove-run" data-id="${escapeHtml(id)}">${th('Remove')}</button>`);
+        showModal(text.title, text.what, `<p class="install-footnote">${escapeHtml(text.games)}</p>`, `<button class="button secondary" data-action="close-modal">${th('Keep it')}</button><button class="button primary" data-action="component-remove-run" data-id="${escapeHtml(id)}">${th('Delete download')}</button>`);
         break;
       }
       case 'component-remove-run': closeModal(); void changeComponent(id, true); break;
@@ -2718,12 +2783,16 @@
         break;
       }
       case 'toggle-update-check':
-        void window.optishadeBridge.writeSettings({ checkUpdates: launcherSettings?.checkUpdates === false }).then((result) => { if (result?.ok) { launcherSettings = result.settings; render(); } });
+        void window.optishadeBridge.writeSettings({ checkUpdates: launcherSettings?.checkUpdates === false }).then((result) => {
+          if (!result?.ok) { toast(t('Settings not saved'), result?.error || t('Something went wrong.')); return; }
+          launcherSettings = result.settings;
+          render();
+        });
         break;
       case 'toggle-neural-at-start': {
         const on = launcherSettings?.neuralAtStart !== true;
         void window.optishadeBridge.writeSettings({ neuralAtStart: on }).then((result) => {
-          if (!result?.ok) return;
+          if (!result?.ok) { toast(t('Settings not saved'), result?.error || t('Something went wrong.')); return; }
           launcherSettings = result.settings;
           render();
           const skipped = result.skipped || [];
@@ -2732,6 +2801,7 @@
         });
         break;
       }
+      case 'card-save': void saveCard(); break;
       case 'nvidia-save': void nvidiaTask(() => window.optishadeBridge.nvidiaSave(nvidiaState.gameId, nvidiaState.draft), t('Driver settings saved')); break;
       case 'nvidia-restore': void nvidiaTask(() => window.optishadeBridge.nvidiaRestore(nvidiaState.gameId), t('Driver settings put back')); break;
       case 'nvidia-power': {
@@ -2817,6 +2887,7 @@
         showModal(t('Turning Smooth Motion off…'), t('Only for this game.'), '', '');
         void window.optishadeBridge.nvidiaSave(resume.gameId, { smoothMotion: 'blocked' }).then((result) => {
           if (!result?.ok) toast(t('Smooth Motion wasn\'t changed'), result?.error || '');
+          else if (result.settings?.smoothMotionOn) toast(t('Smooth Motion wasn\'t changed'), '');
           else toast(t('Smooth Motion is off for this game'), t('Your other games keep their setting.'));
           closeModal();
           void openInstallReview(resume.gameId, resume.options);
@@ -3110,12 +3181,27 @@
       void openInstallReview(event.target.dataset.gameId, { ...installChoicesFromReview(), effectsChoice: event.target.dataset.choice || undefined });
     }
     if (event.target.matches?.('[data-nvidia-power]')) { nvidiaState.powerDraft = Number(event.target.value); render(); return; }
+    if (event.target.id === 'cardGame') { cardState = { ...cardState, gameId: event.target.value, draft: {} }; render(); return; }
+    if (event.target.matches?.('[data-card-field]')) { cardState.draft = { ...cardState.draft, [event.target.dataset.cardField]: event.target.value }; render(); return; }
     if (event.target.id === 'nvidiaGame') { void loadNvidiaGame(event.target.value); return; }
     if (event.target.matches?.('[data-dlss-file]') && nvidiaState.dlss) { nvidiaState.dlss = { ...nvidiaState.dlss, draft: { ...(nvidiaState.dlss.draft || {}), [event.target.dataset.dlssFile]: event.target.value } }; render(); return; }
     if (event.target.matches?.('[data-nvidia-field]') && nvidiaState.draft) { nvidiaState.draft[event.target.dataset.nvidiaField] = event.target.value; render(); return; }
     if (event.target.id === 'keysGame') {
       storage.setItem('optishade.keys.game', event.target.value);
       void loadShortcuts(event.target.value);
+    }
+    if (event.target.id === 'componentGame') {
+      componentGameId = event.target.value;
+      storage.setItem('optishade.components.game', componentGameId);
+      componentPicks.clear();
+      render();
+      return;
+    }
+    if (event.target.matches?.('[data-component-tick]')) {
+      const part = event.target.dataset.componentTick;
+      if (event.target.checked) componentPicks.add(part); else componentPicks.delete(part);
+      render();
+      return;
     }
     if (event.target.id === 'addonGame') {
       addonGameId = event.target.value;
@@ -3240,6 +3326,7 @@
           gameInstalled: Boolean(current?.installed),
           installedId: (current?.installed ? gameId : games.find((item) => item.installed)?.id) || null,
           hasGames: games.length > 0,
+          neuralPages: thisCard().dlss,
         };
       },
       done() {

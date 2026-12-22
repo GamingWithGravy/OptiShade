@@ -9,9 +9,9 @@ const reportDir = path.join(projectRoot, 'delete when work is complete', 'test-r
 const reportFile = path.join(reportDir, 'local-systems.json');
 const testFiles = [
   'apps/launcher/tests/model.test.cjs',
-  'apps/launcher/tests/tour.test.cjs',
+  'apps/launcher/tests/tour.test.cjs', 'apps/launcher/tests/components-view.test.cjs', 'packages/game-installer/tests/card-options.test.cjs', 'apps/launcher/tests/card-view.test.cjs', 'packages/i18n/tests/i18n.test.cjs',
   'apps/launcher/tests/security.test.cjs',
-  'apps/launcher/tests/install-options.test.cjs',
+  'apps/launcher/tests/install-options.test.cjs', 'apps/launcher/tests/install-life.test.cjs', 'apps/launcher/tests/wiring.test.cjs',
   'scripts/tests/check-unannounced.test.cjs',
   'scripts/tests/patch-notes.test.cjs',
   'packages/fusion-engine/tests/engine.test.cjs',
@@ -54,6 +54,7 @@ const testFiles = [
   'packages/win-tar/tests/win-tar.test.cjs',
   'tests/integration/install-fake-game.test.cjs',
   'packages/troubleshooter-report/tests/report.test.cjs',
+  'packages/troubleshooter-report/tests/crash-where.test.cjs',
   'packages/troubleshooter-report/tests/log-package.test.cjs',
   'packages/troubleshooter-report/tests/upload.test.cjs',
   'packages/app-setup/tests/app-setup.test.cjs',

@@ -50,6 +50,8 @@ namespace optishade
 		bool sharedEffects = false;    // the user kept their own effects mod
 		// The installer found no way to use neural rendering in this game.
 		static inline bool neuralUnavailable = false;
+		// The PC's dedicated card, as the launcher found it at the install: nvidia, amd, intel or empty.
+		static inline std::string card;
 		int accent = 0;                // index into the accent list
 		float opacity = 0.97f;
 		int lastPage = 0;

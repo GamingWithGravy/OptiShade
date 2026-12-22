@@ -11,8 +11,8 @@ const ROOT = path.resolve(__dirname, '..', '..', '..');
 
 test('the language list: English first and the default, each named in its own words; anything else is English', () => {
   assert.equal(i18n.LANGUAGES[0].code, 'en');
-  assert.equal(i18n.LANGUAGES.length, 13);
-  assert.equal(new Set(i18n.LANGUAGES.map((item) => item.code)).size, 13);
+  assert.equal(i18n.LANGUAGES.length, 14);
+  assert.equal(new Set(i18n.LANGUAGES.map((item) => item.code)).size, 14);
   for (const bad of ['xx', '../en', 'qps', '', null, 7]) assert.equal(i18n.normaliseLanguage(bad), 'en');
   assert.equal(i18n.normaliseLanguage('qps', { allowPseudo: true }), 'qps');
   assert.equal(i18n.normaliseLanguage('pt-BR'), 'pt-BR');

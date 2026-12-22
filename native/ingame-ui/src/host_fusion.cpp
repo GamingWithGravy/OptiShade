@@ -515,6 +515,47 @@ extern "C" __declspec(dllexport) int __cdecl OptiShadeMenu_Frame()
 			g_menu.settings.snapshotKey.vk, g_menu.settings.snapshotKey.ctrl ? 1 : 0, g_menu.settings.snapshotKey.shift ? 1 : 0, g_menu.settings.snapshotKey.alt ? 1 : 0, g_menu.snapshot.busy() ? 1 : 0);
 		diag::write(line);
 	}
+	// OPTISHADE_TEST_CYCLE="<ms>:<letters>": that often the next of these is done, over and over, for what stays in
+	// memory: m the menu opens on its next page or closes, l the next look, r effects reload, s a snapshot, f frame
+	// generation on or off.
+	{
+		static char cycle[64] = {};
+		static int at = 0, page = 0, look = 0;
+		static ULONGLONG cycledAt = GetTickCount64();
+		if (frames == 1)
+			GetEnvironmentVariableA("OPTISHADE_TEST_CYCLE", cycle, sizeof(cycle));
+		const char *letters = std::strchr(cycle, ':');
+		if (letters && letters[1] && frames > 200 && GetTickCount64() - cycledAt >= static_cast<ULONGLONG>(std::atoi(cycle)))
+		{
+			cycledAt = GetTickCount64();
+			const char what = letters[1 + at++ % std::strlen(letters + 1)];
+			if (what == 'm')
+			{
+				g_menu.open = !g_menu.open;
+				if (g_menu.open)
+					g_menu.go_to(page++ % 10);
+				else
+					g_menu.closed(g_host);
+				toggled = true;
+			}
+			else if (what == 'l')
+			{
+				const auto looks = list_looks(looks_folder(g_menu, g_host.effects()));
+				if (!looks.empty())
+					g_host.effects().switch_look(looks[look++ % looks.size()]);
+			}
+			else if (what == 'r')
+				g_host.effects().reload();
+			else if (what == 's')
+				g_menu.snapshot.request(g_host.effects(), g_host.fusion());
+			else if (what == 'f')
+				if (const FusionLink *link = g_host.fusion())
+					link->set("fg.enabled", !link->get_bool("fg.enabled"));
+			char line[64];
+			std::snprintf(line, sizeof(line), "test cycle %d: %c", at, what);
+			diag::write(line);
+		}
+	}
 	// OPTISHADE_TEST_FG="600:2;1200:4": the multiplier picked as the menu does, at those frames (0 = off; 100 and 101: neural rendering off and on; 300: a snapshot).
 	static char script[128] = {};
 	if (frames == 1)

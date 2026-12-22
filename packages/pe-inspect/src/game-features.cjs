@@ -104,6 +104,12 @@ async function detectGameFeatures(exeFolder, installDir = exeFolder) {
     antiCheat: false, antiCheatFound: [],
     // The game calls AMD's FidelityFX API through its own amd_fidelityfx_dx12.dll, beside the EXE.
     ffxApi: false,
+    // The game ships NVIDIA's frame generation file (nvngx_dlssg.dll) beside its EXE (not OptiShade's copy of it), as
+    // new as the one OptiShade carries or newer: that one is kept.
+    dlssgBesideExe: false,
+    // Microsoft Flight Simulator 2024's own EXE is in this folder (also when the game was added by hand from another EXE
+    // there, such as the Xbox app's launch helper).
+    msfs2024: false,
   };
   // A folder that can't be listed says nothing about what the game has.
   if (!(await fs.readdir(exeFolder).then(() => true, () => false))) found.unread = true;
@@ -117,6 +123,34 @@ async function detectGameFeatures(exeFolder, installDir = exeFolder) {
   const deep = await walk(installDir, DEEP_DEPTH, (name, depth) => depth < 2 || PLUGIN_PATH.test(name), MAX_DEEP_ENTRIES, skip);
 
   found.ffxApi = near.some((entry) => !entry.isDir && /^amd_fidelityfx_dx12\.dll$/i.test(entry.name));
+  found.msfs2024 = near.some((entry) => !entry.isDir && /^flightsimulator2024\.exe$/i.test(entry.name) && path.resolve(entry.dir) === path.resolve(exeFolder));
+  // NVIDIA's frame generation file beside the EXE. OptiShade's own copy there (NVIDIA's pinned file) is not the game's,
+  // and an older one of the game's (or one whose version can't be read) is replaced: NVIDIA takes the newest it finds,
+  // and a Steam Microsoft Flight Simulator 2024 with its own older file ended up on the driver's 310.2.1, which
+  // OptiMFG's RTX 20/30 engine refuses; with OptiShade's file there the sim offered DLSS Frame Generation.
+  const dlssg = near.find((entry) => !entry.isDir && /^nvngx_dlssg\.dll$/i.test(entry.name) && path.resolve(entry.dir) === path.resolve(exeFolder));
+  if (dlssg) {
+    const pinned = require('../../../components/nvidia-runtime/component.json').dlss.files.find((file) => file.name === 'nvngx_dlssg.dll')?.sha256;
+    const hash = await fs.readFile(path.join(dlssg.dir, dlssg.name)).then((bytes) => require('node:crypto').createHash('sha256').update(bytes).digest('hex'), () => null);
+    let newer = false;
+    if (hash && hash !== pinned) {
+      const bytes = await fs.readFile(path.join(dlssg.dir, dlssg.name)).catch(() => null);
+      const { readStringValue } = require('./index.cjs');
+      const version = bytes ? String(readStringValue(bytes, 'FileVersion') || '').replace(/,\s*/g, '.') : '';
+      const parts = version.split('.').map(Number);
+      const ours = [310, 9, 16, 0];
+      if (parts.length >= 3 && parts.every(Number.isFinite)) {
+        for (let i = 0; i < 4; i += 1) {
+          if ((parts[i] || 0) !== ours[i]) { newer = (parts[i] || 0) > ours[i]; break; }
+          if (i === 3) newer = true;
+        }
+      }
+      found.dlssgVersion = version || null;
+    }
+    found.dlssgBesideExe = newer;
+    // NVIDIA's very file OptiShade carries (put there by hand, or by OptiShade): nothing to offer.
+    found.dlssgPinned = hash === pinned;
+  }
   // The game's own Streamline beside its EXE, when it is NVIDIA's older one (before 2.4, as Microsoft Flight Simulator
   // 2020's 2.2.1): it keeps its own frame generation, 2x at most, and nothing can raise that.
   const interposer = near.find((entry) => !entry.isDir && /^sl\.interposer\.dll$/i.test(entry.name) && path.resolve(entry.dir) === path.resolve(exeFolder));

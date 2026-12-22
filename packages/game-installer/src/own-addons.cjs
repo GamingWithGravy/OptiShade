@@ -16,7 +16,7 @@ const { t } = require('@optishade/i18n');
 const MAX_BYTES = 256 * 1024 * 1024;
 const NAME = /^[A-Za-z0-9 _.()+-]{1,80}\.addon(64|32)$/i;
 // Add-ons OptiShade installs itself: those have their own places in the launcher.
-const RESERVED = [/^optishade/i, /^glass-cockpit-dlss-fix\./i, /^atmospheremod\./i];
+const RESERVED = [/^optishade/i, /^glass-cockpit-dlss-fix\./i, /^atmospheremod\./i, /^fs24nativetonemapper\./i];
 
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const recordFile = (dir) => path.join(dir, 'add-ons.json');
@@ -35,7 +35,8 @@ async function writeRecords(dir, records) {
 async function listOwnAddons(dir) {
   const out = [];
   for (const [file, record] of Object.entries(await readRecords(dir))) {
-    if (!NAME.test(file)) continue;
+    // Kept from before OptiShade installed it itself: its own component takes over.
+    if (!NAME.test(file) || RESERVED.some((name) => name.test(file))) continue;
     const full = path.join(dir, file);
     const bytes = await fs.readFile(full).catch(() => null);
     if (bytes && sha256(bytes) === record.sha256) out.push({ file, bitness: record.bitness, name: record.name || null, version: record.version || null, sha256: record.sha256, size: bytes.length, addedAt: record.addedAt || null, path: full });

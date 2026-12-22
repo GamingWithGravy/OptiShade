@@ -41,6 +41,7 @@ namespace optishade
 			bool enabled = true;
 			int passes = 1;
 			float scale = 1.0f;
+			bool scaleAuto = false; // the model's size was Automatic
 			std::string half, before, turns, coolTarget, memGuard;
 		};
 

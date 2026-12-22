@@ -19,6 +19,8 @@ const PRESETS = {
   fg: { override: 'fgOverride', preset: 'fgPreset', values: { latest: LATEST, A: 1, B: 2, C: 3 } },
 };
 const POWER = { adaptive: 0, max: 1, optimal: 5 };
+// Every choice the page can send: the ones choicesFrom() and pairsFrom() know.
+const CHOICES = Object.freeze([...Object.keys(PRESETS), 'maxFps', 'smoothMotion', 'powerMode']);
 const NEEDS_ADMIN = 3;
 const DECLINED = 4;
 
@@ -187,4 +189,4 @@ function createNvidiaSettings({ helperPath, recordFile, tempDir, run = (args) =>
   };
 }
 
-module.exports = { createNvidiaSettings, choicesFrom, pairsFrom };
+module.exports = { createNvidiaSettings, choicesFrom, pairsFrom, CHOICES };

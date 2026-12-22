@@ -121,4 +121,14 @@ if(FUSION_ENGINE_SOURCE AND CMAKE_SIZEOF_VOID_P EQUAL 8)
   target_compile_options(WidgetsTest PRIVATE /utf-8 /permissive- /Zc:char8_t-)
   # Developer only: frame generation's multiplier guard (tests/mfg_guard_test.cpp).
   add_executable(MfgGuardTest tests/mfg_guard_test.cpp)
+  # Developer only: every control of the whole menu, clicked, reverted and saved (tests/menu_test.cpp). It brings its own
+  # notices, and the UI library is built with its hooks for tests.
+  set(MENU_TEST_SOURCES ${MENU_SOURCES})
+  list(REMOVE_ITEM MENU_TEST_SOURCES src/toast.cpp)
+  add_executable(MenuTest tests/menu_test.cpp ${MENU_TEST_SOURCES} src/fusion_font_loader.cpp
+    "${FUSION_IMGUI}/imgui.cpp" "${FUSION_IMGUI}/imgui_draw.cpp" "${FUSION_IMGUI}/imgui_tables.cpp" "${FUSION_IMGUI}/imgui_widgets.cpp")
+  target_include_directories(MenuTest PRIVATE "${FUSION_IMGUI}")
+  target_compile_definitions(MenuTest PRIVATE OPTISHADE_MENU_TEST IMGUI_ENABLE_STB_TRUETYPE IMGUI_ENABLE_TEST_ENGINE OPTISHADE_FUSION_HOST WIN32_LEAN_AND_MEAN NOMINMAX _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE
+    _SILENCE_CXX20_U8PATH_DEPRECATION_WARNING)
+  target_compile_options(MenuTest PRIVATE /utf-8 /permissive- /Zc:char8_t-)
 endif()

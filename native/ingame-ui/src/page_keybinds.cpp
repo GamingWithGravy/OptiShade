@@ -56,8 +56,11 @@ namespace optishade
 			ImGui::Separator();
 			key_row(menu, TR_MARK("Look hot-swap"), TR_MARK("Flips between Look 1 and Look 2 (set them on Image effects)."), s.swapKey, true);
 			ImGui::Separator();
-			key_row(menu, TR_MARK("Neural rendering on / off"), TR_MARK("Turns DLSS 5 neural rendering on or off."), s.neuralKey, true);
-			ImGui::Separator();
+			if (menu.otherCard.empty())
+			{
+				key_row(menu, TR_MARK("Neural rendering on / off"), TR_MARK("Turns DLSS 5 neural rendering on or off."), s.neuralKey, true);
+				ImGui::Separator();
+			}
 			key_row(menu, TR_MARK("Frame generation"), TR_MARK("Switches OptiMFG between following the game and your fixed multiplier. In some games it turns frame generation on and off instead."), s.frameGenKey, true);
 		});
 

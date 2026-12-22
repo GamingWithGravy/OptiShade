@@ -1,0 +1,271 @@
+diff --git a/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp b/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
+index 2e02868..624dff9 100644
+--- a/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
++++ b/OptiScaler/dlssnr/DlssNr_GpuLifetime.cpp
+@@ -4,6 +4,8 @@
+ #include <misc/optishade_unwrap.h>
+ #include <algorithm>
+ #include <vector>
++#include <format>
++#include <string>
+ #include <map>
+ #include <wrl/client.h>
+ #include <atomic>
+@@ -21,8 +23,6 @@ template <typename T> T* Identity(T* object)
+ // OptiShade (from upstream d3299ce5): a submission notification has reached some tracker, so the ExecuteCommandLists hook
+ // is live and a recording that closes without one was really thrown away.
+ std::atomic_bool submissionsSeen { false };
+-// OptiShade: this game gives one recording to a queue more than once, so none is ever taken as left behind.
+-std::atomic_bool replaysSeen { false };
+ // OptiShade: lists between the start of a real ExecuteCommandLists and the end of its notification to every tracker.
+ std::mutex submittingMutex;
+ std::map<ID3D12CommandList*, unsigned> submitting;
+@@ -61,8 +61,10 @@ struct GpuLifetime::Impl
+         ULONGLONG submittedAt = 0;
+         bool LeftBehind() const
+         {
+-            return !replaysSeen && open && !completions.empty() && GetTickCount64() - submittedAt > 10000;
++            // One that did go to a queue twice waits a minute after the last time.
++            return open && !completions.empty() && GetTickCount64() - submittedAt > (replayed ? 60000u : 10000u);
+         }
++        bool replayed = false;
+         bool Complete() const { return (!open || LeftBehind()) && !closedInSubmission && Finished(); }
+         void Close() // OptiShade
+         {
+@@ -119,6 +121,7 @@ struct GpuLifetime::Impl
+     {
+         Uses uses;
+         std::function<void()> destroy;
++        ULONGLONG at = GetTickCount64(); // OptiShade
+     };
+     Uses recordings;
+     Uses currentGeneration;
+@@ -129,6 +132,27 @@ struct GpuLifetime::Impl
+     {
+         return std::all_of(uses.begin(), uses.end(), [](const auto& use) { return use->Complete(); });
+     }
++    // OptiShade: what the recordings still held are waiting for, for the log.
++    static std::string Why(const Uses& uses)
++    {
++        unsigned never = 0, open = 0, gpu = 0, signal = 0;
++        for (const auto& use : uses)
++        {
++            if (use->Complete())
++                continue;
++            if (use->signalFailed)
++                ++signal;
++            else if (use->completions.empty())
++                ++never;
++            else if (!use->Finished())
++                ++gpu;
++            else
++                ++open;
++        }
++        return std::format("{} never given to the GPU, {} the GPU hasn't finished, {} the game hasn't reused, {} "
++                           "without a signal",
++                           never, gpu, open, signal);
++    }
+     std::shared_ptr<Timeline> QueueTimeline(ID3D12CommandQueue* queue)
+     {
+         if (!queue)
+@@ -240,7 +264,7 @@ void GpuLifetime::Submitted(ID3D12CommandQueue* queue, UINT count, ID3D12Command
+                 continue;
+             }
+             if (!use->completions.empty() && !use->closedInSubmission)
+-                replaysSeen = true; // OptiShade
++                use->replayed = true; // OptiShade
+             use->completions[timeline] = timeline->value;
+             use->submittedAt = GetTickCount64(); // OptiShade
+             use->closedInSubmission = false; // OptiShade: its fence now says when the GPU is done
+@@ -309,6 +333,20 @@ void GpuLifetime::Collect()
+                           ready.push_back(std::move(item.destroy));
+                           return true;
+                       });
++        // OptiShade: what should have gone long ago is said, with the reason, so a report can settle it.
++        static std::atomic<ULONGLONG> stuckSaid { 0 };
++        if (const auto now = GetTickCount64(); stuckSaid == 0 || now - stuckSaid > 60000)
++        {
++            const auto stuck = std::count_if(impl->retired.begin(), impl->retired.end(),
++                                             [&](const auto& item) { return now - item.at > 30000; });
++            if (stuck > 0)
++            {
++                stuckSaid = now;
++                LOG_WARN("Neural rendering: {} replaced model(s) or picture(s) still in graphics memory after 30 "
++                         "seconds. Command lists: {}",
++                         stuck, Impl::Why(impl->retired.front().uses));
++            }
++        }
+         std::erase_if(impl->recordings, [](const auto& use) { return use->Complete(); });
+         std::erase_if(impl->currentGeneration, [](const auto& use) { return use->Complete(); });
+         if (ready.empty())
+@@ -333,6 +371,11 @@ bool GpuLifetime::Idle()
+     Collect();
+     return !impl->collecting && impl->recordings.empty();
+ }
++std::string GpuLifetime::Waiting() // OptiShade
++{
++    std::lock_guard lock(impl->mutex);
++    return Impl::Why(impl->recordings);
++}
+ void GpuLifetime::FinishSubmitted()
+ {
+     std::lock_guard lock(impl->mutex);
+diff --git a/OptiScaler/dlssnr/DlssNr_GpuLifetime.h b/OptiScaler/dlssnr/DlssNr_GpuLifetime.h
+index aa5208f..0516d01 100644
+--- a/OptiScaler/dlssnr/DlssNr_GpuLifetime.h
++++ b/OptiScaler/dlssnr/DlssNr_GpuLifetime.h
+@@ -3,6 +3,7 @@
+ #include <d3d12.h>
+ #include <functional>
+ #include <memory>
++#include <string>
+ 
+ namespace DlssNr
+ {
+@@ -52,6 +53,7 @@ class GpuLifetime
+     void Retire(std::function<void()> destroy);
+     void Collect();
+     bool Idle();
++    std::string Waiting(); // OptiShade: what is still held and why, for the log
+     // Retired owners only: completed submissions can no longer be replayed by this owner.
+     // Unsubmitted recordings and failed/removed-device fences remain unresolved.
+     void FinishSubmitted();
+diff --git a/OptiScaler/dlssnr/DlssNr_Proxy.cpp b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+index bed8b22..842cbea 100644
+--- a/OptiScaler/dlssnr/DlssNr_Proxy.cpp
++++ b/OptiScaler/dlssnr/DlssNr_Proxy.cpp
+@@ -492,6 +492,7 @@ void Context::Submitted(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList
+ }
+ void Context::ResetRecording(ID3D12CommandList* commands) { _impl->lifetime.ResetRecording(commands); }
+ bool Context::Idle() { return _impl->lifetime.Idle(); }
++std::string Context::Waiting() { return _impl->lifetime.Waiting(); } // OptiShade
+ void Context::FinishSubmitted() { _impl->lifetime.FinishSubmitted(); }
+ 
+ unsigned int Context::Prepare(ID3D12GraphicsCommandList* cmdList, ID3D12Device* device, unsigned int width,
+diff --git a/OptiScaler/dlssnr/DlssNr_Proxy.h b/OptiScaler/dlssnr/DlssNr_Proxy.h
+index a4c0dde..37907bc 100644
+--- a/OptiScaler/dlssnr/DlssNr_Proxy.h
++++ b/OptiScaler/dlssnr/DlssNr_Proxy.h
+@@ -55,6 +55,7 @@ class Context
+     void Submitted(ID3D12CommandQueue* queue, UINT count, ID3D12CommandList* const* lists);
+     void ResetRecording(ID3D12CommandList* commands);
+     bool Idle();
++    std::string Waiting(); // OptiShade: for the log
+     void FinishSubmitted();
+ 
+     // Retires ownership; destruction occurs only after recordings are discarded and GPU work completes.
+diff --git a/OptiScaler/misc/optishade_paths.cpp b/OptiScaler/misc/optishade_paths.cpp
+index e30e856..886b506 100644
+--- a/OptiScaler/misc/optishade_paths.cpp
++++ b/OptiScaler/misc/optishade_paths.cpp
+@@ -20,6 +20,34 @@ std::atomic<bool> feedWanted { false };
+ std::atomic<bool> gameOpened { false };
+ std::atomic<int> openedWith { -1 }; // not yet, 0 the real device, 1 a wrapper
+ std::atomic<unsigned long long> gameAt { 0 }, feedAt { 0 };
++
++// Tests only: OPTISHADE_TEST_NR_AT=<seconds>:<e0|e1|s<percent>|p<passes>>,...: neural rendering off or on, its size and
++// passes, changed there as a player does in the menu. Nothing happens without it.
++void TestChanges()
++{
++    static std::string plan = []
++    {
++        char text[2048] {};
++        return std::string(text, GetEnvironmentVariableA("OPTISHADE_TEST_NR_AT", text, sizeof(text)));
++    }();
++    if (plan.empty())
++        return;
++    static const auto began = GetTickCount64();
++    const auto colon = plan.find(':');
++    if (colon == std::string::npos || GetTickCount64() - began < strtoull(plan.c_str(), nullptr, 10) * 1000)
++        return;
++    const char what = plan[colon + 1];
++    const int value = atoi(plan.c_str() + colon + 2);
++    auto& config = *Config::Instance();
++    if (what == 'e')
++        config.DlssNrEnabled.set_volatile_value(value != 0);
++    else if (what == 's')
++        config.DlssNrWorkingScale.set_volatile_value(static_cast<float>(value) / 100.0f);
++    else if (what == 'p')
++        config.DlssNrPasses.set_volatile_value(static_cast<uint32_t>(value));
++    const auto comma = plan.find(',');
++    plan = comma == std::string::npos ? std::string() : plan.substr(comma + 1);
++}
+ } // namespace
+ 
+ bool OptiShadePaths::FromFeed()
+@@ -83,6 +111,7 @@ void OptiShadePaths::Upscaled(bool feed)
+ 
+ void OptiShadePaths::Frame()
+ {
++    TestChanges();
+     static LARGE_INTEGER last {}, rate {};
+     if (rate.QuadPart == 0)
+         QueryPerformanceFrequency(&rate);
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12.cpp b/OptiScaler/shaders/dlssnr/DlssNr_Dx12.cpp
+index aa3e1d3..566fc04 100644
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12.cpp
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12.cpp
+@@ -35,11 +35,21 @@ void CollectRetiredNrOwners()
+     {
+         if (!(*it)->ReadyToDestroy())
+         {
++            // OptiShade: said once for each, so a report shows memory that was let go but isn't back.
++            if (auto& owner = **it; !owner.SaidWaiting && owner.RetiredAt != 0 && GetTickCount64() - owner.RetiredAt > 30000)
++            {
++                owner.SaidWaiting = true;
++                LOG_WARN("Neural rendering: its graphics memory isn't back after 30 seconds. Command lists: {}",
++                         owner.Waiting());
++            }
+             ++it;
+             continue;
+         }
+         auto finished = std::move(*it);
+         it = owners.erase(it);
++        if (finished->SaidWaiting) // OptiShade
++            LOG_WARN("Neural rendering: its graphics memory is back after {} seconds",
++                     (GetTickCount64() - finished->RetiredAt) / 1000);
+         finished.reset(); // May enqueue a child codec; list iterators remain valid.
+         LOG_INFO("DLSS-NR: reclaimed retired GPU owner; {} waiting", owners.size());
+     }
+@@ -240,6 +250,7 @@ void DlssNr_Dx12::Retire(std::unique_ptr<DlssNr_Dx12> owner)
+         std::lock_guard stateLock(owner->_state->mutex);
+         owner->_state->late.Cancel();
+     }
++    owner->RetiredAt = GetTickCount64(); // OptiShade
+     RetiredNrOwners().push_back(std::move(owner));
+     LOG_INFO("DLSS-NR: retaining retired GPU owner until recordings finish; {} waiting", RetiredNrOwners().size());
+ }
+@@ -263,6 +274,19 @@ bool DlssNr_Dx12::ReadyToDestroy()
+     return _state->late.dx11.Idle();
+ }
+ 
++std::string DlssNr_Dx12::Waiting() // OptiShade
++{
++    std::lock_guard lock(_state->mutex);
++    if (!_state->lifetime.Idle())
++        return "the pictures': " + _state->lifetime.Waiting();
++    for (auto& model : _state->nr.models)
++        if (!model.Idle())
++            return "a model's: " + model.Waiting();
++    if (!_state->deferredSr.lifetime.Idle())
++        return "the upscaler's: " + _state->deferredSr.lifetime.Waiting();
++    return "none, the finished picture's or the enlarger's work";
++}
++
+ void DlssNr_Dx12::FinishSubmitted()
+ {
+     std::lock_guard lock(_state->mutex);
+diff --git a/OptiScaler/shaders/dlssnr/DlssNr_Dx12.h b/OptiScaler/shaders/dlssnr/DlssNr_Dx12.h
+index 8ada8d9..75c7213 100644
+--- a/OptiScaler/shaders/dlssnr/DlssNr_Dx12.h
++++ b/OptiScaler/shaders/dlssnr/DlssNr_Dx12.h
+@@ -81,6 +81,9 @@ class DlssNr_Dx12 : public Shader_Dx12, public DlssNr_Common
+     ~DlssNr_Dx12();
+     static void Retire(std::unique_ptr<DlssNr_Dx12> owner);
+     bool ReadyToDestroy();
++    std::string Waiting();            // OptiShade: what keeps it from ReadyToDestroy, for the log
++    unsigned long long RetiredAt = 0; // OptiShade
++    bool SaidWaiting = false;
+     void FinishSubmitted();
+ 
+     // The pass. Resources in, and nothing read from anywhere the caller cannot see.

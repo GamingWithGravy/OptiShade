@@ -1,0 +1,82 @@
+diff --git a/src/dlss5-feed.cpp b/src/dlss5-feed.cpp
+index 86249aa..9441121 100644
+--- a/src/dlss5-feed.cpp
++++ b/src/dlss5-feed.cpp
+@@ -3601,7 +3601,7 @@ static void FeedNameD3D12Objects();
+ // One texture visible to both APIs: created on D3D12 and opened on D3D11, or the other
+ // way round if the driver refuses (WD2's driver only accepted the second route).
+ static bool MakeSharedPair(ID3D11Device1 *dev1, int i, UINT w, UINT h, DXGI_FORMAT fmt, bool uav,
+-                           bool render_target = false)
++                           bool render_target = false, bool allow_reverse = true)
+ {
+     D3D12_HEAP_PROPERTIES hp = {};
+     hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+@@ -3641,11 +3641,17 @@ static bool MakeSharedPair(ID3D11Device1 *dev1, int i, UINT w, UINT h, DXGI_FORM
+         Log("[feed] %-6s %ux%u %s via D3D12->D3D11", kSlotName[i], w, h, FormatName(fmt));
+         return true;
+     }
+-    Log("[feed] %s: D3D12->D3D11 path failed at %s 0x%08X (%s)%s, trying the other direction",
+-        kSlotName[i], step, hr, FeedHrName(hr), uav ? " [this slot carries a UAV bind]" : "");
++    Log("[feed] %s: D3D12->D3D11 path failed at %s 0x%08X (%s)%s, %s",
++        kSlotName[i], step, hr, FeedHrName(hr), uav ? " [this slot carries a UAV bind]" : "",
++        allow_reverse ? "trying the other direction" : "not trying the other direction for it");
+     SafeRelease(g.tex11[i]);
+     SafeRelease(g.tex12[i]);
+     if (g.shared[i] != nullptr) { CloseHandle(g.shared[i]); g.shared[i] = nullptr; }
++    // OptiShade: the output DLSS and the neural model write is never one made on the D3D11 side. Opened in D3D12 it was
++    // accepted, then every frame's list failed to close (RTX 5060 Ti, driver 621.47, Microsoft Flight Simulator in
++    // DirectX 11): the caller takes the private D3D12 target route instead.
++    if (!allow_reverse)
++        return false;
+ 
+     D3D11_TEXTURE2D_DESC td = {};
+     td.Width            = w;
+@@ -4119,7 +4125,7 @@ static bool BuildResources(UINT w, UINT h, UINT backbuffer_w, UINT backbuffer_h,
+     // without the UAV and give NGX a private target instead -- the route the 32-bit add-on
+     // and the 64-bit helper have both had for a while, and the in-process path never did.
+     SafeRelease(g.out_scratch);
+-    bool out_ok = MakeSharedPair(dev1, SLOT_OUTPUT, g.output_width, g.output_height, g.output_fmt, true, false);
++    bool out_ok = MakeSharedPair(dev1, SLOT_OUTPUT, g.output_width, g.output_height, g.output_fmt, true, false, false);
+     if (!out_ok)
+     {
+         const D3D_FEATURE_LEVEL fl = g.dev11 != nullptr ? g.dev11->GetFeatureLevel() : D3D_FEATURE_LEVEL_11_0;
+@@ -6956,7 +6962,8 @@ static void FeedFrame12(reshade::api::effect_runtime *rt, reshade::api::command_
+             FormatName(cd.Format), g.depth_reversed ? 1 : 0);
+         ok = BuildResources12(w, h, cd.Format);
+         if (!ok) FeedFail("resource build");
+-        else g.consecutive_fails = 0;
++        // OptiShade: a rebuild no longer clears the failure count, only a frame that reached the screen does: a list that
++        // failed to close every frame was rebuilt every frame (about 4 fps) and never gave up (RTX 5060 Ti, driver 621.47).
+     }
+ 
+     if (ok)
+@@ -7280,7 +7287,8 @@ static void FeedFrameVk(reshade::api::effect_runtime *rt, reshade::api::command_
+             FormatName(bbf), g.depth_reversed ? 1 : 0);
+         ok = BuildResourcesVk(w, h, bbf);
+         if (!ok) FeedFail("resource build");
+-        else g.consecutive_fails = 0;
++        // OptiShade: a rebuild no longer clears the failure count, only a frame that reached the screen does: a list that
++        // failed to close every frame was rebuilt every frame (about 4 fps) and never gave up (RTX 5060 Ti, driver 621.47).
+     }
+ 
+     if (ok && g.frame_ready)
+@@ -7986,7 +7994,8 @@ static void FeedFrameGl(reshade::api::effect_runtime *rt, reshade::api::command_
+             FormatName(bbf), g.depth_reversed ? 1 : 0);
+         ok = BuildResourcesGl(w, h, bbf, bb_res.handle);
+         if (!ok) FeedFail("resource build");
+-        else g.consecutive_fails = 0;
++        // OptiShade: a rebuild no longer clears the failure count, only a frame that reached the screen does: a list that
++        // failed to close every frame was rebuilt every frame (about 4 fps) and never gave up (RTX 5060 Ti, driver 621.47).
+     }
+ 
+     if (ok && g.frame_ready)
+@@ -8285,7 +8294,8 @@ static void FeedFrame11(reshade::api::effect_runtime *rt, reshade::api::command_
+                             g_cfg.work_resolution);
+             FeedFail("resource build", why);
+         }
+-        else g.consecutive_fails = 0;
++        // OptiShade: a rebuild no longer clears the failure count, only a frame that reached the screen does: a list that
++        // failed to close every frame was rebuilt every frame (about 4 fps) and never gave up (RTX 5060 Ti, driver 621.47).
+     }
+ 
+     if (ok)

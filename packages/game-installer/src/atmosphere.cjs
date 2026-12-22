@@ -136,7 +136,7 @@ async function communityFolder(simDir, env = process.env) {
   for (const cfg of onSteam ? [steam, store] : [store, steam]) {
     let text;
     try { text = await fs.readFile(cfg, 'utf8'); } catch { continue; }
-    const match = text.match(/^InstalledPackagesPath\s+"([^"]+)"/m);
+    const match = text.match(/^\s*InstalledPackagesPath\s+"([^"]+)"/m);
     if (match && fsSync.existsSync(match[1])) return path.join(match[1], 'Community');
   }
   return null;

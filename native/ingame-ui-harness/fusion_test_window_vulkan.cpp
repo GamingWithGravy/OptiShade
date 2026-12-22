@@ -9,6 +9,9 @@
 // OPTISHADE_TEST_LOAD=<full-screen draws a frame while heavy>, OPTISHADE_TEST_HEAVY=<seconds>, then as long light, and so on.
 // OPTISHADE_TEST_CPU=<milliseconds>: a frame takes the rest of the PC at least this long, as in a game the card doesn't hold up.
 // OPTISHADE_TEST_STOP=<frame>: the swap chain is destroyed there and made again without the old one.
+// OPTISHADE_TEST_DLSS=1: the picture goes through the window's own DLSS (same size), as Red Dead Redemption 2's does in
+// Vulkan: the way there to the game's own upscaler and the neural model after it.
+// With OPTISHADE_TEST_NR_DIRECT=1 (read by Fusion Engine) the model starts as on a card NVIDIA's driver refuses.
 #define VK_USE_PLATFORM_WIN32_KHR
 #define VK_NO_PROTOTYPES
 #include <Windows.h>
@@ -16,10 +19,14 @@
 #include <dxgi1_2.h>
 #include <dbghelp.h>
 #include <vulkan/vulkan.h>
+#include <nvsdk_ngx.h>
+#include <nvsdk_ngx_vk.h>
+#include <nvsdk_ngx_helpers_vk.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #pragma comment(lib, "user32.lib")
@@ -114,6 +121,7 @@ int main(int argc, char **argv)
 	if (GetEnvironmentVariableW(L"OPTISHADE_TEST_LOAD", overlay, MAX_PATH))
 		std::printf("overlay %s\n", LoadLibraryW(overlay) ? "loaded" : "not loaded");
 	timeBeginPeriod(1);
+	std::setvbuf(stdout, nullptr, _IONBF, 0); // the last line before a crash is seen
 	SetUnhandledExceptionFilter(save_dump);
 	// Loaded at start, as X-Plane 12 does (Fusion Engine can be this file too).
 	IDXGIFactory1 *factory = nullptr;
@@ -387,6 +395,77 @@ int main(int argc, char **argv)
 		ok(vkAllocateMemory(device, &allocate, nullptr, &memory), "vkAllocateMemory");
 		ok(vkBindImageMemory(device, image, memory, 0), "vkBindImageMemory");
 	}
+	// The window's own DLSS: colour, depth, motion in, output out.
+	struct Picture
+	{
+		VkImage image = VK_NULL_HANDLE;
+		VkImageView view = VK_NULL_HANDLE;
+		VkFormat format = VK_FORMAT_UNDEFINED;
+		VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
+	};
+	Picture pictures[4]; // colour, depth, motion, output
+	NVSDK_NGX_Handle *dlss = nullptr;
+	NVSDK_NGX_Parameter *dlssSet = nullptr;
+	const HMODULE ngx = number("OPTISHADE_TEST_DLSS", 0) ? LoadLibraryW(L"nvngx.dll") : nullptr;
+	const auto ngxCall = [&](const char *name) { return reinterpret_cast<void *>(GetProcAddress(ngx, name)); };
+	const auto evaluateDlss = ngx ? reinterpret_cast<decltype(&NVSDK_NGX_VULKAN_EvaluateFeature)>(ngxCall("NVSDK_NGX_VULKAN_EvaluateFeature")) : nullptr;
+	int dlssFailures = 0;
+	VK_DEVICE(vkCreateImageView);
+	VK_DEVICE(vkCmdClearColorImage);
+	const uint32_t dlssWidth = extent.width, dlssHeight = extent.height;
+	if (ngx)
+	{
+		const VkFormat formats[4] = { VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R32_SFLOAT, VK_FORMAT_R16G16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT };
+		for (int i = 0; i < 4; ++i)
+		{
+			VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
+			info.imageType = VK_IMAGE_TYPE_2D;
+			info.format = pictures[i].format = formats[i];
+			info.extent = { dlssWidth, dlssHeight, 1 };
+			info.mipLevels = info.arrayLayers = 1;
+			info.samples = VK_SAMPLE_COUNT_1_BIT;
+			info.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | (i == 3 ? VK_IMAGE_USAGE_STORAGE_BIT : 0);
+			ok(vkCreateImage(device, &info, nullptr, &pictures[i].image), "vkCreateImage (DLSS)");
+			VkMemoryRequirements need = {};
+			vkGetImageMemoryRequirements(device, pictures[i].image, &need);
+			VkMemoryAllocateInfo own = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
+			own.allocationSize = need.size;
+			for (uint32_t type = memories.memoryTypeCount; type-- > 0;)
+				if ((need.memoryTypeBits & (1u << type)) && (memories.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+					own.memoryTypeIndex = type;
+			VkDeviceMemory held = VK_NULL_HANDLE;
+			ok(vkAllocateMemory(device, &own, nullptr, &held), "vkAllocateMemory (DLSS)");
+			ok(vkBindImageMemory(device, pictures[i].image, held, 0), "vkBindImageMemory (DLSS)");
+			VkImageViewCreateInfo view = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+			view.image = pictures[i].image;
+			view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+			view.format = formats[i];
+			view.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+			ok(vkCreateImageView(device, &view, nullptr, &pictures[i].view), "vkCreateImageView (DLSS)");
+		}
+		wchar_t folder[MAX_PATH] = {};
+		GetCurrentDirectoryW(MAX_PATH, folder);
+		const std::wstring library = std::wstring(folder) + L"\\OptiShade\\NVIDIA";
+		const wchar_t *libraries[] = { library.c_str() };
+		NVSDK_NGX_FeatureCommonInfo common = {};
+		common.PathListInfo.Path = libraries;
+		common.PathListInfo.Length = 1;
+		using Open = NVSDK_NGX_Result (*)(unsigned long long, const wchar_t *, VkInstance, VkPhysicalDevice, VkDevice, PFN_vkGetInstanceProcAddr, PFN_vkGetDeviceProcAddr, NVSDK_NGX_Version, const NVSDK_NGX_FeatureCommonInfo *);
+		std::printf("NGX open %x\n", static_cast<unsigned>(reinterpret_cast<Open>(ngxCall("NVSDK_NGX_VULKAN_Init_Ext2"))(231313132, folder, instance, gpu, device, vkGetInstanceProcAddr, vkGetDeviceProcAddr, NVSDK_NGX_Version_API, &common)));
+		std::printf("NGX parameters %x\n", static_cast<unsigned>(reinterpret_cast<decltype(&NVSDK_NGX_VULKAN_GetCapabilityParameters)>(ngxCall("NVSDK_NGX_VULKAN_GetCapabilityParameters"))(&dlssSet)));
+		std::fflush(stdout);
+	}
+	const auto toLayout = [&](VkCommandBuffer list, Picture &picture, VkImageLayout layout) {
+		VkImageMemoryBarrier change = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+		change.image = picture.image;
+		change.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+		change.srcQueueFamilyIndex = change.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+		change.oldLayout = picture.layout;
+		change.newLayout = picture.layout = layout;
+		change.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+		change.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+		vkCmdPipelineBarrier(list, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &change);
+	};
 	const ULONGLONG started = GetTickCount64();
 	const uint32_t maxWidth = extent.width, maxHeight = extent.height;
 	int frame = 0;
@@ -487,6 +566,57 @@ int main(int argc, char **argv)
 		copy.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
 		copy.imageExtent = { std::min(extent.width, maxWidth), std::min(extent.height, maxHeight), 1 };
 		vkCmdCopyBufferToImage(list, buffer, images[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+		if (dlssSet != nullptr && extent.width == dlssWidth && extent.height == dlssHeight)
+		{
+			for (int i = 0; i < 3; ++i)
+				toLayout(list, pictures[i], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+			vkCmdCopyBufferToImage(list, buffer, pictures[0].image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+			const VkImageSubresourceRange whole = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+			const VkClearColorValue deep = { { 0.1f, 0, 0, 0 } }, moved = { { 8, 0, 0, 0 } }; // the pattern goes 8 to the left
+			vkCmdClearColorImage(list, pictures[1].image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &deep, 1, &whole);
+			vkCmdClearColorImage(list, pictures[2].image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &moved, 1, &whole);
+			for (int i = 0; i < 3; ++i)
+				toLayout(list, pictures[i], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+			toLayout(list, pictures[3], VK_IMAGE_LAYOUT_GENERAL);
+			NVSDK_NGX_Resource_VK given[4];
+			for (int i = 0; i < 4; ++i)
+				given[i] = NVSDK_NGX_Create_ImageView_Resource_VK(pictures[i].view, pictures[i].image, whole, pictures[i].format, dlssWidth, dlssHeight, i == 3);
+			dlssSet->Set(NVSDK_NGX_Parameter_Width, dlssWidth);
+			dlssSet->Set(NVSDK_NGX_Parameter_Height, dlssHeight);
+			dlssSet->Set(NVSDK_NGX_Parameter_OutWidth, dlssWidth);
+			dlssSet->Set(NVSDK_NGX_Parameter_OutHeight, dlssHeight);
+			if (dlss == nullptr)
+			{
+				dlssSet->Set(NVSDK_NGX_Parameter_CreationNodeMask, 1u);
+				dlssSet->Set(NVSDK_NGX_Parameter_VisibilityNodeMask, 1u);
+				dlssSet->Set(NVSDK_NGX_Parameter_PerfQualityValue, static_cast<int>(NVSDK_NGX_PerfQuality_Value_DLAA));
+				dlssSet->Set(NVSDK_NGX_Parameter_DLSS_Feature_Create_Flags, static_cast<int>(NVSDK_NGX_DLSS_Feature_Flags_DepthInverted));
+				std::printf("DLSS create %x\n", static_cast<unsigned>(reinterpret_cast<decltype(&NVSDK_NGX_VULKAN_CreateFeature1)>(ngxCall("NVSDK_NGX_VULKAN_CreateFeature1"))(device, list, NVSDK_NGX_Feature_SuperSampling, dlssSet, &dlss)));
+				std::fflush(stdout);
+			}
+			else
+			{
+				dlssSet->Set(NVSDK_NGX_Parameter_Color, static_cast<void *>(&given[0]));
+				dlssSet->Set(NVSDK_NGX_Parameter_Depth, static_cast<void *>(&given[1]));
+				dlssSet->Set(NVSDK_NGX_Parameter_MotionVectors, static_cast<void *>(&given[2]));
+				dlssSet->Set(NVSDK_NGX_Parameter_Output, static_cast<void *>(&given[3]));
+				dlssSet->Set(NVSDK_NGX_Parameter_Jitter_Offset_X, 0.f);
+				dlssSet->Set(NVSDK_NGX_Parameter_Jitter_Offset_Y, 0.f);
+				dlssSet->Set(NVSDK_NGX_Parameter_MV_Scale_X, 1.f);
+				dlssSet->Set(NVSDK_NGX_Parameter_MV_Scale_Y, 1.f);
+				dlssSet->Set(NVSDK_NGX_Parameter_Reset, frame < 2 ? 1 : 0);
+				dlssSet->Set(NVSDK_NGX_Parameter_DLSS_Render_Subrect_Dimensions_Width, dlssWidth);
+				dlssSet->Set(NVSDK_NGX_Parameter_DLSS_Render_Subrect_Dimensions_Height, dlssHeight);
+				const auto done = evaluateDlss(list, dlss, dlssSet, nullptr);
+				if (NVSDK_NGX_FAILED(done) && dlssFailures++ == 0)
+					std::printf("DLSS evaluate %x at frame %d\n", static_cast<unsigned>(done), frame);
+				toLayout(list, pictures[3], VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+				VkImageBlit shown = {};
+				shown.srcSubresource = shown.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+				shown.srcOffsets[1] = shown.dstOffsets[1] = { static_cast<int32_t>(dlssWidth), static_cast<int32_t>(dlssHeight), 1 };
+				vkCmdBlitImage(list, pictures[3].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, images[index], VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &shown, VK_FILTER_NEAREST);
+			}
+		}
 		barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 		barrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 		barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -529,6 +659,14 @@ int main(int argc, char **argv)
 		}
 	}
 	vkDeviceWaitIdle(device);
+	if (ngx)
+	{
+		std::printf("%d DLSS failures\n", dlssFailures);
+		if (dlss != nullptr)
+			std::printf("DLSS release %x\n", static_cast<unsigned>(reinterpret_cast<decltype(&NVSDK_NGX_VULKAN_ReleaseFeature)>(ngxCall("NVSDK_NGX_VULKAN_ReleaseFeature"))(dlss)));
+		std::printf("NGX close %x\n", static_cast<unsigned>(reinterpret_cast<NVSDK_NGX_Result (*)(VkDevice)>(ngxCall("NVSDK_NGX_VULKAN_Shutdown1"))(device)));
+		std::fflush(stdout);
+	}
 	vkDestroySwapchainKHR(device, chain, nullptr);
 	vkDestroySurfaceKHR(instance, surface, nullptr);
 	vkDestroyDevice(device, nullptr);

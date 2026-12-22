@@ -1,0 +1,38 @@
+diff --git a/source/hook_manager.cpp b/source/hook_manager.cpp
+index ba1ab9e5..1854d909 100644
+--- a/source/hook_manager.cpp
++++ b/source/hook_manager.cpp
+@@ -7,6 +7,7 @@
+ #include "hook_manager.hpp"
+ #include <vector>
+ #include <shared_mutex>
++#include <mutex>
+ #include <cstring> // std::strcmp
+ #include <algorithm> // std::find_if, std::remove, std::remove_if
+ #include <Windows.h>
+@@ -319,8 +320,24 @@ static bool install_delayed_hooks(const std::filesystem::path &loaded_path, bool
+ 	std::unique_lock<std::shared_mutex> lock(s_delayed_hook_paths_mutex, std::try_to_lock);
+ 	if (!lock.owns_lock())
+ 	{
++		// Once for each library: a game add-on loading the same one from many threads wrote this ~135 times a second for
++		// hours (Microsoft Flight Simulator 2024, a 218 MB log). Only the hook check is skipped; the library loads as usual.
+ 		if (!quiet)
+-			reshade::log::message(reshade::log::level::warning, "Ignoring LoadLibrary('%s') call to avoid possible deadlock.", loaded_path.u8string().c_str());
++		{
++			static std::mutex s_said_lock;
++			static std::vector<std::filesystem::path> s_said;
++			bool first = false;
++			{
++				const std::lock_guard<std::mutex> said_lock(s_said_lock);
++				if (std::find(s_said.begin(), s_said.end(), loaded_path) == s_said.end() && s_said.size() < 256)
++				{
++					s_said.push_back(loaded_path);
++					first = true;
++				}
++			}
++			if (first)
++				reshade::log::message(reshade::log::level::warning, "Ignoring LoadLibrary('%s') call to avoid possible deadlock (said once for this library).", loaded_path.u8string().c_str());
++		}
+ 		return false;
+ 	}
+ 

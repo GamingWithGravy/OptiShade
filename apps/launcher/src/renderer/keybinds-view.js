@@ -45,7 +45,7 @@
 
   const same = (a, b) => (!a && !b) || Boolean(a && b && a.vk === b.vk && a.ctrl === b.ctrl && a.shift === b.shift && a.alt === b.alt);
 
-  function page({ games, state, single = false }) {
+  function page({ games, state, single = false, neural = true }) {
     if (!games.length) {
       return `<div class="empty-state compact"><span>⌨</span><h3>${th('No games with OptiShade yet')}</h3><p>${th('Install OptiShade in a game from the Library, then set its shortcuts here.')}</p></div>`;
     }
@@ -60,7 +60,7 @@
     for (const a of ROWS) for (const b of ROWS) if (a.id !== b.id && state.draft[a.id] && same(state.draft[a.id], state.draft[b.id])) clashes.add(a.id);
     const changed = ROWS.some((row) => !same(state.draft[row.id], state.saved.keys[row.id]));
 
-    const rows = ROWS.map((row) => {
+    const rows = ROWS.filter((row) => neural || row.id !== 'neural').map((row) => {
       const capturing = state.capturing === row.id;
       const key = state.draft[row.id];
       return `<div class="setting-row keybind-row ${clashes.has(row.id) ? 'has-clash' : ''}">

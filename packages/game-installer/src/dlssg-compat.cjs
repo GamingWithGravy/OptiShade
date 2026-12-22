@@ -33,14 +33,15 @@ function dlssgCompatSettings(generatedFrames = 3) {
     '; RTX 20 and 30 frame generation settings. Managed by OptiShade (the frame count is set from the in-game Performance page).',
     '[General]', 'Enabled=1', '',
     '[FrameGeneration]', 'Engine=DLSS', `MaxGeneratedFrames=${frames}`, '',
-    '[DLSSG]', 'Optimized=1', 'Preset=A', '',
+    // Its factory values: since 0.4.3 a value it doesn't take leaves frame generation off, so only these.
+    '[DLSSG]', 'Optimized=1', 'Mode=Quality', 'Preset=A', '',
     '[Logging]', 'Level=1', 'Directory=dlssg_sm86\\logs', '',
     '[Runtime]', 'Mode=Bundled', '',
     '[SuperResolution]', 'Mode=Off', '',
   ].join('\n');
 }
 
-/** Downloads the release once (about 90 MB) and keeps the four files it needs. */
+/** Downloads the release once (about 139 MB) and keeps the four files it needs. */
 async function ensureDlssgCompat({ fetchedRuntimesDir, fetchImpl = globalThis.fetch, onStep = null, tarPath = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') }) {
   if (await hasDlssgCompat(fetchedRuntimesDir)) {
     onStep?.('dlssg-compat', 'done', t('Version {version}, already downloaded and checked', { version: manifest.version }));
@@ -68,7 +69,7 @@ async function ensureDlssgCompat({ fetchedRuntimesDir, fetchImpl = globalThis.fe
       await fs.rename(from, to);
     }
   } catch (error) {
-    throw new Error(t("Couldn't set up frame generation for RTX 20 and 30: {reason}. Check your internet connection and try again.", { reason: error.name === 'AbortError' ? t('the download took too long') : error.message }));
+    throw new Error(t("Couldn't set up OptiMFG for RTX 20 and 30: {reason}. Check your internet connection and try again.", { reason: error.name === 'AbortError' ? t('the download took too long') : error.message }));
   } finally {
     await fs.rm(work, { recursive: true, force: true }).catch(() => {});
     await fs.rm(zip, { force: true }).catch(() => {});

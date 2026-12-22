@@ -162,6 +162,17 @@ namespace optishade
 		constexpr float LABELS_FROM_WIDTH = 48.0f;
 	}
 
+	// AMD or Intel when that is the dedicated card: the launcher's word for it, as Fusion Engine's first card can be the
+	// processor's own graphics. Empty with an NVIDIA card (also one put in since the install) or when it isn't known.
+	static std::string other_card(Host &host)
+	{
+		if (Settings::card != "amd" && Settings::card != "intel")
+			return std::string();
+		if (const FusionLink *link = host.fusion(); link && link->get("card.maker") == "NVIDIA")
+			return std::string();
+		return Settings::card == "amd" ? "AMD" : "Intel";
+	}
+
 	void Menu::init(void *module)
 	{
 		settings.load(module);
@@ -279,7 +290,7 @@ namespace optishade
 			if (!s.installed)
 				toast::show(toast::Kind::problem, tr("OptiMFG isn't installed in this game"));
 			else if (s.compat)
-				toast::show(toast::Kind::info, format(tr("Frame generation %ux (RTX 20/30)"), s.compatFrames + 1), tr("Turn it on or off in the game's graphics settings. Change the multiplier on the Performance page."));
+				toast::show(toast::Kind::info, format(tr("OptiMFG %ux (RTX 20/30)"), s.compatFrames + 1), tr("Turn it on or off in the game's graphics settings. Change the multiplier on the Performance page."));
 			else if (const FusionLink *link = host.fusion(); xess_route(link))
 			{
 				const bool on = !link->get_bool("fg.enabled");
@@ -297,7 +308,7 @@ namespace optishade
 					toast::show(toast::Kind::problem, "OptiMFG", mfg.last_error());
 			}
 		}
-		if (shortcut_pressed(host, settings.neuralKey))
+		if (otherCard.empty() && shortcut_pressed(host, settings.neuralKey))
 		{
 			if (const FusionLink *link = host.fusion())
 			{
@@ -541,7 +552,7 @@ namespace optishade
 			// A fixed lock is the game's own frame rate. Fusion Engine's limit counts every frame shown, the generated
 			// ones too, so with frame generation it is the lock times the frames shown for each game frame: a 40 FPS
 			// lock with 4x was 10 game frames a second.
-			const int shown = std::clamp(link->get_int("fg.shown", 1), 1, 8);
+			const int shown = std::clamp(link->shown_per_game_frame(), 1, 8);
 			target = menu.settings.fpsLock * shown;
 		}
 		if (const float own = link->get_float("fl.own"); target > 0 && own > 0.0f && own < static_cast<float>(target))
@@ -552,14 +563,14 @@ namespace optishade
 			applied = target;
 			appliedAt = now;
 			told = false;
-			menu_log(target > 0 ? format("Frame rate limit: %d frames shown a second (%s, %d shown for each game frame, screen %d Hz)", target, menu.settings.screenCap ? "matching the screen" : "fixed game frame rate", link->get_int("fg.shown", 1), monitor::screen_rate()).c_str() : "Frame rate limit: the player's own again");
+			menu_log(target > 0 ? format("Frame rate limit: %d frames shown a second (%s, %d shown for each game frame, screen %d Hz)", target, menu.settings.screenCap ? "matching the screen" : "fixed game frame rate", link->shown_per_game_frame(), monitor::screen_rate()).c_str() : "Frame rate limit: the player's own again");
 		}
 		// Ten seconds on: what the screen gets, for the logs (whether the limit counts frames shown or game frames
 		// depends on the game's frame generation).
 		if (applied > 0 && !told && now - appliedAt > 10000)
 		{
 			told = true;
-			menu_log(format("Frame rate limit %d: %.0f FPS counted, %d shown for each game frame", applied, monitor::readings().fps, link->get_int("fg.shown", 1)).c_str());
+			menu_log(format("Frame rate limit %d: %.0f FPS counted, %d shown for each game frame", applied, monitor::readings().fps, link->shown_per_game_frame()).c_str());
 		}
 	}
 
@@ -715,6 +726,9 @@ namespace optishade
 	bool Menu::update(Host &host)
 	{
 		const bool wasOpen = open;
+		otherCard = other_card(host);
+		if (!otherCard.empty() && page == page_neural)
+			page = page_home;
 		start_neural(*this, host);
 		bench::update(*this, host);
 		perftest::update(*this, host);
@@ -946,6 +960,9 @@ namespace optishade
 			{
 				if (!matches(entry, query))
 					continue;
+				// Neural rendering's settings aren't there on AMD and Intel cards.
+				if (!otherCard.empty() && (entry.page == page_neural || std::strcmp(entry.label, "Start with neural rendering on") == 0))
+					continue;
 				++found;
 				ImGui::PushID(entry.label);
 				if (ui::nav_item(tr(entry.label), PAGES[entry.page].icon, false, ImGui::GetFontSize() * 2.4f))
@@ -990,6 +1007,8 @@ namespace optishade
 		const float labelsWidth = ImGui::GetContentRegionAvail().x;
 		for (const NavEntry &entry : NAV)
 		{
+			if (entry.page == page_neural && !otherCard.empty())
+				continue;
 			if (entry.section && labelsWidth >= u * 6.0f)
 			{
 				if (entry.page != page_home)

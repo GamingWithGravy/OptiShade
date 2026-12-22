@@ -2,6 +2,7 @@
 // Fix by IFreemz, the official unmodified add-on. OptiShade changes it only
 // through its own settings file (glass-cockpit-dlss-fix.ini beside it), which the
 // add-on reads again within a second of a change.
+#include <thread>
 #include "menu.h"
 #include "widgets.h"
 #include "i18n.h"
@@ -180,7 +181,7 @@ namespace optishade
 			wchar_t exe[MAX_PATH] = {};
 			GetModuleFileNameW(nullptr, exe, MAX_PATH);
 			cached = _wcsicmp(std::filesystem::path(exe).filename().c_str(), L"FlightSimulator2024.exe") == 0 ? 1 : 0;
-#ifdef OPTISHADE_HARNESS
+#if defined(OPTISHADE_HARNESS) || defined(OPTISHADE_MENU_TEST)
 			// Developer-only: the test window stands in for the sim.
 			if (GetEnvironmentVariableW(L"OPTISHADE_TEST_MSFS", nullptr, 0) > 0)
 				cached = 1;
@@ -390,19 +391,29 @@ namespace optishade
 		void open_url(const char *url) { ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL); }
 
 		// The add-on's own green tint key; the tint isn't saved, so it's switched the way the add-on expects.
+		// The keys stay down for a few frames: pressed and let go in the same instant, an add-on that looks at the keys once a
+		// frame never saw them, and the switch did nothing (1.0.149).
 		void press_tint_key()
 		{
-			INPUT keys[6] = {};
-			const WORD codes[3] = { VK_CONTROL, VK_SHIFT, VK_F11 };
-			for (int i = 0; i < 3; ++i)
-			{
-				keys[i].type = INPUT_KEYBOARD;
-				keys[i].ki.wVk = codes[i];
-				keys[5 - i].type = INPUT_KEYBOARD;
-				keys[5 - i].ki.wVk = codes[i];
-				keys[5 - i].ki.dwFlags = KEYEVENTF_KEYUP;
-			}
-			SendInput(6, keys, sizeof(INPUT));
+			std::thread([] {
+				INPUT keys[3] = {};
+				const WORD codes[3] = { VK_CONTROL, VK_SHIFT, VK_F11 };
+				for (int i = 0; i < 3; ++i)
+				{
+					keys[i].type = INPUT_KEYBOARD;
+					keys[i].ki.wVk = codes[i];
+				}
+				SendInput(3, keys, sizeof(INPUT));
+				Sleep(120);
+				for (int i = 0; i < 3; ++i)
+				{
+					keys[i] = {};
+					keys[i].type = INPUT_KEYBOARD;
+					keys[i].ki.wVk = codes[2 - i];
+					keys[i].ki.dwFlags = KEYEVENTF_KEYUP;
+				}
+				SendInput(3, keys, sizeof(INPUT));
+			}).detach();
 		}
 
 		enum class Check { ok, waiting, failed };
@@ -525,7 +536,7 @@ namespace optishade
 			ui::setting_row(tr("Line smoothing"), tr("Smooths stair steps on thin slanted lines, like DLSS did. 0 = sharpest, 35 = default, 50 = softest."), [&] {
 				if (ui::track_int("##smoothing", &smoothing, 0, extra ? 100 : 50, smoothing ? "%d%%" : tr("off (sharpest)")))
 				{
-					g_ini.set("overlay", "line_smoothing", std::to_string(smoothing));
+					g_ini.set("overlay", "line_smoothing", std::to_string(std::clamp(smoothing, 0, extra ? 100 : 50))); // a typed number can be anything
 					changed = true;
 				}
 			});
@@ -611,7 +622,7 @@ namespace optishade
 			ui::setting_row(tr("Glass layer"), tr("How much of the sim's glass effects (dirt, glare, reflections, shadows) is kept on fixed screens. 100 = all (default). Lower values can help if quickly changing numbers leave a milky trail."), [&] {
 				if (ui::track_int("##strength", &strength, 0, 100, "%d%%"))
 				{
-					g_ini.set("advanced", "glass_strength", std::to_string(strength));
+					g_ini.set("advanced", "glass_strength", std::to_string(std::clamp(strength, 0, 100)));
 					changed = true;
 				}
 			});

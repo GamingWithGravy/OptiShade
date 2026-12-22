@@ -1,0 +1,35 @@
+diff --git a/source/dxgi/dxgi.cpp b/source/dxgi/dxgi.cpp
+index d9bfa88..8329ae4 100644
+--- a/source/dxgi/dxgi.cpp
++++ b/source/dxgi/dxgi.cpp
+@@ -12,6 +12,7 @@
+ #include "com_utils.hpp"
+ #include "hook_manager.hpp"
+ #include "addon_manager.hpp"
++#include "ini_file.hpp"
+ #include <algorithm>
+ #include <mutex>
+ #include <vector>
+@@ -456,11 +457,21 @@ extern "C" __declspec(dllexport) bool OptiShadeIsExtraViewWindow(void *window)
+ 	return window != nullptr && known_view_window(static_cast<HWND>(window));
+ }
+ 
++// OptiShade: the look on those extra views only when asked for ([OPTISHADE] LooksOnExtraViews=1): with two extra 4K
++// views, Microsoft Flight Simulator 2024's GPU hung seconds after their effects runtimes were made (1.0.149). Otherwise
++// they are left alone, as before.
++static bool optishade_views_wanted()
++{
++	bool wanted = false;
++	reshade::global_config().get("OPTISHADE", "LooksOnExtraViews", wanted);
++	return wanted;
++}
++
+ static bool is_second_window(HWND window, UINT width, UINT height)
+ {
+ 	if (window == nullptr)
+ 		return false;
+-	if (const HWND game = s_optishade_game_window; game != nullptr && game != window && IsWindow(game) && is_view_window(window))
++	if (const HWND game = s_optishade_game_window; game != nullptr && game != window && IsWindow(game) && is_view_window(window) && optishade_views_wanted())
+ 	{
+ 		{
+ 			const std::lock_guard<std::mutex> lock(s_optishade_view_mutex);

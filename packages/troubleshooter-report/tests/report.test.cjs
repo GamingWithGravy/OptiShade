@@ -98,6 +98,30 @@ test('a game that ran in DirectX 11 with DLSS Frame Generation asked for is told
   assert.ok(!dx12.findings.some((item) => item.title.startsWith('The game ran in DirectX 11')));
 });
 
+test("Fusion Engine's own newer Streamline not loading is named, from the start of a long log and with Windows' error", async () => {
+  const { exeDir, game } = fakeGame('Older Streamline Sim');
+  tools.dirs = { [game.installKey]: exeDir };
+  const base = tools();
+  const own = { ...base, readReceipt: async (key) => { const receipt = await base.readReceipt(key); return { ...receipt, files: [...receipt.files.filter((file) => file.role !== 'optimfg'), { path: 'OptiShade/RTXMFG-Universal.json', role: 'optimfg-settings' }] }; } };
+  const ini = path.join(exeDir, 'OptiShade', 'Fusion.ini');
+  fs.writeFileSync(ini, '[FrameGen]\r\nFGInput = DLSSG\r\nFGOutput = DLSSG\r\n');
+  const log = path.join(exeDir, 'OptiShade', 'Fusion.log');
+  const look = async () => (await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: [] } }, tools: own })).findings.find((item) => item.title.startsWith("NVIDIA's newer frame generation didn't start"));
+  const rest = '[10:05:00.0] [W] OptiShade menu loaded\r\n'.repeat(3000);
+  fs.writeFileSync(log, `[10:00:00.0] [W] CheckForFGStatus FGOutput doesn't have any FG active\r\n${rest}`);
+  const old = await look();
+  assert.equal(old?.level, 'problem', 'named from an older version, past the end of the log that is read');
+  assert.doesNotMatch(old.detail, /Windows error/);
+  fs.writeFileSync(log, `[10:00:00.0] [E] LoadStreamline NVIDIA's newer frame generation didn't load: Windows error 1260, file there: X\r\n${rest}`);
+  assert.match((await look()).detail, /Windows error 1260\./);
+  fs.writeFileSync(log, rest);
+  assert.equal(await look(), undefined, 'nothing said when it started');
+  // A game where frame generation isn't Fusion Engine's own: the same line is normal there.
+  fs.writeFileSync(ini, '[FrameGen]\r\nFGOutput = auto\r\n');
+  fs.writeFileSync(log, "[10:00:00.0] [W] CheckForFGStatus FGOutput doesn't have any FG active\r\n");
+  assert.equal(await look(), undefined);
+});
+
 test('a GPU crash record is named with its reason and what had not finished', async () => {
   const { exeDir, game } = fakeGame('Crash Sim');
   tools.dirs = { [game.installKey]: exeDir };
@@ -140,6 +164,27 @@ test('Fusion Engine\'s own over-the-limit lines: named from three times, with th
   const finding = over.findings.find((item) => item.title.startsWith('The game used more graphics memory'));
   assert.ok(finding, 'named');
   assert.match(finding.detail, /went over it 3 times, at worst 11900 MB against 10900 MB/);
+});
+
+test('RTX 20/30 frame generation: its own log says why the game\'s DLSS Frame Generation stayed off', async () => {
+  const { exeDir, game } = fakeGame('Compat Sim');
+  const base = tools();
+  const compat = { ...base, readReceipt: async () => ({ ...(await base.readReceipt(game.installKey)), exeDir, files: [{ path: 'dxgi.dll', role: 'loader' }, { path: 'OptiShade/Plugins/dlssg_sm86.asi', role: 'dlssg-compat' }] }) };
+  const logs = path.join(exeDir, 'OptiShade', 'Plugins', 'dlssg_sm86', 'logs');
+  fs.mkdirSync(logs, { recursive: true });
+  fs.writeFileSync(path.join(logs, 'dlssg_sm86.log'), 'boot ok\r\nfg_gate_hags_disabled\r\nforeign_fg_mod: dxgi.dll\r\n');
+  const report = await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: [] } }, tools: compat });
+  const titles = report.findings.map((item) => item.title);
+  assert.ok(titles.includes('RTX 20/30 frame generation needs hardware-accelerated GPU scheduling'));
+  assert.ok(titles.includes('RTX 20/30 frame generation stepped aside for another frame generation mod'));
+  assert.equal(report.games[0].frameCompat, true);
+  // Only the last game start counts, and Fusion Engine itself isn't another frame generation mod.
+  fs.writeFileSync(path.join(logs, 'dlssg_sm86.log'), [
+    '{"event":"log_session"}', '{"event":"game_runtime_generation","action":"frame_generation_not_enabled"}',
+    '{"event":"log_session"}', '{"event":"foreign_fg_mod","kind":"optiscaler"}', '',
+  ].join('\r\n'));
+  const later = (await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: [] } }, tools: compat })).findings.map((item) => item.title);
+  assert.ok(!later.some((title) => /left this game's frame generation as it was|stepped aside for another frame generation mod/.test(title)), later.join(' | '));
 });
 
 test('a DirectX 11 upscaler bridge failing every frame is named as the black world', async () => {
@@ -218,6 +263,45 @@ test('a crash NVIDIA Streamline caught is a problem, with the dump to send, and 
   assert.match(finding.detail, /18:02:37.7, 2 times/);
   assert.ok(finding.fix.includes('C:\\ProgramData\\NVIDIA\\Streamline\\Sim\\111\\sl-sha.dmp'), finding.fix);
   assert.ok(!report.findings.some((item) => item.title === 'Errors in Fusion.log'));
+});
+
+const { stoppedAtFirstCall } = require('../../game-installer/src/last-session.cjs');
+
+test('a start that stops at its first DirectX call is said, once it had time to go on (OSD-TH75)', async () => {
+  const { exeDir, game } = fakeGame('Stuck Sim');
+  tools.dirs = { [game.installKey]: exeDir };
+  const log = path.join(exeDir, 'OptiShade', 'OptiShadeEffects.log');
+  const run = async (ageMs, lines) => {
+    fs.writeFileSync(log, `${lines.join('\r\n')}\r\n`);
+    const at = new Date(Date.now() - ageMs);
+    fs.utimesSync(log, at, at);
+    const report = await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: [] } }, tools: { ...tools(), stoppedAtStart: (dir) => stoppedAtFirstCall(dir) } });
+    return report.findings.some((item) => item.title === 'The last start stopped at the very beginning');
+  };
+  const start = ['18:56:40:460 [15320] | INFO  | Initialized.', '18:56:49:965 [11444] | INFO  | Redirecting CreateDXGIFactory1(riid = {C1B6694F-FF09-44A9-B03C-77900A0A1D17}, ppFactory = 0000004B129FF550) ...'];
+  const device = '13:26:42:494 [50132] | INFO  | Redirecting D3D12CreateDevice(pAdapter = 0000024E50852B00, MinimumFeatureLevel = c000) ...';
+  assert.equal(await run(60_000, start), true);
+  assert.equal(await run(2_000, start), false, 'still starting');
+  assert.equal(await run(60_000, [...start, device]), false);
+  assert.equal(await run(60_000, [...start, start[1]]), false, 'it went on to a second call');
+  assert.equal(await run(60_000, start.slice(0, 1)), false, 'no DirectX yet');
+});
+
+test('an NVIDIA driver without its DLSS file is named, never on another card (OSD-JNEP)', async () => {
+  const { exeDir, game } = fakeGame('No Core Sim');
+  tools.dirs = { [game.installKey]: exeDir };
+  const run = async (card, line) => {
+    fs.writeFileSync(path.join(exeDir, 'OptiShade', 'Fusion.log'), line);
+    const report = await collectReport({ appVersion: '1.0.0', library: { games: [game], system: { gpus: [card] } }, tools: tools() });
+    return report.findings.some((item) => item.title === 'Part of the NVIDIA driver is missing');
+  };
+  const line = '[17:27:48.385208] [W] NVSDK_NGX_D3D12_Init_Ext NVNGXProxy::NVNGXModule or NVNGXProxy::D3D12_Init_Ext is nullptr!';
+  assert.equal(await run('NVIDIA GeForce RTX 5070 Ti', line), true);
+  assert.equal(await run('AMD Radeon RX 9070 XT', line), false);
+  // Neural rendering refused with the driver's file there (an older driver): not a missing file.
+  assert.equal(await run('NVIDIA GeForce RTX 5070 Ti', '[17:29:02.321304] [E] DlssNr_Dx12::State::Run DLSS-NR unavailable: the NVIDIA NGX driver does not provide Neural Rendering'), false);
+  // Every start says this once, also where DLSS works.
+  assert.equal(await run('NVIDIA GeForce RTX 5070 Ti', "[18:56:40.473013] [W] Util::LoadProxyLibrary Can't find _nvngx.dll, returning nullptr!"), false);
 });
 
 test('a log written before the install is kept but not judged', async () => {
@@ -361,6 +445,14 @@ test('things a player can fix, found in 1.0.148 uploads: DLSS failing, HDR witho
   assert.match(report.findings.find((item) => item.title === 'Graphics memory kept climbing during the session').detail, /Up 17800 MB in 295 minutes, to 30900 MB of the 31500 MB/);
   assert.match(report.findings.find((item) => item.title === 'Other programs are hooked into the game').detail, /RTSS/);
   assert.match(formatReport(report), /Graphics driver: 621\.47/);
+  // Flat for two hours after the loading screen (a real session): nothing climbs. Climbing after it: said, from there.
+  const memory = (values) => fs.writeFileSync(path.join(exeDir, 'OptiShade', 'OptiShadeMenu.log'), values.map((used, i) => `15:00:01 Graphics memory over time: ${used} MB (${used - values[0] >= 0 ? '+' : ''}${used - values[0]} MB since the first), budget 15277 MB, neural rendering off, ${i * 5} min in`).join('\r\n'));
+  memory([322, 1225, 9128, 9206, 9827, 9405, 9622, 9075, 8435, 8350, 8609, 8538, 8537, 8538, 8526, 8526, 8526, 8514, 8502, 9348, 9198, 9284, 9292, 9177, 9964, 10114]);
+  report = await collectReport({ appVersion: '1.0.0', library, tools: tools() });
+  assert.ok(!report.findings.some((item) => item.title === 'Graphics memory kept climbing during the session'));
+  memory([322, 1225, 7000, 7100, 7200, 7300, 7600, 8000, 8500, 9000, 9500, 10000, 10500, 11000, 11500, 12000, 12500, 13000, 13500, 14000, 14500]);
+  report = await collectReport({ appVersion: '1.0.0', library, tools: tools() });
+  assert.match(report.findings.find((item) => item.title === 'Graphics memory kept climbing during the session').detail, /Up 6400 MB in 70 minutes, to 14000 MB/);
   // With OptiShade's HDR steps in the game: a note on matching the look's brightness instead of the warning.
   fs.mkdirSync(path.join(exeDir, 'OptiShade', 'Shaders', 'OptiShade'), { recursive: true });
   fs.writeFileSync(path.join(exeDir, 'OptiShade', 'Shaders', 'OptiShade', 'OptiShade_HDR10.fx'), '// steps');

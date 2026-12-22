@@ -1,0 +1,338 @@
+diff --git a/OptiScaler/menu/input/input_system_directinput.cpp b/OptiScaler/menu/input/input_system_directinput.cpp
+index af8c4e76..150184d0 100644
+--- a/OptiScaler/menu/input/input_system_directinput.cpp
++++ b/OptiScaler/menu/input/input_system_directinput.cpp
+@@ -6,6 +6,7 @@
+ #include <detours/detours.h>
+ 
+ #include <cstring>
++#include <utility>
+ 
+ namespace OptiInput
+ {
+@@ -43,6 +44,73 @@ std::array<DirectInputMethodHookSlot<DirectInputGetDeviceState_t>, MaxDirectInpu
+ std::array<DirectInputMethodHookSlot<DirectInputGetDeviceData_t>, MaxDirectInputMethodHooks>
+     DirectInputGetDeviceDataHooks {};
+ 
++// OptiShade: one entry function for each slot of the tables above, so a call goes on with the trampoline of the function
++// it came in by. It used to be looked up by the device's function table. With the effects runtime's hook in that table
++// and hooked here as well, the call from that hook down to DirectInput was sent up to it again, without end: the game's
++// thread ran out of stack (an add-on that reads controllers through DirectInput, Microsoft Flight Simulator 2024).
++HRESULT CreateDeviceFrom(std::size_t slot, void* directInput, REFGUID guid, void** device, LPUNKNOWN outer);
++HRESULT GetDeviceStateFrom(std::size_t slot, void* device, DWORD dataSize, LPVOID data);
++HRESULT GetDeviceDataFrom(std::size_t slot, void* device, DWORD objectDataSize, LPDIDEVICEOBJECTDATA data,
++                          LPDWORD inOut, DWORD flags);
++ULONG DeviceReleaseFrom(std::size_t slot, void* device);
++
++template <std::size_t Slot>
++HRESULT WINAPI hkCreateDevice(void* directInput, REFGUID guid, void** device, LPUNKNOWN outer)
++{
++    return CreateDeviceFrom(Slot, directInput, guid, device, outer);
++}
++
++template <std::size_t Slot> HRESULT WINAPI hkGetDeviceState(void* device, DWORD dataSize, LPVOID data)
++{
++    return GetDeviceStateFrom(Slot, device, dataSize, data);
++}
++
++template <std::size_t Slot>
++HRESULT WINAPI hkGetDeviceData(void* device, DWORD objectDataSize, LPDIDEVICEOBJECTDATA data, LPDWORD inOut,
++                               DWORD flags)
++{
++    return GetDeviceDataFrom(Slot, device, objectDataSize, data, inOut, flags);
++}
++
++template <std::size_t Slot> ULONG WINAPI hkDeviceRelease(void* device) { return DeviceReleaseFrom(Slot, device); }
++
++struct DirectInputEntries
++{
++    std::array<DirectInputCreateDevice_t, MaxDirectInputMethodHooks> CreateDevice;
++    std::array<DirectInputGetDeviceState_t, MaxDirectInputMethodHooks> GetDeviceState;
++    std::array<DirectInputGetDeviceData_t, MaxDirectInputMethodHooks> GetDeviceData;
++    std::array<DirectInputDeviceRelease_t, MaxDirectInputMethodHooks> Release;
++};
++
++template <std::size_t... Slot> constexpr DirectInputEntries MakeDirectInputEntries(std::index_sequence<Slot...>)
++{
++    return { { &hkCreateDevice<Slot>... },
++             { &hkGetDeviceState<Slot>... },
++             { &hkGetDeviceData<Slot>... },
++             { &hkDeviceRelease<Slot>... } };
++}
++
++constexpr DirectInputEntries Entries =
++    MakeDirectInputEntries(std::make_index_sequence<MaxDirectInputMethodHooks> {});
++
++template <typename T, std::size_t N>
++T EntryOf(const std::array<T, N>& entries, const std::array<DirectInputMethodHookSlot<T>, N>& hooks,
++          const DirectInputMethodHookSlot<T>* slot)
++{
++    return entries[static_cast<std::size_t>(slot - hooks.data())];
++}
++
++// Whether a device's function is DirectInput's own; otherwise another hook's (the effects runtime, an overlay).
++bool IsDirectInputsOwn(const void* function)
++{
++    HMODULE module = nullptr;
++    if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
++                            static_cast<LPCWSTR>(function), &module))
++        return false;
++    return module != nullptr && (module == GetModuleHandleW(DirectInput8ModuleName) ||
++                                 module == GetModuleHandleW(DirectInputLegacyModuleName));
++}
++
+ bool IsDirectInputKeyboardGuid(REFGUID guid) { return IsEqualGUID(guid, DirectInputSysKeyboardGuid) != FALSE; }
+ 
+ bool IsDirectInputMouseGuid(REFGUID guid) { return IsEqualGUID(guid, DirectInputSysMouseGuid) != FALSE; }
+@@ -446,13 +514,16 @@ bool HookDirectInputDeviceLocked(void* device, DirectInputDeviceKind kind)
+         DetourUpdateThread(GetCurrentThread());
+ 
+         if (attachRelease)
+-            DetourAttach(reinterpret_cast<PVOID*>(&releaseHook->Trampoline), hkDirectInputDeviceRelease);
++            DetourAttach(reinterpret_cast<PVOID*>(&releaseHook->Trampoline),
++                         EntryOf(Entries.Release, DirectInputReleaseHooks, releaseHook));
+ 
+         if (attachGetDeviceState)
+-            DetourAttach(reinterpret_cast<PVOID*>(&getDeviceStateHook->Trampoline), hkDirectInputGetDeviceState);
++            DetourAttach(reinterpret_cast<PVOID*>(&getDeviceStateHook->Trampoline),
++                         EntryOf(Entries.GetDeviceState, DirectInputGetDeviceStateHooks, getDeviceStateHook));
+ 
+         if (attachGetDeviceData)
+-            DetourAttach(reinterpret_cast<PVOID*>(&getDeviceDataHook->Trampoline), hkDirectInputGetDeviceData);
++            DetourAttach(reinterpret_cast<PVOID*>(&getDeviceDataHook->Trampoline),
++                         EntryOf(Entries.GetDeviceData, DirectInputGetDeviceDataHooks, getDeviceDataHook));
+ 
+         result = DetourTransactionCommit();
+     }
+@@ -477,6 +548,14 @@ bool HookDirectInputDeviceLocked(void* device, DirectInputDeviceKind kind)
+ 
+     RefreshDirectInputDeviceHookStateLocked();
+ 
++    // OptiShade: said once, so a report shows the case that used to loop was met.
++    if (static bool told = false; !told && ((attachGetDeviceState && !IsDirectInputsOwn(getDeviceState)) ||
++                                            (attachGetDeviceData && !IsDirectInputsOwn(getDeviceData))))
++    {
++        told = true;
++        LOG_WARN("DirectInput: another hook reads controllers in this game too, each call keeps its own way through both");
++    }
++
+     if (attachRelease)
+         LOG_INFO("DirectInput Release target detoured target:{} device:{}", reinterpret_cast<void*>(release), device);
+ 
+@@ -525,7 +604,8 @@ bool HookDirectInputInterfaceLocked(void* directInput, bool wide)
+             std::scoped_lock detourLock(GetDetourTransactionMutex());
+             DetourTransactionBegin();
+             DetourUpdateThread(GetCurrentThread());
+-            DetourAttach(reinterpret_cast<PVOID*>(&slot->Trampoline), hkDirectInputCreateDeviceA);
++            DetourAttach(reinterpret_cast<PVOID*>(&slot->Trampoline),
++                         EntryOf(Entries.CreateDevice, DirectInputCreateDeviceHooks, slot));
+             result = DetourTransactionCommit();
+         }
+ 
+@@ -751,25 +831,29 @@ bool RemoveDirectInputHooksLocked()
+     for (auto& slot : DirectInputCreateDeviceHooks)
+     {
+         if (slot.InUse && slot.Trampoline != nullptr)
+-            DetourDetach(reinterpret_cast<PVOID*>(&slot.Trampoline), hkDirectInputCreateDeviceA);
++            DetourDetach(reinterpret_cast<PVOID*>(&slot.Trampoline),
++                         EntryOf(Entries.CreateDevice, DirectInputCreateDeviceHooks, &slot));
+     }
+ 
+     for (auto& slot : DirectInputGetDeviceStateHooks)
+     {
+         if (slot.InUse && slot.Trampoline != nullptr)
+-            DetourDetach(reinterpret_cast<PVOID*>(&slot.Trampoline), hkDirectInputGetDeviceState);
++            DetourDetach(reinterpret_cast<PVOID*>(&slot.Trampoline),
++                         EntryOf(Entries.GetDeviceState, DirectInputGetDeviceStateHooks, &slot));
+     }
+ 
+     for (auto& slot : DirectInputGetDeviceDataHooks)
+     {
+         if (slot.InUse && slot.Trampoline != nullptr)
+-            DetourDetach(reinterpret_cast<PVOID*>(&slot.Trampoline), hkDirectInputGetDeviceData);
++            DetourDetach(reinterpret_cast<PVOID*>(&slot.Trampoline),
++                         EntryOf(Entries.GetDeviceData, DirectInputGetDeviceDataHooks, &slot));
+     }
+ 
+     for (auto& slot : DirectInputReleaseHooks)
+     {
+         if (slot.InUse && slot.Trampoline != nullptr)
+-            DetourDetach(reinterpret_cast<PVOID*>(&slot.Trampoline), hkDirectInputDeviceRelease);
++            DetourDetach(reinterpret_cast<PVOID*>(&slot.Trampoline),
++                         EntryOf(Entries.Release, DirectInputReleaseHooks, &slot));
+     }
+ 
+     const LONG result = DetourTransactionCommit();
+@@ -925,62 +1009,9 @@ HRESULT WINAPI hkDirectInputCreateEx(HINSTANCE instance, DWORD version, REFIID r
+     return result;
+ }
+ 
+-HRESULT WINAPI hkDirectInputCreateDeviceA(void* directInput, REFGUID guid, void** device, LPUNKNOWN outer)
++namespace
+ {
+-    DirectInputCreateDevice_t original = nullptr;
+-
+-    {
+-        std::unique_lock lock(_state.Mutex);
+-
+-        if (directInput != nullptr)
+-        {
+-            PVOID* vtable = *reinterpret_cast<PVOID**>(directInput);
+-            auto target = reinterpret_cast<DirectInputCreateDevice_t>(vtable[3]);
+-            original = ResolveDirectInputMethodTrampolineLocked(DirectInputCreateDeviceHooks, target);
+-        }
+-    }
+-
+-    // OptiShade: two hooked CreateDevice functions in one chain (an overlay and a game plug-in, say) can send a call
+-    // back to the wrong one, round and round. Past a depth no real chain reaches, the device isn't made.
+-    static thread_local unsigned int createDepth = 0;
+-    if (createDepth >= 8)
+-    {
+-        static std::atomic<bool> told { false };
+-        if (!told.exchange(true))
+-            LOG_WARN("DirectInput CreateDevice called back into itself {} times: the device isn't made", createDepth);
+-        return DIERR_GENERIC;
+-    }
+-    struct CreateScope
+-    {
+-        CreateScope() { ++createDepth; }
+-        ~CreateScope() { --createDepth; }
+-    } createScope;
+-
+-    HRESULT result = CallDirectInputCreateDeviceOriginal(original, directInput, guid, device, outer);
+-    auto kind = GetDirectInputDeviceKind(guid);
+-
+-    if (kind == DirectInputDeviceKind::Other && SUCCEEDED(result) && device != nullptr)
+-        kind = AskDirectInputDeviceKind(*device);
+-
+-    {
+-        std::unique_lock lock(_state.Mutex);
+-        _state.DirectInputCreateDeviceCallCount++;
+-
+-        if (SUCCEEDED(result) && device != nullptr && *device != nullptr)
+-        {
+-            _state.DirectInputCreateDeviceSucceededCount++;
+-            HookDirectInputDeviceLocked(*device, kind);
+-        }
+-        else if (FAILED(result))
+-        {
+-            _state.DirectInputCreateDeviceFailedCount++;
+-        }
+-    }
+-
+-    return result;
+-}
+-
+-HRESULT WINAPI hkDirectInputCreateDeviceW(void* directInput, REFGUID guid, void** device, LPUNKNOWN outer)
++HRESULT CreateDeviceFrom(std::size_t slot, void* directInput, REFGUID guid, void** device, LPUNKNOWN outer)
+ {
+     DirectInputCreateDevice_t original = nullptr;
+ 
+@@ -989,9 +1020,7 @@ HRESULT WINAPI hkDirectInputCreateDeviceW(void* directInput, REFGUID guid, void*
+ 
+         if (directInput != nullptr)
+         {
+-            PVOID* vtable = *reinterpret_cast<PVOID**>(directInput);
+-            auto target = reinterpret_cast<DirectInputCreateDevice_t>(vtable[3]);
+-            original = ResolveDirectInputMethodTrampolineLocked(DirectInputCreateDeviceHooks, target);
++            original = DirectInputCreateDeviceHooks[slot].Trampoline;
+         }
+     }
+ 
+@@ -1035,7 +1064,7 @@ HRESULT WINAPI hkDirectInputCreateDeviceW(void* directInput, REFGUID guid, void*
+     return result;
+ }
+ 
+-HRESULT WINAPI hkDirectInputGetDeviceState(void* device, DWORD dataSize, LPVOID data)
++HRESULT GetDeviceStateFrom(std::size_t slot, void* device, DWORD dataSize, LPVOID data)
+ {
+     DirectInputGetDeviceState_t original = nullptr;
+     KnowDirectInputDevice(device);
+@@ -1060,9 +1089,7 @@ HRESULT WINAPI hkDirectInputGetDeviceState(void* device, DWORD dataSize, LPVOID
+ 
+         if (device != nullptr)
+         {
+-            PVOID* vtable = *reinterpret_cast<PVOID**>(device);
+-            auto target = reinterpret_cast<DirectInputGetDeviceState_t>(vtable[9]);
+-            original = ResolveDirectInputMethodTrampolineLocked(DirectInputGetDeviceStateHooks, target);
++            original = DirectInputGetDeviceStateHooks[slot].Trampoline;
+         }
+     }
+ 
+@@ -1073,8 +1100,8 @@ HRESULT WINAPI hkDirectInputGetDeviceState(void* device, DWORD dataSize, LPVOID
+     return original(device, dataSize, data);
+ }
+ 
+-HRESULT WINAPI hkDirectInputGetDeviceData(void* device, DWORD objectDataSize, LPDIDEVICEOBJECTDATA data, LPDWORD inOut,
+-                                          DWORD flags)
++HRESULT GetDeviceDataFrom(std::size_t slot, void* device, DWORD objectDataSize, LPDIDEVICEOBJECTDATA data,
++                          LPDWORD inOut, DWORD flags)
+ {
+     DirectInputGetDeviceData_t original = nullptr;
+     DirectInputDeviceKind kind = DirectInputDeviceKind::Other;
+@@ -1098,9 +1125,7 @@ HRESULT WINAPI hkDirectInputGetDeviceData(void* device, DWORD objectDataSize, LP
+             if (deviceSlotIndex < MaxTrackedDirectInputDevices && objectDataSize != 0)
+                 _state.DirectInputDeviceSlots[deviceSlotIndex].LastObjectDataSize = objectDataSize;
+ 
+-            PVOID* vtable = *reinterpret_cast<PVOID**>(device);
+-            auto target = reinterpret_cast<DirectInputGetDeviceData_t>(vtable[10]);
+-            original = ResolveDirectInputMethodTrampolineLocked(DirectInputGetDeviceDataHooks, target);
++            original = DirectInputGetDeviceDataHooks[slot].Trampoline;
+         }
+     }
+ 
+@@ -1131,7 +1156,7 @@ HRESULT WINAPI hkDirectInputGetDeviceData(void* device, DWORD objectDataSize, LP
+     return DI_OK;
+ }
+ 
+-ULONG WINAPI hkDirectInputDeviceRelease(void* device)
++ULONG DeviceReleaseFrom(std::size_t slot, void* device)
+ {
+     DirectInputDeviceRelease_t original = nullptr;
+ 
+@@ -1140,9 +1165,7 @@ ULONG WINAPI hkDirectInputDeviceRelease(void* device)
+ 
+         if (device != nullptr)
+         {
+-            PVOID* vtable = *reinterpret_cast<PVOID**>(device);
+-            auto target = reinterpret_cast<DirectInputDeviceRelease_t>(vtable[2]);
+-            original = ResolveDirectInputMethodTrampolineLocked(DirectInputReleaseHooks, target);
++            original = DirectInputReleaseHooks[slot].Trampoline;
+         }
+     }
+ 
+@@ -1157,13 +1180,14 @@ ULONG WINAPI hkDirectInputDeviceRelease(void* device)
+     if (result == 0)
+     {
+         std::unique_lock lock(_state.Mutex);
+-        const std::size_t slot = FindDirectInputDeviceSlotLocked(device);
++        const std::size_t known = FindDirectInputDeviceSlotLocked(device);
+ 
+-        if (slot < MaxTrackedDirectInputDevices)
+-            ClearDirectInputDeviceSlotLocked(slot);
++        if (known < MaxTrackedDirectInputDevices)
++            ClearDirectInputDeviceSlotLocked(known);
+     }
+ 
+     return result;
+ }
++} // namespace
+ 
+ } // namespace OptiInput
+diff --git a/OptiScaler/menu/input/input_system_internal.h b/OptiScaler/menu/input/input_system_internal.h
+index f3c3532e..4c853311 100644
+--- a/OptiScaler/menu/input/input_system_internal.h
++++ b/OptiScaler/menu/input/input_system_internal.h
+@@ -507,12 +507,6 @@ HRESULT WINAPI hkDirectInput8Create(HINSTANCE instance, DWORD version, REFIID ri
+ HRESULT WINAPI hkDirectInputCreateA(HINSTANCE instance, DWORD version, void** out, LPUNKNOWN outer);
+ HRESULT WINAPI hkDirectInputCreateW(HINSTANCE instance, DWORD version, void** out, LPUNKNOWN outer);
+ HRESULT WINAPI hkDirectInputCreateEx(HINSTANCE instance, DWORD version, REFIID riid, LPVOID* out, LPUNKNOWN outer);
+-HRESULT WINAPI hkDirectInputCreateDeviceA(void* directInput, REFGUID guid, void** device, LPUNKNOWN outer);
+-HRESULT WINAPI hkDirectInputCreateDeviceW(void* directInput, REFGUID guid, void** device, LPUNKNOWN outer);
+-HRESULT WINAPI hkDirectInputGetDeviceState(void* device, DWORD dataSize, LPVOID data);
+-HRESULT WINAPI hkDirectInputGetDeviceData(void* device, DWORD objectDataSize, LPDIDEVICEOBJECTDATA data, LPDWORD inOut,
+-                                          DWORD flags);
+-ULONG WINAPI hkDirectInputDeviceRelease(void* device);
+ 
+ // Target/input window
+ void SetTargetWindow(HWND hwnd, bool isUwp, bool useWndProcSubclass);

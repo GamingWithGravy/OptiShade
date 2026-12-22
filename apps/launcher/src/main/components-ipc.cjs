@@ -1,5 +1,7 @@
 'use strict';
 
+const { isMsfs2024 } = require('@optishade/fusion-planner');
+
 // IPC for the Components and Add-ons pages: what OptiShade is made of
 // (from the pinned manifests in components/) and which games have each part
 // (from the install receipts, through the planned library). What is downloaded on
@@ -9,7 +11,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { t } = require('@optishade/i18n');
-const { COMPONENTS_DIR, ownAddons, addonUpdates, dlss5File, ownDlssFiles, neuralModel, dlssVersions, createComponentStore, readHeadsetLog, toneMapper: toneMapperMod, isGameRunning } = require('@optishade/game-installer');
+const { COMPONENTS_DIR, ownAddons, addonUpdates, dlss5File, ownDlssFiles, neuralModel, dlssVersions, createComponentStore, readHeadsetLog, toneMapper: toneMapperMod, addonsElsewhere: elsewhereMod, isGameRunning } = require('@optishade/game-installer');
 
 function readManifest(...parts) {
   try {
@@ -121,17 +123,26 @@ function registerComponentsHandlers({ library, installer, updateStateFile, runti
       }
       // Microsoft Flight Simulator 2024 installs: whether OptiShade installed the FS24 Native Tonemapper there.
       const toneMappers = {};
+      const elsewhere = {};
+      const newest = {};
+      for (const id of ['glassFix', 'atmosphere', 'toneMapper']) newest[id] = (await addonUpdates.releasesFor(id, updateStateFile || ''))[0].version;
       const toneStale = {};
       for (const game of planned?.games || []) {
-        if (game.installed && game.exePath && /^flightsimulator2024\.exe$/i.test(path.basename(game.exePath))) {
+        if (game.installed && game.exePath && isMsfs2024(game)) {
           const state = await toneMapperMod.toneMapperState(path.dirname(game.exePath)).catch(() => null);
           toneMappers[game.id] = state ? (state.byOptiShade ? 'optishade' : state.present ? 'own' : 'none') : 'none';
           toneStale[game.id] = Boolean(state?.stale);
+          // Add-ons the player installed from elsewhere, and what to do about each (nothing, when it's up to date).
+          const receipt = installer ? await installer.readReceipt(game.installKey).catch(() => null) : null;
+          const found = await elsewhereMod.addonsElsewhere({ exeDir: path.dirname(game.exePath), receipt, latest: newest }).catch(() => ({}));
+          const runtime = game.installed.imageEffects !== false || state?.present === true;
+          elsewhere[game.id] = Object.fromEntries(Object.entries(found).map(([id, item]) => [id, elsewhereMod.describeElsewhere(id, item, { runtime, shared: Boolean(game.installed.sharedEffects) })]));
         }
       }
       const games = (planned?.games || []).map((game) => ({
         toneMapper: toneMappers[game.id] || null,
         toneMapperStale: Boolean(toneStale[game.id]),
+        elsewhere: elsewhere[game.id] || {},
         versions: versions[game.id] || {},
         id: game.id,
         name: game.name,

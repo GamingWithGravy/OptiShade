@@ -18,13 +18,13 @@
       "OptiShadeFusion.dll"
     ],
     "number": 1,
-    "builtAt": "2026-12-21T16:21:05.247Z",
+    "builtAt": "2026-12-22T19:35:16.344Z",
     "artifacts": [
       {
         "file": "OptiShadeFusion.dll",
         "bits": 64,
-        "sha256": "fbbcf8dce53e6119523edc4b3cce0a13e53f89595f5faa0652cfe8289c66c3e9",
-        "bytes": 27046912
+        "sha256": "ef35a0a8e06988ef2f1fa15d4547805c5958f1ad898be060f18752b2cc1e6816",
+        "bytes": 27077120
       }
     ]
   },
@@ -648,6 +648,61 @@
       "id": "patch:0123-optishade-power-guard-counts-game-frames.patch",
       "kind": "source",
       "summary": "Source patch components/upscaling-runtime/patches/0123-optishade-power-guard-counts-game-frames.patch: the power guard's frame rate is the game's own frames where the limiter counts them (once a game frame on every route), not every frame shown: with frame generation (X-Plane, 3x) the shown ones made it see room that wasn't there, so it made the model larger over the target and smaller again seconds later, a flicker each time, also with the camera still. Elsewhere unchanged."
+    },
+    {
+      "id": "patch:0124-optishade-directinput-own-way-on.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0124-optishade-directinput-own-way-on.patch: each hooked DirectInput function (CreateDevice, GetDeviceState, GetDeviceData, Release) has an entry function of its own and goes on with that one's trampoline, instead of looking it up by the device's function table. With the effects runtime's hook in that table, and hooked here too when a second device was made, a read went round between the two until the thread ran out of stack: Microsoft Flight Simulator 2024 crashed with an add-on that reads controllers through DirectInput (ChasePlane). One log line when another hook is met there. The unused Unicode copy of the CreateDevice hook is gone."
+    },
+    {
+      "id": "patch:0125-optishade-extra-pass-needs-room.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0125-optishade-extra-pass-needs-room.patch: with the memory guard on, an extra neural pass is made only where its model fits with 4% of the game's graphics memory to spare; otherwise fewer passes run, one log line says so, it is looked at again every 3 seconds, and the menu can say how many run. Passes already made stay. A 16 GB card in Microsoft Flight Simulator 2024 went from 60 to about 33 FPS after three passes took it to its limit, and stayed there back on one."
+    },
+    {
+      "id": "patch:0126-optishade-parked-lists-give-models-back.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0126-optishade-parked-lists-give-models-back.patch: a neural model or picture that was replaced is let go ten seconds after the GPU has finished the last command list that used it, also when the game never resets that list again. Such a list kept every model replaced after it in graphics memory for as long as the game ran. One log line says so. Checked with OPTISHADE_TEST_PARK in the test window."
+    },
+    {
+      "id": "patch:0127-optishade-neural-memory-still-held-is-said.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0127-optishade-neural-memory-still-held-is-said.patch: a replaced neural model or picture still in graphics memory after 30 seconds is written to the log with what its command lists wait for, and when it is back; a list the game gives to the GPU twice waits a minute instead of stopping 0126 for good. OPTISHADE_TEST_NR_AT (tests only) changes neural rendering on a timetable."
+    },
+    {
+      "id": "patch:0128-optishade-no-dlss-for-the-last-fed-picture.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0128-optishade-no-dlss-for-the-last-fed-picture.patch: turning neural rendering off in a game without its own upscaler no longer makes a DLSS for the feed's last picture (475 MB at 1440p, in memory until the feed was given back)."
+    },
+    {
+      "id": "patch:0129-optishade-xplane-head-turn-in-the-cockpit.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0129-optishade-xplane-head-turn-in-the-cockpit.patch: in X-Plane's cockpit frame generation gets the motion of the head's turn (from the camera against the aircraft, with the depth left flat, as the windscreen writes depth); it got no motion there, and the made frames smeared whenever the pilot looked around. Only with [XPlane] Feed on; the neural feed keeps its own estimate."
+    },
+    {
+      "id": "patch:0130-optishade-vulkan-neural-model-run-directly.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0130-optishade-vulkan-neural-model-run-directly.patch: in Vulkan games NVIDIA's driver starts the neural model on RTX 50 cards only (0xBAD0000B on the others: Red Dead Redemption 2 on an RTX 4080). When it refuses, the model is run directly through its own Vulkan calls, as DirectX 12 games already do; the log says which way it started. Loading the model file is its own function, shared by both."
+    },
+    {
+      "id": "patch:0131-optishade-hooks-from-two-threads.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0131-optishade-hooks-from-two-threads.patch: hooks can be placed by one thread at a time, and the others were refused (10DD). Streamline's sl.dlss hook couldn't be taken off that way as the plugin was loaded again, was placed on top of itself and called itself until the stack ran out: Microsoft Flight Simulator 2024 crashed at start on an RX 9060 XT. Placing hooks now waits for the other thread (two seconds at most, said in the log), and Streamline's six plugin hooks are left alone when they are in place already. native/hook-test reproduces the crash and tests the fix. Fusion Engine's own folder is the game's by default: an 'OptiScaler' folder left by another mod was used before, and its FSR files took the place of the game's."
+    },
+    {
+      "id": "patch:0132-optishade-xplane-head-turn-with-neural-rendering.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0132-optishade-xplane-head-turn-with-neural-rendering.patch: in X-Plane's cockpit with neural rendering on, frame generation gets the head's exact turn while the pilot looks around, not the neural feed's estimate. With the head still it keeps the estimate. DLSS and neural rendering get their call unchanged."
+    },
+    {
+      "id": "patch:0133-optishade-frame-limit-per-multiplier.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0133-optishade-frame-limit-per-multiplier.patch: the frame rate limit counts frames shown, and one of the game's own frames now lasts as long as the frame generation multiplier says. It was always taken as two: a 30 FPS lock with 3x held X-Plane at 15, and a limit at the screen's rate let too many frames through at 3x and up. native/power-test checks every multiplier."
+    },
+    {
+      "id": "patch:0134-optishade-say-why-newer-streamline-did-not-load.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0134-optishade-say-why-newer-streamline-did-not-load.patch: when OptiShade's own newer Streamline can't be loaded (games with an older one, RTX 40 and 50), the log gives Windows' error and whether the file is there, once, and the menu is told. A start where it loads is unchanged."
     }
   ],
   "vulkanPresentingSource": {
