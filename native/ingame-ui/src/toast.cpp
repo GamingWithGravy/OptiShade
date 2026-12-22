@@ -17,11 +17,11 @@ namespace optishade::toast
 			std::string title;
 			std::string detail;
 			std::chrono::steady_clock::time_point shown;
+			float seconds;      // time on screen
 			bool top = false;   // at the top in the middle, where snapshot notices always were
 		};
 
-		constexpr float SECONDS = 3.5f;   // time on screen
-		constexpr float FADE = 0.3f;      // fade in and out
+		constexpr float FADE = 0.3f;   // fade in and out
 		constexpr size_t MAX_SHOWN = 4;
 
 		std::mutex s_lock;
@@ -31,7 +31,8 @@ namespace optishade::toast
 	void show(Kind kind, std::string title, std::string detail, bool top)
 	{
 		std::lock_guard<std::mutex> lock(s_lock);
-		s_entries.push_back({ kind, std::move(title), std::move(detail), std::chrono::steady_clock::now(), top });
+		const float time = seconds(title, detail);
+		s_entries.push_back({ kind, std::move(title), std::move(detail), std::chrono::steady_clock::now(), time, top });
 		while (s_entries.size() > MAX_SHOWN)
 			s_entries.pop_front();
 	}
@@ -48,8 +49,8 @@ namespace optishade::toast
 		{
 			std::lock_guard<std::mutex> lock(s_lock);
 			const auto now = std::chrono::steady_clock::now();
-			while (!s_entries.empty() && std::chrono::duration<float>(now - s_entries.front().shown).count() > SECONDS)
-				s_entries.pop_front();
+			// A short one can be done before a longer one that came first.
+			std::erase_if(s_entries, [&](const Entry &e) { return std::chrono::duration<float>(now - e.shown).count() > e.seconds; });
 			entries = s_entries;
 		}
 		if (entries.empty())
@@ -68,7 +69,7 @@ namespace optishade::toast
 		for (auto it = entries.rbegin(); it != entries.rend(); ++it)
 		{
 			const float age = std::chrono::duration<float>(now - it->shown).count();
-			const float alpha = std::clamp(std::min(age, SECONDS - age) / FADE, 0.0f, 1.0f);
+			const float alpha = std::clamp(std::min(age, it->seconds - age) / FADE, 0.0f, 1.0f);
 			const float slide = (1.0f - alpha) * u * 0.8f;
 			const float wrap = width - u * 2.6f;
 			const ImVec2 titleSize = ImGui::CalcTextSize(it->title.c_str(), nullptr, false, wrap);

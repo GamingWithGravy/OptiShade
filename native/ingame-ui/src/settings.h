@@ -41,6 +41,7 @@ namespace optishade
 		MenuKey navigationKey = { 0 }; // menu navigation with the keyboard or a controller on / off
 		bool keyboardNavigation = false;
 		bool startupNotice = true;     // the card shown when the game starts
+		bool ownNotices = true;        // notices OptiShade shows by itself while playing (Menu::notice)
 		bool neuralAtStart = false;    // neural rendering switched on when the game starts ([Neural] StartOn; the launcher writes it too)
 		bool screenCap = false;        // frames limited just under the screen's refresh rate ([Performance] ScreenCap)
 		int fpsLock = 0;               // or a fixed frame rate limit, frames a second (0 = none; [Performance] FpsLock)

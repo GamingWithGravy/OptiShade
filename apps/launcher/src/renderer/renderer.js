@@ -1135,7 +1135,8 @@
     const section = (title, list) => list.length
       ? `<div class="changelog-entry"><span class="release-version">${escapeHtml(title)}</span><ul class="patch-notes-list">${list.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul></div>`
       : '';
-    const body = `<div class="surface-card changelog-card patch-notes">${section(t('New and improved'), better)}${section(t('Fixes'), fixed)}</div>`
+    const message = data.notes.message ? `<p class="patch-notes-message">${escapeHtml(data.notes.message)}</p>` : '';
+    const body = `<div class="surface-card changelog-card patch-notes">${message}${section(t('New and improved'), better)}${section(t('Fixes'), fixed)}</div>`
       + `<label class="install-option"><input type="checkbox" id="patchNotesHide" ${data.hidden ? 'checked' : ''}><span><strong>${th('Don\u2019t show again until the next update')}</strong><small>${th('You can open them again from Updates, What\u2019s new.')}</small></span></label>`;
     showModal(t('What\u2019s new in OptiShade {version}', { version: data.notes.version }), data.notes.date ? t('Released {date}', { date: data.notes.date }) : '', body,
       `<button class="button primary" data-action="close-modal">${th('Close')}</button>`);
@@ -2356,7 +2357,14 @@
       case 'library-choose-exe': void openExeChooser(id); break;
       case 'library-browse-exe': closeModal(); void runLibraryAction(() => window.optishadeBridge.chooseGameExecutable(id), t('Couldn\'t use that EXE')); break;
       case 'exe-pick': closeModal(); void runLibraryAction(() => window.optishadeBridge.setGameExecutable(id, Number(actionButton.dataset.index)), t('Couldn\'t use that EXE')); break;
-      case 'library-hide': void runLibraryAction(() => window.optishadeBridge.hideGame(id), t('Couldn\'t hide that game')); break;
+      case 'library-hide':
+        void runLibraryAction(async () => {
+          const result = await window.optishadeBridge.hideGame(id);
+          if (result?.ok) toast(t('Game hidden'), t('To bring it back, open Hidden games at the bottom of the Library.'));
+          return result;
+        }, t('Couldn\'t hide that game'));
+        break;
+      case 'library-show': void runLibraryAction(() => window.optishadeBridge.showGame(id), t('Couldn\'t show that game')); break;
       case 'library-select': selectLibraryGame(id); break;
       case 'install-review': void openInstallReview(id); break;
       case 'look-remove': void reviewLookChange(actionButton.dataset.gameId, id, false); break;

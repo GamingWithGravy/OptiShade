@@ -1,6 +1,6 @@
 {
   "name": "optishade-1-rebuild",
-  "version": "1.0.150",
+  "version": "1.0.151",
   "private": true,
   "description": "Local-only clean rebuild of the OptiShade 1.0 launcher foundation.",
   "workspaces": [

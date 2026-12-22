@@ -54,6 +54,7 @@ contextBridge.exposeInMainWorld('optishadeBridge', Object.freeze({
   restoreNeededEffects: (gameId) => ipcRenderer.invoke('effects:restore-needed', { gameId: String(gameId || '') }),
   removeAddedEffect: (gameId, file, folder) => ipcRenderer.invoke('effects:remove-added', { gameId: String(gameId || ''), file: String(file || ''), folder: String(folder || '') }),
   hideGame: (gameId) => ipcRenderer.invoke('library:hide', { gameId }),
+  showGame: (gameId) => ipcRenderer.invoke('library:show', { gameId: String(gameId || '') }),
   // options: { optimfg, effectsChoice, imageEffects, includedLooks }
   reviewInstall: (gameId, options = {}) => ipcRenderer.invoke('install:review', { ...pickInstallOptions(options), gameId }),
   applyInstall: (gameId, fingerprint, options = {}) => ipcRenderer.invoke('install:apply', { ...pickInstallOptions(options), gameId, fingerprint }),

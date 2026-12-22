@@ -97,6 +97,13 @@
       </article>`;
   }
 
+  // Games the user hid, closed until asked for: each can be shown again.
+  function hiddenGames(list) {
+    if (!list?.length) return '';
+    const rows = list.map((game) => `<div class="hidden-game"><div><strong>${escapeHtml(game.name)}</strong><small>${escapeHtml(storeLabel(game.store))}</small></div><button class="button secondary" data-action="library-show" data-id="${escapeHtml(game.id)}" aria-label="${escapeHtml(t('Show {game} again', { game: game.name }))}">${th('Show again')}</button></div>`).join('');
+    return `<details class="hidden-games"><summary>${th('Hidden games')} <span>${list.length}</span></summary>${rows}</details>`;
+  }
+
   /**
    * @param {{library: {scannedAt: string|null, games: object[], storeErrors: object}|null, scanning: boolean, search: string, store: string, filter: string, pageIntro: Function}} view
    */
@@ -124,6 +131,7 @@
     return `${intro}
       <div class="library-toolbar"><label class="search-field"><span aria-hidden="true">⌕</span><input id="gameSearch" type="search" placeholder="${escapeHtml(t('Search your library'))}" value="${escapeHtml(view.search)}" autocomplete="off"></label><div class="filter-chips">${filters}</div><label class="select-wrap"><span class="visually-hidden">${th('Filter by store')}</span><select id="gameGenre" class="select-control"><option value="all">${th('All stores')}</option>${stores.map((store) => `<option value="${escapeHtml(store)}" ${view.store === store ? 'selected' : ''}>${escapeHtml(storeLabel(store))}</option>`).join('')}</select></label><span id="libraryCount" class="small-label">${escapeHtml(tn('{count} GAME', '{count} GAMES', games.length))}</span></div>
       ${games.length ? sections : `<div class="empty-state"><span>▦</span><h3>${th('No games found')}</h3><p>${th('Use Add a game to pick a game\'s EXE yourself.')}</p></div>`}
+      ${hiddenGames(library.hidden)}
       <div id="noGamesMatch" class="empty-state compact" hidden><span>⌕</span><h3>${th('No matching games')}</h3><p>${th('Try another title, store or filter.')}</p></div>
       ${storeErrors.length ? `<aside class="notice-card"><span class="notice-icon">!</span><div><strong>${th('Some stores couldn\'t be read')}</strong><p>${escapeHtml(storeErrors.join(', '))}</p></div></aside>` : ''}
       <div class="page-footer"><span>${escapeHtml(tn('{count} games · scanned {date}', '{count} games · scanned {date}', games.length, { date: new Date(library.scannedAt).toLocaleString() }))}</span><span>${th('Scanning never changes game files')}</span></div>`;

@@ -348,6 +348,7 @@ function registerLibraryHandlers({ dataDir, requireTrustedRenderer, readReceipt,
   });
 
   handle('library:hide', ({ gameId }) => library.hideGame(String(gameId)));
+  handle('library:show', ({ gameId }) => library.showGame(String(gameId)));
 
   // Check again from the home page: same check as the splash.
   ipcMain.handle('system:recheck', async (event) => {

@@ -79,6 +79,10 @@ namespace optishade
 			ui::setting_row(tr("Startup card"), tr("A small card at the top of the screen that shows OptiShade is running and how to open the menu. It fades out on its own."), [&] {
 				ui::switch_pill("##startupnotice", &s.startupNotice);
 			}, 0.4f);
+			ImGui::Separator();
+			ui::setting_row(tr("Notices while you play"), tr("Short messages OptiShade shows by itself, such as when the game runs out of graphics memory. Messages about something you just did always show."), [&] {
+				ui::switch_pill("##ownnotices", &s.ownNotices);
+			}, 0.4f);
 			if (menu.otherCard.empty())
 			{
 				ImGui::Separator();

@@ -25,6 +25,8 @@ Module._load = function patched(name, ...rest) {
 global.fetch = async () => { throw new Error('no network in this test'); };
 
 const installerPackage = require('@optishade/game-installer');
+// A game open on this PC (its EXE has the made-up one's name) doesn't change the result.
+installerPackage.isGameRunning = async () => false;
 const { planGame } = require('@optishade/fusion-planner');
 const { registerInstallHandlers } = require('../src/main/install-ipc.cjs');
 

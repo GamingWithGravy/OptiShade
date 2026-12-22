@@ -24,6 +24,8 @@ function parse(text) {
       continue;
     }
     const item = /^-\s+(.+)$/.exec(line);
+    // Words above the first change: a message from the team, shown over the list.
+    if (!item && current && !current.items.length && line.trim()) { current.message = [current.message, line.trim()].filter(Boolean).join(' '); continue; }
     if (item && current) current.items.push(item[1].trim());
     else if (current && current.items.length && /^\s{2,}\S/.test(line)) current.items[current.items.length - 1] += ` ${line.trim()}`;
   }

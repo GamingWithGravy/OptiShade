@@ -88,8 +88,18 @@ function memoryGrowthOf(lines) {
   const end = settled ? readings.slice(-3).map((item) => item.used).sort((a, b) => a - b)[1] : last.used;
   return { ...last, used: end, grew: end - from.used, minutes: last.minutes - from.minutes };
 }
-// The game's picture is HDR (HDR10 or scRGB): from the neural feed, the tone mapper's diagnostics or the effects runtime.
-const HDR_OUTPUT = /swapchain colour space: PQ BT\.2020|colour space HDR10 PQ|texture does not support sRGB sampling \(back buffer format is not RGBA8\)/i;
+// The game's picture is HDR (HDR10 or scRGB): from the neural feed, the tone mapper's diagnostics or the colour space the
+// game asked Windows for (1: scRGB, 12: HDR10). The last one said counts. A 10-bit picture alone says nothing: Microsoft
+// Flight Simulator uses one in SDR too.
+const COLOUR_SPACE = /swapchain colour space: (\S+)|colour space (HDR10) PQ|SetColorSpace1\([^)]*ColorSpace = (\d+)\)/i;
+function hdrOutput(lines) {
+  let hdr = false;
+  for (const line of lines) {
+    const found = COLOUR_SPACE.exec(line);
+    if (found) hdr = found[1] ? /^PQ$/i.test(found[1]) : found[2] ? true : ['1', '12'].includes(found[3]);
+  }
+  return hdr;
+}
 // VSync forced on for the game in NVIDIA's driver (Streamline reports it against the game's own setting).
 const VSYNC_FORCED = /DRS VSync mode=0x[0-9a-f]+ \(Force ON\)/i;
 // The game's VSync at half the refresh rate while frame generation runs.
@@ -137,6 +147,15 @@ async function frameCompatNotes(exeDir) {
     hagsOff: /fg_gate_hags_disabled/i.test(text),
     oldRuntime: /game_runtime_generation/i.test(text) && /frame_generation_not_enabled/i.test(text),
   };
+}
+
+// The colour space is said once, as the game sets its picture up: in a long log that's neither in its first lines nor its
+// last ones, so the whole log is read for it.
+const WHOLE_LOG_BYTES = 32 * 1024 * 1024;
+async function hdrInLog(file, tail) {
+  if (tail.size <= LOG_TAIL_BYTES || tail.size > WHOLE_LOG_BYTES) return hdrOutput([...(tail.size > LOG_TAIL_BYTES ? tail.head : []), ...tail.lines]);
+  const text = await fs.readFile(file, 'utf8').catch(() => null);
+  return hdrOutput(text === null ? tail.lines : text.split(/\r?\n/));
 }
 
 async function logTail(file) {
@@ -225,7 +244,7 @@ async function readLogs(exeDir, installedAt = null) {
     const gpuCrash = !before && /^gpu crash\.log$/i.test(name)
       ? { reason: tail.lines.find((line) => /graphics device was lost/i.test(line)) || '', first: tail.lines.find((line) => /^Not finished:/.test(line)) || '', fault: tail.lines.find((line) => /memory fault at/i.test(line)) || '' }
       : null;
-    logs.push({ name, before, size: tail.size, gpuCrash, streamlineCrash: crashes.length ? { count: crashes.length, at: crashes[0][1], dump: crashes[0][2] } : null, errors: errors.slice(-20), gameMessages: gameMessages.slice(-20), gameMessageCount: gameMessages.length, smoothMotion: !before && tail.lines.some((line) => SMOOTH_MOTION.test(line)), fgDx11: !before && tail.lines.some((line) => FG_DX11.test(line)), ownStreamlineFailed: !before ? ownStreamlineFailed(tail.head) : null, dx11BridgeFailing: !before && tail.lines.filter((line) => DX11_BRIDGE_FAILING.test(line)).length >= 10, overBudget: !before ? overBudgetOf(tail.lines) : null, fgGpuLost: !before && tail.lines.some((line) => FG_GPU_LOST.test(line)), nrGpuLost: !before && tail.lines.some((line) => NR_GPU_LOST.test(line)), dlssCoreMissing: !before && tail.lines.some((line) => DLSS_CORE_MISSING.test(line)), secondWindow: !before && tail.lines.some((line) => /supports only one DXGISwapChain/i.test(line)), dlssFailures: before ? 0 : tail.lines.filter((line) => DLSS_FAILURE.test(line)).length, hdr: !before && tail.lines.some((line) => HDR_OUTPUT.test(line)), vsyncForced: !before && tail.lines.some((line) => VSYNC_FORCED.test(line)), vsyncHalf: !before && tail.lines.some((line) => VSYNC_HALF.test(line)), hooks: before ? [] : HOOKS.filter((hook) => tail.lines.some((line) => hook.match.test(line))).map((hook) => hook.id), dlssRefused: !before ? (tail.lines.find((line) => /DLSS refused its first frame/.test(line)) || null) : null, dlssFellBack: !before && tail.lines.some((line) => /DLSS keeps failing \(/.test(line)), memoryGrowth: before ? null : memoryGrowthOf(tail.lines), last: tail.lines.slice(-LOG_LINES) });
+    logs.push({ name, before, size: tail.size, gpuCrash, streamlineCrash: crashes.length ? { count: crashes.length, at: crashes[0][1], dump: crashes[0][2] } : null, errors: errors.slice(-20), gameMessages: gameMessages.slice(-20), gameMessageCount: gameMessages.length, smoothMotion: !before && tail.lines.some((line) => SMOOTH_MOTION.test(line)), fgDx11: !before && tail.lines.some((line) => FG_DX11.test(line)), ownStreamlineFailed: !before ? ownStreamlineFailed(tail.head) : null, dx11BridgeFailing: !before && tail.lines.filter((line) => DX11_BRIDGE_FAILING.test(line)).length >= 10, overBudget: !before ? overBudgetOf(tail.lines) : null, fgGpuLost: !before && tail.lines.some((line) => FG_GPU_LOST.test(line)), nrGpuLost: !before && tail.lines.some((line) => NR_GPU_LOST.test(line)), dlssCoreMissing: !before && tail.lines.some((line) => DLSS_CORE_MISSING.test(line)), secondWindow: !before && tail.lines.some((line) => /supports only one DXGISwapChain/i.test(line)), dlssFailures: before ? 0 : tail.lines.filter((line) => DLSS_FAILURE.test(line)).length, hdr: !before && await hdrInLog(path.join(folder, name), tail), vsyncForced: !before && tail.lines.some((line) => VSYNC_FORCED.test(line)), vsyncHalf: !before && tail.lines.some((line) => VSYNC_HALF.test(line)), hooks: before ? [] : HOOKS.filter((hook) => tail.lines.some((line) => hook.match.test(line))).map((hook) => hook.id), dlssRefused: !before ? (tail.lines.find((line) => /DLSS refused its first frame/.test(line)) || null) : null, dlssFellBack: !before && tail.lines.some((line) => /DLSS keeps failing \(/.test(line)), memoryGrowth: before ? null : memoryGrowthOf(tail.lines), last: tail.lines.slice(-LOG_LINES) });
   }
   return logs;
 }

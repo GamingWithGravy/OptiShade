@@ -459,4 +459,20 @@ test('things a player can fix, found in 1.0.148 uploads: DLSS failing, HDR witho
   report = await collectReport({ appVersion: '1.0.0', library, tools: tools() });
   assert.ok(report.findings.some((item) => item.title === 'The game shows HDR'));
   assert.ok(!report.findings.some((item) => item.title === 'The game shows HDR, but its looks are set up for SDR'));
+  // A 10-bit SDR picture isn't HDR, and neither is one that was HDR first. The colour space the game asks for is.
+  const saysHdr = async (feed, effects) => {
+    fs.writeFileSync(path.join(exeDir, 'OptiShade', 'dlss5-feed.log'), feed);
+    fs.writeFileSync(path.join(exeDir, 'OptiShade', 'OptiShadeEffects.log'), effects);
+    return (await collectReport({ appVersion: '1.0.0', library, tools: tools() })).findings.some((item) => item.title === 'The game shows HDR');
+  };
+  const tenBit = 'warning: V__back_buffer: texture does not support sRGB sampling (back buffer format is not RGBA8)\r\n';
+  const asked = (space) => `21:27:20:078 [13940] | INFO  | Redirecting IDXGISwapChain3::SetColorSpace1(ColorSpace = ${space}) ...\r\n`;
+  assert.equal(await saysHdr('21:27:20.073  [feed] swapchain colour space: sRGB G2.2 BT.709 (SDR)\r\n', asked(0) + tenBit), false);
+  assert.equal(await saysHdr('', asked(12) + asked(0) + tenBit), false);
+  assert.equal(await saysHdr('', asked(12) + tenBit), true);
+  assert.equal(await saysHdr('', asked(1)), true);
+  // Said once, in the middle of a long log.
+  const long = 'a line about something else entirely, over and over\r\n'.repeat(4000);
+  assert.equal(await saysHdr('', long + asked(12) + long), true);
+  assert.equal(await saysHdr('', long + asked(12) + long + asked(0) + long), false);
 });

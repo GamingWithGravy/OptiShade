@@ -73,7 +73,7 @@ function refuseProtected(exePath) {
 
 function createGameLibrary({ dataFile, stores = DEFAULT_STORES, inspect = inspectGame, cacheFile = dataFile ? path.join(path.dirname(dataFile), 'game-library-cache.json') : null } = {}) {
   if (!dataFile) throw new Error('createGameLibrary needs a dataFile for user-added games.');
-  let lastScan = { scannedAt: null, games: [], storeErrors: {} };
+  let lastScan = { scannedAt: null, games: [], hidden: [], storeErrors: {} };
   let cache = null;
 
   async function loadCache() {
@@ -217,16 +217,19 @@ function createGameLibrary({ dataFile, stores = DEFAULT_STORES, inspect = inspec
 
     const seen = new Set();
     const games = [];
+    const hidden = []; // what the user hid and is still on this PC: enough to show it again
     for (const entry of entries) {
       const game = await describe(entry, userData, { fresh, seenKeys });
       const key = String(game.exePath || game.installDir).toLowerCase();
-      if (seen.has(key) || userData.hidden.includes(game.id)) continue;
+      if (seen.has(key)) continue;
       seen.add(key);
-      games.push(game);
+      if (userData.hidden.includes(game.id)) hidden.push({ id: game.id, name: game.name, store: game.store });
+      else games.push(game);
     }
     // Primary-supported games first, then alphabetical.
     games.sort((a, b) => (b.support === 'primary') - (a.support === 'primary') || a.name.localeCompare(b.name));
-    lastScan = { scannedAt: new Date().toISOString(), games, storeErrors };
+    hidden.sort((a, b) => a.name.localeCompare(b.name));
+    lastScan = { scannedAt: new Date().toISOString(), games, hidden, storeErrors };
     // Games no store lists any more are forgotten; a store that failed this time keeps its games' results.
     for (const key of Object.keys(cache.games)) if (Object.prototype.hasOwnProperty.call(storeErrors, key.split('|')[0])) seenKeys.add(key);
     await saveCache(seenKeys);
@@ -240,8 +243,10 @@ function createGameLibrary({ dataFile, stores = DEFAULT_STORES, inspect = inspec
     const userData = await loadUserData();
     if (!userData.manual.some((item) => item.exePath.toLowerCase() === exePath.toLowerCase())) {
       userData.manual.push({ exePath, name: name || path.basename(exePath, path.extname(exePath)) });
-      await saveUserData(userData);
     }
+    // Adding a game that was hidden shows it again.
+    userData.hidden = userData.hidden.filter((id) => id !== gameIdFor(exePath));
+    await saveUserData(userData);
     return scan();
   }
 
@@ -287,7 +292,14 @@ function createGameLibrary({ dataFile, stores = DEFAULT_STORES, inspect = inspec
   async function hideGame(gameId) {
     const userData = await loadUserData();
     if (!userData.hidden.includes(gameId)) userData.hidden.push(gameId);
-    userData.manual = userData.manual.filter((item) => gameIdFor(item.exePath) !== gameId);
+    // A game added by hand stays in the list of added games, so it can be shown again.
+    await saveUserData(userData);
+    return scan();
+  }
+
+  async function showGame(gameId) {
+    const userData = await loadUserData();
+    userData.hidden = userData.hidden.filter((id) => id !== gameId);
     await saveUserData(userData);
     return scan();
   }
@@ -299,6 +311,7 @@ function createGameLibrary({ dataFile, stores = DEFAULT_STORES, inspect = inspec
     setApi,
     exeOptions,
     hideGame,
+    showGame,
     getLastScan: () => lastScan,
     getGame: (gameId) => lastScan.games.find((item) => item.id === gameId) || null,
   };

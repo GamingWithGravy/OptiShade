@@ -228,6 +228,20 @@ test('library scan combines stores, inspects EXEs, dedupes and supports manual g
   await assert.rejects(library.addManualGame('C:\\Program Files\\WindowsApps\\Microsoft.Limitless_1.0_x64\\FlightSimulator2024.exe', 'Store game'), /WindowsApps/);
   result = await library.hideGame(indie.id);
   assert.equal(result.games.some((game) => game.store === 'manual'), false);
+
+  // Hidden games are listed apart, and each comes back: from the list, or by adding it again.
+  assert.deepEqual(result.hidden, [{ id: indie.id, name: 'Indie', store: 'manual' }]);
+  result = await library.showGame(indie.id);
+  assert.deepEqual(result.hidden, []);
+  assert.ok(result.games.some((game) => game.id === indie.id), 'a game added by hand comes back');
+  result = await library.hideGame(msfs.id);
+  assert.deepEqual(result.hidden.map((game) => game.name), ['Microsoft Flight Simulator 2024'], 'hidden once, though two stores have it');
+  assert.equal(result.games.some((game) => game.id === msfs.id), false);
+  result = await library.scan();
+  assert.equal(result.hidden.length, 1, 'still hidden after another scan');
+  result = await library.addManualGame(exe);
+  assert.deepEqual(result.hidden, []);
+  assert.equal(result.games.filter((game) => game.id === msfs.id).length, 1, 'adding a hidden game by hand shows it again, once');
 });
 
 test('EXE chooser: the game in its 64-bit folder is recommended over the launcher beside it', async () => {

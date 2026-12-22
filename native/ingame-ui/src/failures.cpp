@@ -154,7 +154,7 @@ namespace optishade
 			return;
 		const std::string title = used == 1 ? format(tr("%s failed to compile"), _items.front().effect.c_str())
 			: format(trn("%zu effect your looks use failed to compile", "%zu effects your looks use failed to compile", static_cast<long long>(used)), used);
-		toast::show(toast::Kind::warning, title, rank(_items.front()) == 0 ? tr("It's in the look you're using. See Image effects in the menu.") : tr("It's in one of your looks. See Image effects in the menu."));
+		menu.notice(toast::Kind::warning, title, rank(_items.front()) == 0 ? tr("It's in the look you're using. See Image effects in the menu.") : tr("It's in one of your looks. See Image effects in the menu."));
 	}
 
 	std::string Failures::in_look(const std::filesystem::path &look) const

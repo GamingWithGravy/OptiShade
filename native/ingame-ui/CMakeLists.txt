@@ -121,6 +121,8 @@ if(FUSION_ENGINE_SOURCE AND CMAKE_SIZEOF_VOID_P EQUAL 8)
   target_compile_options(WidgetsTest PRIVATE /utf-8 /permissive- /Zc:char8_t-)
   # Developer only: frame generation's multiplier guard (tests/mfg_guard_test.cpp).
   add_executable(MfgGuardTest tests/mfg_guard_test.cpp)
+  # Developer only: when the graphics memory notice shows, and how long notices stay (tests/notice_test.cpp).
+  add_executable(NoticeTest tests/notice_test.cpp)
   # Developer only: every control of the whole menu, clicked, reverted and saved (tests/menu_test.cpp). It brings its own
   # notices, and the UI library is built with its hooks for tests.
   set(MENU_TEST_SOURCES ${MENU_SOURCES})

@@ -8,6 +8,7 @@
 #include "toast.h"
 #include "joystick.h"
 #include "companions.h"
+#include "memory_watch.h"
 #include "mfg_guard.h"
 
 #include <Windows.h>
@@ -490,7 +491,7 @@ namespace optishade
 					menu.settings.neuralAtStart = menu.saved.neuralAtStart = false;
 					WritePrivateProfileStringW(L"Neural", L"StartOn", L"0", menu.settings.prefs.c_str());
 					menu_log("Start with neural rendering on: off for this game, the graphics card was lost last time with neural rendering on");
-					toast::show(toast::Kind::warning, tr("Neural rendering didn't start by itself"), tr("Your graphics card stopped responding last time while it ran. Turn it on in the menu when you're ready; Start with neural rendering on is in Settings."));
+					menu.notice(toast::Kind::warning, tr("Neural rendering didn't start by itself"), tr("Your graphics card stopped responding last time while it ran. Turn it on in the menu when you're ready; Start with neural rendering on is in Settings."));
 				}
 			}
 		}
@@ -522,7 +523,7 @@ namespace optishade
 		}
 		link->set("nr.enabled", true);
 		menu_log("Start with neural rendering on: neural rendering switched on");
-		toast::show(toast::Kind::info, tr("Neural rendering on"));
+		menu.notice(toast::Kind::info, tr("Neural rendering on"));
 	}
 
 	// The frame rate limit (Performance): just under the screen's refresh rate ("Match my screen", so frame generation
@@ -575,11 +576,13 @@ namespace optishade
 	}
 
 	// The game past the graphics memory Windows lets it have, for 20 seconds, and nothing OptiShade can give back (neural
-	// rendering off, or the memory guard has given all it can): said once, as Windows then moves textures into the
+	// rendering off, or the memory guard has given all it can): in the log, and when it is clearly over also said, once a
+	// session (memory_watch.h), as Windows then moves textures into the
 	// computer's memory and the game stutters or loses textures (white liveries, blurry ground).
-	static void watch_memory(Host &host)
+	static void watch_memory(Menu &menu, Host &host)
 	{
-		static ULONGLONG lastLook = 0, overSince = 0, toldAt = 0;
+		static ULONGLONG lastLook = 0;
+		static memwatch::Watch watch;
 		const ULONGLONG now = GetTickCount64();
 		if (now - lastLook < 1000)
 			return;
@@ -609,26 +612,18 @@ namespace optishade
 			menu_log(format("Graphics memory over time: %d MB (%+d MB since the first), budget %d MB, neural rendering %s, %llu min in", used, used - firstUsed, budget,
 				link->get_bool("nr.enabled") ? "on" : "off", static_cast<unsigned long long>((now - firstAt) / 60000)).c_str());
 		}
-		if (used <= 0 || budget <= 0 || used <= budget || guarding)
-		{
-			overSince = 0;
-			return;
-		}
-		if (overSince == 0)
-			overSince = now;
-		// Again after ten minutes at most, if it is still so.
-		if (now - overSince < 20000 || (toldAt != 0 && now - toldAt < 600000))
-			return;
-		toldAt = now;
-		menu_log(format("Graphics memory: the game has %d MB of the %d MB Windows lets it have", used, budget).c_str());
-		toast::show(toast::Kind::problem, tr("The game is using more graphics memory than it has"),
-			format(tr("%d MB of %d MB. Windows moves textures into slower memory, so the game can stutter or show textures late (plain liveries, blurry ground). Lower the game's texture and terrain detail, or its resolution."), used, budget));
+		const memwatch::Result due = watch.look(used, budget, guarding, now);
+		if (due.log)
+			menu_log(format("Graphics memory: the game has %d MB of the %d MB Windows lets it have", used, budget).c_str());
+		if (due.tell)
+			menu.notice(toast::Kind::problem, tr("The game is using more graphics memory than it has"),
+				format(tr("%d MB of %d MB. If it stutters or textures look blurry, lower the game's texture detail."), used, budget));
 	}
 
 	// OptiShade's XeSS frame generation on top of the game's own (FSR frame generation on an AMD card, say): at least
 	// twice the frames OptiShade makes reach the screen for 5 seconds. Two at once stutter and lose frames, so OptiShade's
 	// steps aside for this session and says so; the game's own keeps running. Turned on again in the menu, it stays on.
-	static void watch_two_frame_generations(Host &host)
+	static void watch_two_frame_generations(Menu &menu, Host &host)
 	{
 		static ULONGLONG lastLook = 0, since = 0;
 		static bool done = false;
@@ -655,7 +650,7 @@ namespace optishade
 		done = true;
 		link->set("fg.enabled", false);
 		menu_log(format("Frame generation: the game's own is on as well (%d frames shown for each game frame, OptiMFG makes %d): OptiMFG turned off for this session", link->get_int("fg.shown", 0), running).c_str());
-		toast::show(toast::Kind::info, tr("OptiMFG turned off"),
+		menu.notice(toast::Kind::info, tr("OptiMFG turned off"),
 			tr("The game's own frame generation is on, and two at once stutter. To use OptiMFG instead, turn frame generation off in the game's graphics settings, then turn OptiMFG on again on the Performance page."));
 	}
 
@@ -719,7 +714,7 @@ namespace optishade
 		else
 			menu.mfg.request(MfgMode::fixed, static_cast<unsigned int>(target), menu.mfg.status().dynamicTarget);
 		menu_log(format("Frame generation: %dx with the game at %.0f real frames a second (%.0f shown) is too few for smooth motion: set to %dx for this session", multiplier, gameFps, shownFps, target).c_str());
-		toast::show(toast::Kind::info, format(tr("Frame generation set to %dx"), target).c_str(),
+		menu.notice(toast::Kind::info, format(tr("Frame generation set to %dx"), target).c_str(),
 			format(tr("The game made only %.0f real frames a second at %dx, so motion felt slow and delayed. %dx leaves more real frames. You can pick another on the Performance page."), gameFps, multiplier, target).c_str());
 	}
 
@@ -735,7 +730,7 @@ namespace optishade
 		keep_screen_cap(*this, host);
 		keep_neural_feed(*this, host);
 		keep_hdr10_steps(host);
-		watch_memory(host);
+		watch_memory(*this, host);
 		{
 			// Other programs that change how the game runs (AutoFPS, GlassOut...), for the log when they change.
 			static std::string said = "-";
@@ -747,7 +742,7 @@ namespace optishade
 					menu_log(now.empty() ? "Other programs beside the game: none OptiShade knows" : ("Other programs beside the game: " + now).c_str());
 				}
 		}
-		watch_two_frame_generations(host);
+		watch_two_frame_generations(*this, host);
 		guard_multiplier(*this, host);
 		{
 			// Joystick buttons are only asked for while a shortcut uses one, or one is being picked.

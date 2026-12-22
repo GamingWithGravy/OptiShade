@@ -9,6 +9,7 @@
 #include "optimfg.h"
 #include "settings.h"
 #include "splash.h"
+#include "toast.h"
 #include <string>
 #include <vector>
 
@@ -78,6 +79,12 @@ namespace optishade
 		void revert_settings(Host &host);
 		// The menu has closed: the look's changes are saved; unsaved settings are named.
 		void closed(Host &host);
+		// A notice about something the player didn't just do: not shown when they turned those off (Settings).
+		void notice(toast::Kind kind, std::string title, std::string detail = {}) const
+		{
+			if (settings.ownNotices)
+				toast::show(kind, std::move(title), std::move(detail));
+		}
 		// The menu's scale: the user's choice, or Auto from the game's resolution.
 		float ui_scale() const;
 		static float auto_scale();

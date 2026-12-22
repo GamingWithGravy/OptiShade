@@ -17,6 +17,7 @@ const TESTS = [
   'ingame-ui-fusion-harness/Release/WidgetsTest.exe',
   'ingame-ui-fusion-harness/Release/MenuTest.exe',
   'ingame-ui-fusion-harness/Release/MfgGuardTest.exe',
+  'ingame-ui-fusion-harness/Release/NoticeTest.exe',
   'power-test/Release/PowerTest.exe',
   'hook-test/Release/HookTest.exe',
   'hook-test/Release/TurnTest.exe',

@@ -956,6 +956,17 @@ int main(int argc, char **argv)
 		put_back(g, start);
 	});
 	SetEnvironmentVariableW(L"OPTISHADE_TEST_MSFS", nullptr);
+	run(make("Notices", "[Install]\r\nCard=nvidia\r\n", {}, engine_nvidia()), [](Game &g) {
+		const State start = state_of(g);
+		const int before = g_toasts;
+		g.menu.settings.ownNotices = false;
+		g.menu.notice(toast::Kind::info, "by itself");
+		check(g_toasts == before, "Notices while you play off: one OptiShade shows by itself stays away");
+		g.menu.settings.ownNotices = true;
+		g.menu.notice(toast::Kind::info, "by itself");
+		check(g_toasts == before + 1, "Notices while you play on: it shows");
+		put_back(g, start);
+	});
 	run(make("RTX", "[Install]\r\nCard=nvidia\r\n" + MFG, MFG_FILES, engine_nvidia()), [](Game &g) { g.settle(3); pairs(g); workflows(g); drive_frame(g); drive_keys(g); });
 	// Microsoft Flight Simulator 2020 as installed (OptiMFG's settings file, nothing reporting): what the menu says when
 	// OptiShade's newer frame generation didn't load, read from the text it draws.
