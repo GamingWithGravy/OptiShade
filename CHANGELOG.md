@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.151 (2026-12-22)
+
+A few things slipped past when releasing, here is a quick hotfix with the rest, merry Christmas, see you after the holidays.
+
+- Fixed in-game notices going away before you could read them: the longer the text, the longer it stays.
+- Fixed notices that couldn't be turned off: Settings > When the game starts > Notices while you play. Messages about something you just did, such as a saved snapshot, still show.
+- Fixed the graphics memory notice showing in games that run fine: it's shorter, shows at most once a session, and only when the game is clearly over its limit.
+- Fixed hidden games having no way back: open Hidden games at the bottom of the Library, or add the game again.
+- Fixed the Troubleshooter saying a game shows HDR when it runs in SDR, as in Microsoft Flight Simulator.
+
 ## 1.0.150 (2026-12-22)
 
 - Fixed Microsoft Flight Simulator 2024 crashing with add-ons that read controllers themselves, such as ChasePlane: Image Effects and Fusion Engine no longer pass the controller's input back and forth until the game runs out of memory.

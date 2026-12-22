@@ -1,4 +1,4 @@
-# OptiShade 1.0.150
+# OptiShade 1.0.151
 
 OptiShade makes your games look and run better. One launcher finds your games and sets everything up, and one menu in the game lets you change it while you play.
 
@@ -41,7 +41,7 @@ After that, OptiShade keeps itself up to date. Each update is checked against th
 
 OptiShade is not open source, and its source isn't in this repository. Some of what it uses is:
 
-- **Fusion Engine** is GPL-3.0. Its complete source, with every OptiShade change to it, is **OptiShade-Fusion-Engine-Source-1.0.150.zip** beside Setup in [the release](https://github.com/GamingWithGravy/OptiShade/releases/tag/v1.0.150). Each release has its own. You may use, change and share it under that licence.
+- **Fusion Engine** is GPL-3.0. Its complete source, with every OptiShade change to it, is **OptiShade-Fusion-Engine-Source-1.0.151.zip** beside Setup in [the release](https://github.com/GamingWithGravy/OptiShade/releases/tag/v1.0.151). Each release has its own. You may use, change and share it under that licence.
 - **Licences and exact versions** of everything OptiShade uses. They're listed in [LICENCES.md](LICENCES.md).
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
