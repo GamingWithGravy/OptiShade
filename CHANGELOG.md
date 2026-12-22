@@ -1,5 +1,57 @@
 # Changes
 
+## 1.0.150 (2026-12-22)
+
+- Fixed Microsoft Flight Simulator 2024 crashing with add-ons that read controllers themselves, such as ChasePlane: Image Effects and Fusion Engine no longer pass the controller's input back and forth until the game runs out of memory.
+- Fixed Microsoft Flight Simulator 2024 freezing (the graphics card stopped responding) a few seconds after it opened its extra views on other displays: since 1.0.149 those views got your look too, a full copy of it for each. They're left alone again, as in 1.0.148.
+- RTX 20 and 30 cards: the frame generation package is updated to the author's newest release, which hooks NVIDIA's frame generation more reliably next to other loaders and the newest Streamline. If the game still doesn't offer DLSS Frame Generation, your report now includes the package's own log, and the Troubleshooter says what it found (another frame generation mod, GPU scheduling off).
+- RTX 20 and 30 cards: OptiMFG is one component on every card. Its RTX 20/30 engine is part of OptiMFG (the same OptiMFG card on the Components page, the same install and updates), and the menu calls it OptiMFG everywhere.
+- RTX 20 and 30 cards: OptiMFG puts NVIDIA's newer frame generation file beside the game's EXE, in place of an older one the game came with (it's backed up and put back if you remove OptiShade). With the older file the game offered no DLSS Frame Generation. Press Update in the Library once to get it; it no longer stops at the game's own file.
+- Fixed the menu saying "OptiMFG waiting to start" on RTX 20 and 30 cards: it now always recognises OptiMFG's RTX 20/30 engine, also after a setting was changed.
+- RTX 20 and 30 cards: the OptiMFG quick control on the menu's Home page now picks the multiplier (2x to 6x) too; it showed the RTX 40/50 controls, stuck at 2x. The game's own menu still only offers 2x on these cards: that's normal.
+- Fixed a crash to a black screen when turning the game's frame generation on or off with Image Effects on (the menu still used the effects after the game had replaced them).
+- Fixed the glass cockpit fix's green tint switch in the menu doing nothing.
+- Microsoft Flight Simulator 2020 in DirectX 11: fixed neural rendering dropping the game to a few frames a second on some PCs (the newest NVIDIA driver refused the usual way of sharing the picture). It now uses another way, and if neural rendering still can't run it switches itself off for that session so the game runs normally.
+- Microsoft Flight Simulator 2020: fixed a cause of the graphics card stopping as the flight loads with OptiMFG on (when the sim's DLSS starts). 1.0.149 fixed the crash at that moment; the same mistake in a second place could still stop the card.
+- Microsoft Flight Simulator 2020 with RTX 40 and 50 cards: fixed Image Effects not starting when OptiMFG makes the frame generation, which left the game with no looks and no neural rendering.
+- Microsoft Flight Simulator 2020 in DirectX 11: the menu says that frame generation only works in DirectX 12, whatever the sim's own switch shows. Before, it asked you to turn on a switch that was already on.
+- Microsoft Flight Simulator 2020 with RTX 40 and 50 cards: when the newer frame generation OptiShade uses for 3x and up can't be loaded, the menu and the Troubleshooter say so. Before, the menu said the game tops out at 2x.
+- The menu no longer says Image Effects isn't installed when it is installed but didn't start: it says so, and what to do.
+- Components page: choose a game at the top, and every component shows whether it's downloaded to this PC and whether it's installed in that game. Install, update or remove it in the game right there, or tick several and do them together, after the usual review of every file.
+- A component that is only downloaded now says "Downloaded, not installed", and OptiShade offers to install it in your game after the download. Downloading on its own never put it in a game.
+- A game's own Components tab lists what is in that game and opens the Components page for it, so there's one place to change components.
+- Games that use Vulkan (Red Dead Redemption 2, for example): fixed neural rendering not starting on cards where NVIDIA's driver doesn't start the model itself (RTX 20, 30 and 40). OptiShade now runs the model directly there, as it already did in DirectX 12.
+- OptiShade follows your graphics card: with an AMD or Intel card the launcher and the in-game menu leave out the NVIDIA-only options (DLSS files, neural rendering, NVIDIA driver settings) and show your card's own instead. Only the dedicated card counts, never the processor's own graphics. Games already set up get the new menu after an update.
+- New AMD options page in the launcher (Intel options on Intel cards): for each game, choose FSR or XeSS and whether the game is shown an NVIDIA card, and see when the XeSS and FSR files are missing. In the game, upscaling comes first on the menu's Performance page.
+- FS24 Native Tonemapper: its EFB tablet app goes in with it whenever your Community folder can be found. Adding the tone mapper as a single file under Your own add-ons left the app, its settings and its tools out; press Update for the game and OptiShade installs the complete release instead. If the folder can't be found, OptiShade now says so, and the Troubleshooter tells you when the tablet app is missing.
+- Fixed Check files > Repair taking out an FS24 Native Tonemapper that was added as a single file.
+- Fixed "Block NVIDIA Smooth Motion", in Driver settings and in the offer when you install or update: it said it was blocked, but nothing changed. Smooth Motion with OptiShade can leave the screen black while the sound plays. If you blocked it before, check Driver settings for that game and save it again.
+- Menu: Revert now puts the neural rendering model's size back to Automatic when that's what you had, and each brightness setting back to its own value. Best settings and Undo keep Automatic too.
+- Menu: a number typed for the menu's opacity, the size of the FPS readout or a GlassFix slider stays within the slider's range (a very low number made the menu almost invisible).
+- The launcher says so when a setting couldn't be saved.
+- The Troubleshooter no longer says FS24 Native Tonemapper's shaders are for an older sim version when they're up to date.
+- Fixed a crash as the game starts, seen in Microsoft Flight Simulator 2024 on an AMD card (it can happen on any card): when two parts of the game loaded at the same moment, Fusion Engine could end up calling itself without end. The Troubleshooter recognises this crash from older versions.
+- An AtmosphereMod you installed yourself, with its own installer or from flightsim.to, now runs beside OptiShade with its own settings. Before, OptiShade didn't load it.
+- Add-ons for Microsoft Flight Simulator 2024 that you installed yourself are recognised: the Components page, the install review and the Troubleshooter say they're detected but not installed by OptiShade, and whether there's anything to do. If AtmosphereMod's tablet app is there but the add-on itself isn't, it says that too.
+- Files from a folder another upscaler mod left behind are no longer used in place of the game's own FSR files.
+- The Troubleshooter names two more causes: part of the NVIDIA driver missing (the game then has no DLSS and neural rendering can't start), and a game that froze at the very start before any picture. After such a freeze, Play offers to start the game once without OptiShade.
+- Troubleshooter: a crash in OptiShade's own file in an Xbox game is no longer called a crash in a Windows file.
+- FS24 Native Tonemapper is downloaded and kept on your PC like the other components, so it can be downloaded, updated and removed from its card.
+- Microsoft Flight Simulator 2024 added by hand from another file in its folder is now recognised for GlassFix, AtmosphereMod and FS24 Native Tonemapper (it said to install OptiShade in the sim first).
+- Fixed a log that could grow by hundreds of megabytes on long flights with some aircraft: a repeated warning from Image Effects is now written once.
+- The Troubleshooter reads the game's crash dumps and says whose file the crash was in, and tells you when it's a crash a newer OptiShade already fixes. It also says when Image Effects didn't take the game's picture at the last start (no looks, no neural rendering), and what was in between.
+- Fixed neural rendering keeping graphics memory it no longer needed: each time its model was made again (a new size, style or pass, also by the power guard on its own), some games kept the old one in memory until they closed, so the frame rate could drop the longer you played.
+- Fixed neural rendering staying in graphics memory until you closed the game after you turned it off, or after the game switched to its own upscaler (about 580 MB at 1440p). It's now given back after 20 seconds.
+- Fixed graphics memory going up when you turned neural rendering off in games without DLSS of their own (about 475 MB at 1440p).
+- The Troubleshooter no longer says graphics memory kept climbing when it only rose while the game loaded.
+- Neural rendering makes an extra pass only when your card has graphics memory for it: on a 16 GB card, two or three passes could take the game to its limit and leave it slow until a restart. The menu says when passes are held back (Memory guard, on by default).
+- X-Plane 12: with "Use X-Plane's depth and motion" on, frame generation now follows your head's turn in the cockpit, so instruments and labels should smear less when you look around, with neural rendering on or off. Before, it got only an estimate or no motion at all in there. Outside views are unchanged.
+- The frame rate lock is right at every frame generation multiplier. In X-Plane 12 a 30 FPS lock with 3x held the sim at 15 frames a second, and Match my screen let more frames through than the screen can show at 3x and up.
+- The Troubleshooter names the program when the game crashed in its overlay (ASUS GPU Tweak III, for example), and tells you when a game still has older OptiShade files than the launcher, so it needs Update.
+- The Troubleshooter no longer repeats an RTX 20/30 frame generation finding from an earlier game start, or counts Fusion Engine as another frame generation mod.
+- Logs are sent to the OptiShade team only through Help > Send logs: the option to save a copy as a zip is gone, so reports always arrive whole with their number.
+- Setup no longer fails when an antivirus removes OptiShade's NVIDIA settings helper: OptiShade installs without it, and Setup says how to add it back (only Driver settings need it).
+
 ## 1.0.149 (2026-12-21)
 
 - Fixed games crashing or freezing on the loading screen with Logitech wheels and G HUB, and with some game plug-ins (American Truck Simulator, Euro Truck Simulator 2, Assetto Corsa Competizione, Microsoft Flight Simulator): a controller's software opening the same device again no longer loops until the game runs out of memory.

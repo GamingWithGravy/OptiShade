@@ -5,7 +5,7 @@ OptiShade uses these projects. Each one's licence is in its folder under `compon
 | Part | Project | Licence | How it is used |
 | --- | --- | --- | --- |
 | [atmosphere-mod](components/atmosphere-mod) | AtmosphereMod v0.10.0 | AtmosphereMod Freeware Licence 1.0 (all rights reserved except as granted); OptiShade installs it with the author's permission, and the author's README documents OptiShade 1.0 fetching the release and installing it | Downloaded from its author or vendor, unmodified |
-| [dlssg-compat](components/dlssg-compat) | dlssg_for_sm86 v0.4.2 | MIT (see licences/); the NVIDIA frame generation runtime it carries is NVIDIA's signed file under NVIDIA's terms | Downloaded from its author or vendor, unmodified |
+| [dlssg-compat](components/dlssg-compat) | dlssg_for_sm86 v0.4.3-bugfix2 | MIT (see licences/); the NVIDIA frame generation runtime it carries is NVIDIA's signed file under NVIDIA's terms | Downloaded from its author or vendor, unmodified |
 | [effect-packs/anagrama](components/effect-packs/anagrama) | nullfrctl reshade-shaders  | None stated (All Rights Reserved, see licences/README) | Downloaded from its author or vendor, unmodified |
 | [effect-packs/fusion-cinema](components/effect-packs/fusion-cinema) | Fusion Cinema (OptiShade)  | GPL-3.0 (see licences/) | OptiShade's own effect, in its folder |
 | [effect-packs/prod80](components/effect-packs/prod80) | prod80-ReShade-Repository  | MIT (see licences/) | Downloaded from its author or vendor, unmodified |
@@ -24,7 +24,7 @@ OptiShade uses these projects. Each one's licence is in its folder under `compon
 
 Other makers' mods, not part of OptiShade: FS24 Native Tonemapper by Lupo. A player can add them through OptiShade; none of their files are in this repository or in OptiShade's downloads.
 
-Fusion Engine is GPL-3.0. The source of the version in each release, every OptiShade change included, with the scripts that fetch the pinned upstream commit and build it, is the file OptiShade-Fusion-Engine-Source-1.0.149.zip beside Setup in [that release](https://github.com/GamingWithGravy/OptiShade/releases).
+Fusion Engine is GPL-3.0. The source of the version in each release, every OptiShade change included, with the scripts that fetch the pinned upstream commit and build it, is the file OptiShade-Fusion-Engine-Source-1.0.150.zip beside Setup in [that release](https://github.com/GamingWithGravy/OptiShade/releases).
 
 OptiShade's own changes to the effects runtime and the neural rendering feed are covered by the OptiShade Licence from version 1.0.157; the projects themselves keep their own licences.
 
