@@ -80,13 +80,18 @@ function startUninstaller({ app, installDir: startedFrom, localPaths, systemTemp
           ? { status: 'failed', error: t('The game is running. Close it and try again.') }
           : await installer.uninstall({ gameKey: receipt.gameKey, keepSettings: Boolean(keepSettings) });
         // FS24 Native Tonemapper OptiShade installed goes too (its settings and presets stay).
-        if (!['failed', 'unavailable'].includes(result.status) && receipt.exeDir) await toneMapper.removeToneMapper({ exeDir: receipt.exeDir, keepSettings: true }).catch(() => null);
-        games.push({ name: receipt.gameName, status: result.status, removed: result.removed?.length || 0, kept: (result.kept || []).map((item) => item.path), restored: result.restored || [], notPutBack: (result.notPutBack || []).map((item) => item.path), gameGone: Boolean(result.gameGone), needsAdmin: Boolean(result.needsAdmin), error: result.error || null });
+        const problems = [];
+        if (!['failed', 'unavailable'].includes(result.status) && receipt.exeDir) await toneMapper.removeToneMapper({ exeDir: receipt.exeDir, appsFile: path.join(localPaths.root, 'runtimes', toneMapper.TONE_MAPPER_APPS_FILE), keepSettings: true }).catch((error) => problems.push(t('{part} couldn\'t be removed: {error}', { part: toneMapper.TONE_MAPPER_NAME, error: error.message })));
+        games.push({ name: receipt.gameName, status: result.status, removed: result.removed?.length || 0, kept: (result.kept || []).map((item) => item.path), restored: result.restored || [], notPutBack: (result.notPutBack || []).map((item) => item.path), gameGone: Boolean(result.gameGone), needsAdmin: Boolean(result.needsAdmin), error: result.error || null, problems });
       }
       const unfinished = games.filter((game) => ['failed', 'unavailable'].includes(game.status));
       // The app stays, so it can be tried again, unless the user chooses to remove it anyway.
       if (unfinished.length && leaveUnfinished !== true) return { finished: false, games, problem: t('OptiShade is still in the games below, so nothing else has been removed yet.') };
-      if (!unfinished.length) await dropEfbApp().catch(() => {});
+      if (!unfinished.length) {
+        await dropEfbApp().catch(() => {});
+        // The shaders OptiShade built for AtmosphereMod (the player's own weather settings and presets stay).
+        await atmosphere.removeAtmosphereBuild().catch(() => null);
+      }
       // NVIDIA driver settings OptiShade changed go back to what they were.
       const driver = await nvidia.restore().then((done) => ({ restored: done.restored }), (error) => ({ error: error.message }));
       // With a game left unfinished its record is kept, so installing OptiShade again can finish removing it.

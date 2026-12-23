@@ -213,6 +213,25 @@ test('an update keeps what the user set in the menu and brings OptiShade\'s own 
   assert.equal(applyIniSettings(kept, fusion({ optimfg: false, imageEffects: true }).settings), kept, 'nothing left to do');
 });
 
+test('an upscaler saved by mistake on an NVIDIA card goes back to automatic once, and one written there afterwards is kept', () => {
+  const { fusionConfig, fusionSettings } = require('../src/file-set.cjs');
+  const { applyIniSettings } = require('../src/ini-settings.cjs');
+  const update = (text, nvidia) => applyIniSettings(text, fusionSettings(fusionConfig({ ownEffects: true, nvidia })));
+  const upscaler = (text) => /Dx12Upscaler ?= ?(\w+)/.exec(text)[1];
+  const stuck = '[Upscalers]\r\nDx12Upscaler = xess\r\n';
+  const first = update(stuck, true);
+  assert.equal(upscaler(first), 'auto');
+  assert.equal(upscaler(update(first.replace('Dx12Upscaler=auto', 'Dx12Upscaler=xess'), true)), 'xess', 'theirs from now on');
+  assert.equal(upscaler(update('[Upscalers]\r\nDx12Upscaler = dlss\r\n', true)), 'dlss');
+  for (const key of ['Dx11Upscaler', 'VulkanUpscaler']) assert.match(update(`[Upscalers]\r\n${key} = xess\r\n`, true), new RegExp(`${key}=auto`), key);
+  // AMD and Intel cards choose theirs in the launcher.
+  assert.equal(upscaler(update('[Upscalers]\r\nDx12Upscaler = ffx\r\n', false)), 'ffx');
+  assert.equal(upscaler(update(stuck, false)), 'xess');
+  // A new install is marked already, and has nothing to change at its first update.
+  const fresh = fusionConfig({ ownEffects: true, nvidia: true });
+  assert.equal(update(fresh, true), fresh);
+});
+
 test('file set: no Image Effects files where they arrive later (Vulkan games)', () => {
   const { runtimesDir } = setup();
   const plan = { ...FULL_PLAN, components: { ...FULL_PLAN.components, imageEffects: { state: 'later' } } };

@@ -34,10 +34,11 @@ for (const relative of TESTS) {
     continue;
   }
   // In its own folder: what a test writes (the menu's imgui.ini) stays beside it, never in the project.
-  const result = spawnSync(exe, [], { encoding: 'utf8', timeout: 120_000, windowsHide: true, cwd: path.dirname(exe) });
-  const ok = result.status === 0;
-  if (!ok) failed += 1;
+  const result = spawnSync(exe, [], { encoding: 'utf8', timeout: 300_000, windowsHide: true, cwd: path.dirname(exe) });
   const last = String(result.stdout || '').trim().split(/\r?\n/).pop();
+  // The menu test counts only with its own total: one that ended early (a leftover build) is no pass.
+  const ok = result.status === 0 && (!relative.endsWith('MenuTest.exe') || /^\d+ checks, 0 failed$/.test(last));
+  if (!ok) failed += 1;
   console.log(`${ok ? 'passed ' : 'FAILED '}  ${relative}${last ? `: ${last}` : ''}`);
   if (!ok) console.log(String(result.stdout || '').split(/\r?\n/).filter((line) => /FAIL/.test(line)).join('\n'));
 }

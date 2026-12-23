@@ -92,7 +92,7 @@
       ],
       importedFxFiles: [],
       importedAddons: [],
-      settings: { theme: 'plum', motion: true, density: 'comfortable', textSize: 100, startPage: 'home', tourDone: false },
+      settings: { theme: 'plum', motion: true, density: 'comfortable', textSize: 100, startPage: 'home', tourDone: false, christmas: true },
       activity: [
         { id: 'activity-1', title: 'Demo ready', detail: 'Your demo library is ready to explore.', ago: 'Just now' },
         { id: 'activity-2', title: 'Image Effects ready', detail: 'Sample looks and effect packs are ready to try.', ago: 'Today' },
@@ -172,6 +172,7 @@
       const migratedTheme = themeMigration[storedTheme] || storedTheme;
       if (THEMES.includes(migratedTheme)) state.settings.theme = migratedTheme;
       if (typeof raw.settings.motion === 'boolean') state.settings.motion = raw.settings.motion;
+      if (typeof raw.settings.christmas === 'boolean') state.settings.christmas = raw.settings.christmas;
       if (DENSITIES.includes(raw.settings.density)) state.settings.density = raw.settings.density;
       if (TEXT_SIZES.includes(raw.settings.textSize)) state.settings.textSize = raw.settings.textSize;
       if (START_PAGES.includes(raw.settings.startPage)) state.settings.startPage = raw.settings.startPage;

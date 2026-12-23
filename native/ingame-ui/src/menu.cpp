@@ -82,6 +82,7 @@ namespace optishade
 			{ TR_MARK("OptiMFG mode"), "frame generation mfg follow fixed dynamic fps", page_performance },
 			{ TR_MARK("Frame generation multiplier"), "mfg 2x 3x 4x 5x 6x frames multiplier", page_performance },
 			{ TR_MARK("Frame rate lock"), "fps lock limit cap frame rate refresh screen hz vsync 30 60 120 144 power", page_performance },
+			{ TR_MARK("V-Sync"), "vsync v-sync vertical sync interval tearing tear gsync g-sync freesync vrr", page_performance },
 			{ TR_MARK("Upscaling and DLSS"), "dlss fsr xess upscaler fusion quality", page_performance },
 			{ TR_MARK("DLSS 5 neural rendering"), "neural nr dlss5 rtx", page_neural },
 			{ TR_MARK("Best settings for this PC"), "benchmark best settings automatic auto performance fps measure test optimise optimize", page_performance },
@@ -654,68 +655,48 @@ namespace optishade
 			tr("The game's own frame generation is on, and two at once stutter. To use OptiMFG instead, turn frame generation off in the game's graphics settings, then turn OptiMFG on again on the Performance page."));
 	}
 
-	// Frame generation's multiplier against the game's own frame rate (see mfg_guard.h): one change, straight to the
-	// highest multiplier that leaves enough real frames, after 10 steady seconds below, at most once a session.
+	// Lowers the frame generation multiplier by itself, only with the player's switch on (see mfg_guard.h): one change,
+	// after 10 steady seconds of too few real frames or of more frames than the screen shows, at most once a session.
 	static void guard_multiplier(Menu &menu, Host &host)
 	{
-		static ULONGLONG started = 0, lastLook = 0, since = 0;
-		static int sinceMultiplier = 0;
-		static bool done = false;
+		static ULONGLONG lastLook = 0;
+		static mfgguard::Watch watch;
+		static bool wasOn = false;
 		const ULONGLONG now = GetTickCount64();
-		if (started == 0)
-			started = now;
-		if (done || now - lastLook < 500)
+		if (now - lastLook < 500)
 			return;
 		lastLook = now;
-		// Not in the first minute (loading), nor while a test or Best settings changes the multiplier itself.
-		if (now - started < mfgguard::START_MS || perftest::running() || bench::running())
+		const bool wanted = menu.settings.mfgAdjust;
+		if (wanted != wasOn)
 		{
-			since = 0;
-			return;
+			wasOn = wanted;
+			menu_log(wanted ? "Adjust OptiMFG automatically: on" : "Adjust OptiMFG automatically: off");
 		}
 		const FusionLink *link = host.fusion();
-		int multiplier = 0;
-		double gameFps = 0.0, shownFps = 0.0;
-		bool xess = false;
-		if (link && link->get("fg.route") == "xefg" && link->get_bool("fg.enabled") && link->get_bool("fg.active"))
-		{
-			xess = true;
-			multiplier = link->get_int("fg.multiplier", 0);
-			gameFps = monitor::readings().fps;
-			shownFps = gameFps * std::max(1, link->get_int("fg.shown", 1));
-		}
-		else
-		{
-			const MfgStatus &s = menu.mfg.status();
-			if (!s.installed || s.compat || !s.fresh || !s.frameGenerationOn || s.appliedMode == "dynamic")
-			{
-				since = 0;
-				return;
-			}
-			multiplier = static_cast<int>(s.appliedMultiplier);
-			gameFps = s.gameFps;
-			shownFps = s.displayedFps;
-		}
-		const int target = mfgguard::choose(multiplier, gameFps, shownFps);
-		// Steady: the same multiplier, below what it needs, for the whole hold (a loading screen or a pause resets it).
-		if (target == 0 || multiplier != sinceMultiplier)
-		{
-			since = target == 0 ? 0 : now;
-			sinceMultiplier = multiplier;
+		MfgFrames frames;
+		// Not while a test or Best settings changes the multiplier itself.
+		if (!wanted || perftest::running() || bench::running() || !mfg_frames(menu, link, frames))
+			frames = {};
+		const int screen = monitor::screen_rate();
+		const int enough = static_cast<int>(monitor::enough_frames(frames.shownFps, static_cast<unsigned int>(frames.multiplier), screen));
+		const int target = watch.look(wanted, frames.followsGame, frames.multiplier, frames.gameFps, frames.shownFps, enough, now);
+		if (target == 0)
 			return;
-		}
-		if (since == 0)
-			since = now;
-		if (now - since < mfgguard::HOLD_MS)
-			return;
-		done = true;
-		if (xess)
+		const bool few = mfgguard::choose(frames.multiplier, frames.gameFps, frames.shownFps) != 0;
+		if (frames.engine)
+		{
+			// Kept, as OptiMFG keeps its own. Other changes the player hasn't saved stay theirs to save.
+			const bool unsaved = FusionLink::unsaved();
 			link->set("fg.multiplier", target);
+			if (!unsaved && !menu.open)
+				link->save();
+		}
 		else
 			menu.mfg.request(MfgMode::fixed, static_cast<unsigned int>(target), menu.mfg.status().dynamicTarget);
-		menu_log(format("Frame generation: %dx with the game at %.0f real frames a second (%.0f shown) is too few for smooth motion: set to %dx for this session", multiplier, gameFps, shownFps, target).c_str());
-		menu.notice(toast::Kind::info, format(tr("Frame generation set to %dx"), target).c_str(),
-			format(tr("The game made only %.0f real frames a second at %dx, so motion felt slow and delayed. %dx leaves more real frames. You can pick another on the Performance page."), gameFps, multiplier, target).c_str());
+		menu_log(format("Adjust OptiMFG automatically: %dx with %.0f real frames a second (%.0f shown, screen %d Hz) is %s: set to %dx", frames.multiplier, frames.gameFps, frames.shownFps, screen, few ? "too few real frames" : "more than the screen shows", target).c_str());
+		menu.notice(toast::Kind::info, format(tr("Frame generation set to %dx"), target).c_str(), few
+			? format(tr("The game made only %.0f real frames a second at %dx, so motion felt slow and delayed. %dx leaves more real frames. You can pick another on the Performance page."), frames.gameFps, frames.multiplier, target).c_str()
+			: format(tr("%dx made more frames than your screen can show. %dx fills it with less heat. You can pick another on the Performance page."), frames.multiplier, target).c_str());
 	}
 
 	bool Menu::update(Host &host)

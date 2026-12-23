@@ -824,6 +824,11 @@ html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="
 .game-attention { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); border-radius: 9px; background: color-mix(in srgb, var(--warn) 8%, var(--panel)); }
 .game-attention.danger { border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); background: color-mix(in srgb, var(--danger) 8%, var(--panel)); }
 .game-attention p { margin: 0; color: var(--text); font-size: 10.5px; line-height: 1.45; }
+.effects-blocked { margin-bottom: 10px; padding: 12px 14px; }
+.effects-blocked strong { font-size: 13px; }
+.effects-blocked p { margin: 4px 0 10px; }
+.effects-blocked div { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.effects-blocked small { color: var(--muted); }
 .game-attention p + p { margin-top: 4px; color: var(--muted); }
 .game-card-actions .button.wide { flex: 1; }
 .badge.warning { background: color-mix(in srgb, var(--warn) 11%, var(--panel)); color: var(--warn); }

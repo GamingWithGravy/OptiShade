@@ -225,8 +225,52 @@ namespace optishade
 		return ui::button(label.c_str()) ? enough : 0;
 	}
 
+	bool mfg_frames(Menu &menu, const FusionLink *link, MfgFrames &out)
+	{
+		out = {};
+		const mfgguard::Rates now = link ? link->rates(monitor::readings().fps) : mfgguard::Rates {};
+		if (xess_route(link))
+		{
+			if (!link->get_bool("fg.enabled") || !link->get_bool("fg.active"))
+				return false;
+			out.engine = true;
+			out.multiplier = link->get_int("fg.running", 0);
+			out.gameFps = now.game;
+			out.shownFps = now.shown;
+			return out.multiplier >= 2 && now.game > 0.0;
+		}
+		const MfgStatus &s = menu.mfg.status();
+		if (!s.installed || s.compat || !s.fresh || !s.frameGenerationOn || s.appliedMode == "dynamic")
+			return false;
+		out.followsGame = s.requestedMode == MfgMode::follow;
+		out.multiplier = static_cast<int>(s.appliedMultiplier);
+		// The live count, when it shows this multiplier really running.
+		if (link && now.game > 0.0 && link->shown_per_game_frame() == out.multiplier)
+		{
+			out.gameFps = now.game;
+			out.shownFps = now.shown;
+		}
+		// Else what OptiMFG measured (up to a minute old, 0 on some routes, and at times the same number for both).
+		else if (s.gameFps > 0.0 && s.displayedFps > s.gameFps * 1.5)
+		{
+			out.gameFps = s.gameFps;
+			out.shownFps = s.displayedFps;
+		}
+		return out.multiplier >= 2 && out.gameFps > 0.0;
+	}
+
+	// Under the multipliers, on the Home and Performance pages. Off: OptiShade never changes the multiplier by itself.
+	static void adjust_switch(Menu &menu)
+	{
+		ui::setting_row(tr("Adjust OptiMFG automatically"), tr("Lowers the multiplier if it makes more frames than your screen can show, or if your game has too few real frames for it and feels slow. It changes once at most each time you play, and never goes up. Off: the multiplier stays on what you pick."), [&] {
+			// At the right edge, as the other switches on the Home page.
+			ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 3.2f);
+			ui::switch_pill("##mfgadjust", &menu.settings.mfgAdjust);
+		});
+	}
+
 	// XeSS frame generation: Fusion Engine owns the switch and the multiplier; OptiMFG raises the limit.
-	static bool xess_control(const FusionLink &link)
+	static bool xess_control(Menu &menu, const FusionLink &link)
 	{
 		bool on = link.get_bool("fg.enabled");
 		bool changed = false;
@@ -258,8 +302,9 @@ namespace optishade
 				link.set("fg.enabled", true);
 			changed = true;
 		}
-		if (on && link.get_bool("fg.active") && !changed)
-			if (const unsigned int enough = too_many_frames(monitor::readings().fps, static_cast<unsigned int>(link.get_int("fg.running", 2))))
+		adjust_switch(menu);
+		if (MfgFrames now; on && !changed && !menu.settings.mfgAdjust && mfg_frames(menu, &link, now))
+			if (const unsigned int enough = too_many_frames(now.shownFps, static_cast<unsigned int>(now.multiplier)))
 			{
 				link.set("fg.multiplier", static_cast<int>(enough));
 				changed = true;
@@ -300,7 +345,7 @@ namespace optishade
 		if (!s.installed)
 			return false;
 		if (xess_route(link))
-			return xess_control(*link);
+			return xess_control(menu, *link);
 		// OptiShade's newer frame generation should have taken over from the game's older one and couldn't: there is
 		// nothing to pick, and it isn't the game's own limit.
 		if (newer_failed(link))
@@ -357,8 +402,11 @@ namespace optishade
 				ui::note(tr("Some games, Microsoft Flight Simulator among them, turn frame generation off in their menus, world map and loading screens. It comes back once you're flying or playing."));
 		}
 		changed |= multiplier_tiles(mode, multiplier, maximum);
-		if (!changed && mode == MfgMode::fixed && s.fresh && s.frameGenerationOn)
-			if (const unsigned int enough = too_many_frames(s.displayedFps, s.appliedMultiplier))
+		// The game's older frame generation has 2x and nothing below it: nothing to adjust.
+		if (!oldStreamline)
+			adjust_switch(menu);
+		if (MfgFrames now; !changed && !menu.settings.mfgAdjust && mode == MfgMode::fixed && mfg_frames(menu, link, now))
+			if (const unsigned int enough = too_many_frames(now.shownFps, static_cast<unsigned int>(now.multiplier)))
 			{
 				multiplier = enough;
 				changed = true;
@@ -717,19 +765,13 @@ namespace optishade
 			double gameFps = live ? s.gameFps : 0.0;
 			double shownFps = live ? s.displayedFps : 0.0;
 			// OptiMFG doesn't measure frame rates on every route (with the game's own DLSS frame generation it reports 0):
-			// then OptiShade's own count, made on each frame the game presents, and Fusion Engine's count of frames shown
-			// on screen for each of them.
-			if (gameFps <= 0.0 && shownFps <= 0.0 && link)
-			{
-				const double measured = monitor::readings().fps;
-				const int perFrame = link->shown_per_game_frame();
-				if (measured > 1.0)
+			// or the game's only): then OptiShade's own count.
+			if ((gameFps <= 0.0 || shownFps <= 0.0) && link)
+				if (const mfgguard::Rates now = link->rates(monitor::readings().fps); now.game > 0.0)
 				{
-					gameFps = measured;
-					const float presented = link->get_float("fg.presented");
-					shownFps = measured * (presented > 0.0f ? presented : static_cast<float>(perFrame));
+					gameFps = now.game;
+					shownFps = now.shown;
 				}
-			}
 			reading("##gamefps", tr("Game frame rate"), gameFps, half);
 			ImGui::SameLine();
 			reading("##shownfps", tr("Displayed frame rate"), shownFps, half);
@@ -788,6 +830,43 @@ namespace optishade
 				// MSFS AutoFPS caps the sim's frame rate too: two limits fight, and AutoFPS then lowers detail for nothing.
 				if ((menu.settings.screenCap || menu.settings.fpsLock > 0) && companions::running(companions::Tool::autoFps))
 					ui::note(tr("AutoFPS is running and limits the frame rate as well. Use one limit: turn this one off, or AutoFPS's Cap FPS. AutoFPS reads the frame rate best with RTSS running."));
+				ui::note(tr("Save settings to keep it for the next start."));
+			});
+
+		// V-Sync, where Fusion Engine presents the frames (empty in Vulkan games shown by Vulkan itself).
+		if (const FusionLink *link = host.fusion(); link && !link->get("vs.mode").empty())
+			ui::card("##vsync", tr("V-Sync"), tr("Stops the picture tearing"), [&] {
+				const int mode = link->get_int("vs.mode");
+				ui::setting_row(tr("V-Sync"), tr("On shows each frame only when your screen is ready for it, so the picture doesn't tear. It can add a little delay. With G-SYNC or FreeSync, also pick Match my screen above. Off shows frames straight away, and they can tear."), [&] {
+					static const char *MODES[] = { TR_MARK("Follow game"), TR_MARK("On"), TR_MARK("Off") };
+					const float width = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x * 2.0f) / 3.0f;
+					for (int i = 0; i < 3; ++i)
+					{
+						if (i) ImGui::SameLine();
+						const std::string label = with_id(tr(MODES[i]), format("vsync-%d", i).c_str());
+						const ImVec2 size(width, ImGui::GetFrameHeight());
+						if (mode == i)
+							ui::primary_button(label.c_str(), size);
+						else if (ImGui::Button(label.c_str(), size))
+							link->set("vs.mode", i);
+					}
+				}, 0.62f);
+				if (mode == 1)
+				{
+					static const char *EVERY[] = { TR_MARK("1: every refresh"), TR_MARK("2: every second refresh"), TR_MARK("3: every third refresh") };
+					const int interval = std::clamp(link->get_int("vs.interval", 1), 1, 3);
+					ui::setting_row(tr("Sync interval"), tr("1 is normal V-Sync. 2 and 3 hold the frame rate at a half or a third of your screen's refresh rate."), [&] {
+						if (ImGui::BeginCombo("##vsyncinterval", tr(EVERY[interval - 1])))
+						{
+							for (int i = 1; i <= 3; ++i)
+								if (ImGui::Selectable(with_id(tr(EVERY[i - 1]), format("vsync-every-%d", i).c_str()).c_str(), interval == i))
+									link->set("vs.interval", i);
+							ImGui::EndCombo();
+						}
+					}, 0.4f);
+					if (interval > 1 && (xess_route(link) || menu.mfg.status().installed))
+						ui::note(tr("Use 1 while frame generation is on. Higher values are for playing without it."));
+				}
 				ui::note(tr("Save settings to keep it for the next start."));
 			});
 

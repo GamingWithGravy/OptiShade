@@ -189,13 +189,22 @@ test('an unknown mod beside an existing install is named, and updates and remova
   assert.ok(plan.notes.some((note) => /dxgi\.dll beside OptiShade/.test(note)));
 });
 
-test('an effects mod put in after OptiShade is named and offered to be set aside; one it was installed beside is not', () => {
+test('another effects mod beside an install is named as what keeps Image Effects off, and only that file is offered; one OptiShade was installed beside is not', () => {
   const foreign = { file: 'dxgi.dll', asLoader: true, version: '6.8.0', supportsAddons: true, menuKey: null };
   const slots = [{ file: 'winmm.dll', owner: 'optishade' }, { file: 'dxgi.dll', owner: 'effects-injector' }];
   const later = planGame(game({ installed: { loader: 'winmm.dll' }, loaders: { slots, companions: [] }, effects: { legacy: null, foreign } }), RTX50);
   assert.equal(later.status, 'installed', 'updates, repairs and removal carry on');
   assert.deepEqual(later.setAsideOffer, ['dxgi.dll']);
-  assert.ok(later.notes.some((note) => /put in after OptiShade \(dxgi\.dll, 6\.8\.0\)/.test(note)));
+  assert.equal(later.effectsBlocked.file, 'dxgi.dll');
+  assert.match(later.effectsBlocked.message, /\(dxgi\.dll\) starts before OptiShade's Image Effects/);
+  assert.ok(later.notes.includes(later.effectsBlocked.message));
+  // The game page's button: that file alone, not another mod's that also loads beside.
+  const more = [...slots, { file: 'version.dll', owner: 'grading-mod' }];
+  const one = planGame(game({ installed: { loader: 'winmm.dll' }, loaders: { slots: more, companions: [] }, effects: { legacy: null, foreign } }), RTX50, { effectsChoice: 'set-aside' });
+  assert.deepEqual([one.status, one.setAside, one.effectsBlocked, one.loader.file], ['installed', ['dxgi.dll'], undefined, 'winmm.dll']);
+  // Image Effects isn't in this game: theirs is the only one, and nothing is wrong.
+  const without = planGame(game({ installed: { loader: 'winmm.dll', imageEffects: false }, loaders: { slots, companions: [] }, effects: { legacy: null, foreign } }), RTX50);
+  assert.deepEqual([without.effectsBlocked, without.setAsideOffer], [undefined, undefined]);
   const asideNow = planGame(game({ installed: { loader: 'winmm.dll' }, loaders: { slots, companions: [] }, effects: { legacy: null, foreign } }), RTX50, { setAside: true });
   assert.ok(asideNow.setAside.includes('dxgi.dll'));
   const beside = planGame(game({ installed: { loader: 'winmm.dll', sharedEffects: true }, loaders: { slots, companions: [] }, effects: { legacy: null, foreign } }), RTX50);

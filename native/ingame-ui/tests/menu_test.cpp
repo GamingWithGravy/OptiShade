@@ -5,6 +5,7 @@
 //   - Save settings has to leave a file that loads as what was on.
 //   MenuTest.exe [all]     all: every control is listed, not only what failed
 #include "../src/benchmark.h"
+#include "../src/effects_blocked.h"
 #include "../src/menu.h"
 #include "../src/monitor.h"
 #include "../src/perf_test.h"
@@ -30,6 +31,8 @@ namespace fs = std::filesystem;
 // Notices are counted, not drawn: they fade by the clock on the wall.
 static int g_toasts = 0;
 static std::string g_lastToast;
+double optishade::g_testClock = 1.0;
+
 namespace optishade::toast
 {
 	void show(Kind, std::string title, std::string detail, bool) { ++g_toasts; g_lastToast = title + (detail.empty() ? "" : ": " + detail); }
@@ -39,6 +42,8 @@ namespace optishade::toast
 
 namespace
 {
+	// One of the menu's measuring runs: how it starts, whether it runs and finished, its Undo, and whether V-Sync is off meanwhile.
+	struct MeasuringRun { const char *name; std::function<void()> start; std::function<bool()> running, done; std::function<void()> undo; bool off; };
 	int failed = 0, checked = 0;
 	bool listAll = false;
 	void check(bool ok, const std::string &what)
@@ -97,7 +102,7 @@ namespace
 			{ "nr.intensity", { 0, 2 } }, { "nr.structure", { 0, 2 } }, { "nr.tone", { 0, 2 } }, { "nr.coolMinFps", { 20, 240 } }, { "nr.night", { 0, 1 } },
 			{ "nr.highlightGuard", { 1, 8 } }, { "nr.highlightProtection", { 0, 100 } }, { "nr.colourKept", { 0, 2 } }, { "nr.detailKept", { 0, 2 } }, { "nr.split", { 0, 1 } } };
 		static const std::map<std::string, std::pair<int, int>> WHOLE = {
-			{ "nr.style", { 0, 2 } }, { "nr.preset", { 0, 99 } }, { "nr.passes", { 1, 5 } }, { "nr.coolFirst", { 0, 2 } }, { "nr.compare", { 0, 2 } }, { "fg.multiplier", { 2, 6 } }, { "upscaler.fsrIndex", { 0, 1 } } };
+			{ "nr.style", { 0, 2 } }, { "nr.preset", { 0, 99 } }, { "nr.passes", { 1, 5 } }, { "nr.coolFirst", { 0, 2 } }, { "nr.compare", { 0, 2 } }, { "fg.multiplier", { 2, 6 } }, { "upscaler.fsrIndex", { 0, 1 } }, { "vs.mode", { 0, 2 } }, { "vs.interval", { 1, 3 } } };
 		static const std::set<std::string> FLAG = { "xp.feed", "xp.jitter", "xp.fgCamera", "xp.fsr", "card.spoof", "nr.enabled", "nr.skinProtection", "nr.memGuard", "gpu.recorder", "nr.halfRate", "nr.still", "nr.turns", "nr.feedSmoothing", "nr.beforeUpscale", "fg.enabled" };
 		if (k.rfind("fg.", 0) == 0 && v["fg.route"].empty())
 			return -1;
@@ -461,6 +466,8 @@ namespace
 		const bool xess = g_engine.values["fg.route"] == "xefg";
 		if (item.label == "##tile") // the first of the row that is on: 2x
 			return (xess && g_engine.values["fg.multiplier"] == "2") || !xess;
+		if (const size_t at = item.label.find("vsync-"); at != std::string::npos && item.label.find("vsync-every") == std::string::npos)
+			return g_engine.values["vs.mode"] == item.label.substr(at + 6, 1); // only the one already on
 		return item.label.find("###filter0") != std::string::npos || item.label == "Vibrance##row" || item.label.find("###restore-keys") != std::string::npos || item.label.find("###reset-defaults") != std::string::npos
 			|| (item.label.find("Follow game") == 0 && mode == MfgMode::follow);
 	}
@@ -598,7 +605,7 @@ namespace
 	{
 		return {
 			{ "card.maker", "NVIDIA" }, { "card.spoof", "0" }, { "upscaler.api", "DirectX 12" }, { "upscaler.name", "DLSS" }, { "upscaler.render", "2560x1440" }, { "upscaler.output", "3840x2160" }, { "upscaler.version", "310.5.0" },
-			{ "upscaler.fsrVersions", "" }, { "upscaler.fsrIndex", "0" }, { "fl.limit", "0.000" }, { "fl.own", "0.000" }, { "gpu.recorder", "0" },
+			{ "upscaler.fsrVersions", "" }, { "upscaler.fsrIndex", "0" }, { "fl.limit", "0.000" }, { "fl.own", "0.000" }, { "vs.mode", "0" }, { "vs.interval", "1" }, { "gpu.recorder", "0" },
 			{ "nr.enabled", "1" }, { "nr.fileFound", "1" }, { "nr.running", "1" }, { "nr.failure", "" }, { "nr.gpuMs", "6.200" }, { "nr.model", "310.6.0" }, { "nr.size", "3840x2160" }, { "nr.hdr", "1" }, { "nr.route", "driver" },
 			{ "nr.style", "1" }, { "nr.preset", "0" }, { "nr.intensity", "1.000" }, { "nr.structure", "1.000" }, { "nr.tone", "1.000" }, { "nr.skinProtection", "1" }, { "nr.passes", "2" }, { "nr.turns", "0" }, { "nr.turnsNow", "0" },
 			{ "nr.scale", "auto" }, { "nr.halfRate", "0" }, { "nr.halfRateNow", "0" }, { "nr.still", "1" }, { "nr.stillNow", "0" }, { "nr.night", "0.500" }, { "nr.darkNow", "0" },
@@ -764,8 +771,10 @@ namespace
 		g.menu.page = page_settings;
 		g.settle(20);
 		// Load the second preset, then the first.
+		g_engine.values["vs.mode"] = "1"; // the presets below are from before it
 		check(pick("Load", "Other##preset") && g.click(item("Load"), 0.5f) && g.menu.settings.fpsLock == 90, "presets: the one picked is the one loaded");
 		check(pick("Load", "Mine##preset") && g.click(item("Load"), 0.5f) && g.menu.settings.fpsLock == 60 && g_engine.values["nr.style"] == "2" && g_engine.values["nr.scale"] == "0.750", "presets: Load puts its settings on");
+		check(g_engine.values["vs.mode"] == "1", "presets: one without V-Sync in it leaves V-Sync as it is");
 		check(g.menu.settings_changed(), "presets: and asks for Save settings");
 		// What is on, under a new name, and back again.
 		type("##presetname", "Night flight");
@@ -911,6 +920,15 @@ int main(int argc, char **argv)
 	g_base = fs::absolute(L"menu-test");
 	fs::remove_all(g_base, ec);
 
+	// Why Image Effects didn't start, from its own log.
+	{
+		const std::string line = "15:18:02 | WARN | Another instance was already loaded from ";
+		check(effects_blocked_by(line + "'C:\\Games\\Sim\\dxgi.dll'! Aborting") == "dxgi.dll", "effects log: names the mod that started first");
+		check(effects_blocked_by(line + "'C:\\Games\n").empty(), "effects log: a cut-off line names nothing");
+		check(effects_blocked_by("15:18:02 | INFO | Initializing ...").empty(), "effects log: a normal start names nothing");
+		check(effects_blocked_in(g_base).empty(), "effects log: no log names nothing");
+	}
+
 	const long long now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
 	const std::string MFG = "[OptiMFG]\r\nControlFile=control.json\r\nStatusFile=status.json\r\n";
 	const std::map<std::string, std::string> MFG_FILES = {
@@ -1022,13 +1040,125 @@ int main(int argc, char **argv)
 	run(make("RTX-feed", "[Install]\r\nCard=nvidia\r\n", {}, with(engine_nvidia(), { { "nr.path", "2" }, { "nr.feedWanted", "1" }, { "nr.feedSmoothing", "1" }, { "nr.brightnessMode", "1" }, { "nr.scale", "0.750" }, { "nr.passes", "1" }, { "nr.compare", "2" }, { "nr.coolFirst", "0" }, { "upscaler.name", "" }, { "xp.enabled", "1" }, { "xp.camera", "ok" }, { "xp.depth", "ok" }, { "xp.fit", "ok" }, { "xp.feed", "0" }, { "xp.use", "" }, { "xp.jitter", "0" }, { "xp.fgCamera", "0" }, { "xp.dlaa", "" }, { "xp.fsr", "0" }, { "xp.fsrSeen", "" } })));
 	run(make("AMD-XeSS", "[Install]\r\nCard=amd\r\n" + MFG, MFG_FILES, with(engine_nvidia(), { { "card.maker", "AMD" }, { "card.spoof", "1" }, { "upscaler.name", "FSR" }, { "upscaler.fsrVersions", "4.0.2\n3.1.5\n" }, { "fg.route", "xefg" }, { "fg.enabled", "1" }, { "fg.max", "4" }, { "fg.active", "1" }, { "fg.running", "2" } })));
 	run(make("RTX-20-30", "[Install]\r\nCard=nvidia\r\n", { { "OptiShade/Plugins/dlssg_sm86.ini", "[FrameGeneration]\r\nMaxGeneratedFrames=3\r\n" } }, engine_nvidia()));
+	// Fusion Engine's own newer NVIDIA frame generation (Microsoft Flight Simulator 2020 on RTX 40 and 50).
+	run(make("MSFS-2020-newer", "[Install]\r\nCard=nvidia\r\n" + MFG, MFG_FILES, with(engine_nvidia(), { { "sl.old", "1" }, { "fg.route", "dlssg" }, { "fg.enabled", "1" }, { "fg.multiplier", "4" }, { "fg.max", "6" }, { "fg.active", "1" }, { "fg.running", "4" }, { "fg.shown", "1" }, { "fg.presented", "4.000" } })));
+	// The automatic switch: under the multipliers on both pages wherever they change as the game runs, and nowhere else.
+	{
+		const auto fixed = [&](int multiplier) {
+			auto files = MFG_FILES;
+			files["control.json"] = "{\"version\":13,\"followGame\":false,\"mode\":\"fixed\",\"multiplier\":" + std::to_string(multiplier) + ",\"dynamicTargetFrameRate\":0}";
+			files["status.json"] = "{\"heartbeat\":" + std::to_string(now) + ",\"appliedMode\":\"fixed\",\"appliedMultiplier\":" + std::to_string(multiplier) + ",\"appliedFrameGenerationOn\":true,\"gameFrameGenerationOn\":true,\"safeMaximumMultiplier\":6}";
+			return files;
+		};
+		struct Route { const char *name; std::string install; std::map<std::string, std::string> files, engine; bool there; int multiplier; double game, shown; bool follows = false; };
+		const auto nvidia = engine_nvidia();
+		const std::string rtx = "[Install]\r\nCard=nvidia\r\n";
+		const Route routes[] = {
+			{ "OptiMFG 4x", rtx + MFG, fixed(4), with(nvidia, { { "fg.shown", "4" } }), true, 4, 0.25, 1 },
+			{ "OptiMFG 4x, not proven", rtx + MFG, fixed(4), with(nvidia, { { "fg.shown", "1" } }), true, 0, 0, 0 },
+			{ "OptiMFG, Follow game", rtx + MFG, MFG_FILES, with(nvidia, { { "fg.shown", "2" } }), true, 2, 0.5, 1, true },
+			{ "XeSS 3x", rtx + MFG, MFG_FILES, with(nvidia, { { "fg.route", "xefg" }, { "fg.enabled", "1" }, { "fg.max", "4" }, { "fg.active", "1" }, { "fg.running", "3" }, { "fg.shown", "1" } }), true, 3, 1 / 3.0, 1 },
+			{ "XeSS off", rtx + MFG, MFG_FILES, with(nvidia, { { "fg.route", "xefg" }, { "fg.enabled", "0" }, { "fg.max", "4" } }), true, 0, 0, 0 },
+			{ "newer NVIDIA 4x", rtx + MFG, MFG_FILES, with(nvidia, { { "fg.route", "dlssg" }, { "fg.enabled", "1" }, { "fg.max", "6" }, { "fg.active", "1" }, { "fg.running", "4" }, { "fg.shown", "1" }, { "fg.presented", "3.900" } }), true, 4, 1, 3.9 },
+			{ "RTX 20 and 30", rtx, { { "OptiShade/Plugins/dlssg_sm86.ini", "[FrameGeneration]\r\nMaxGeneratedFrames=3\r\n" } }, nvidia, false, 0, 0, 0 },
+			{ "2x at most", rtx + MFG, fixed(2), with(nvidia, { { "sl.old", "1" }, { "fg.shown", "2" } }), false, 2, 0.5, 1 },
+		};
+		for (const Route &route : routes)
+			run(make(route.name, route.install, route.files, route.engine), [&](Game &g) {
+				const State start = state_of(g);
+				check(!g.menu.settings.mfgAdjust, g.name + ": the automatic switch starts off");
+				for (const int page : { static_cast<int>(page_home), static_cast<int>(page_performance) })
+				{
+					g.menu.page = page;
+					g.settle(20);
+					const size_t switches = g.items([](const Item &i) { return i.label == "##mfgadjust"; }).size();
+					check(switches == (route.there ? 1u : 0u), g.name + (route.there ? ": the switch is on page " : ": no switch on page ") + std::to_string(page));
+				}
+				for (const ULONGLONG until = GetTickCount64() + 700; GetTickCount64() < until; Sleep(5))
+					g.frame();
+				MfgFrames f;
+				const bool known = mfg_frames(g.menu, &g.host.link, f);
+				const double counted = monitor::readings().fps;
+				check(known == (route.multiplier > 0), g.name + ": what runs is " + (route.multiplier ? "known" : "not guessed"));
+				if (route.multiplier)
+					check(f.multiplier == route.multiplier && f.followsGame == route.follows && std::fabs(f.gameFps / counted - route.game) < 0.01 && std::fabs(f.shownFps / counted - route.shown) < 0.01, g.name + ": real and shown frames");
+				put_back(g, start);
+			});
+	}
+	run(make("V-Sync on", "[Install]\r\nCard=nvidia\r\n" + MFG, MFG_FILES, with(engine_nvidia(), { { "vs.mode", "1" }, { "vs.interval", "2" } })), [](Game &g) {
+		const State start = state_of(g);
+		const auto drawn = [&] {
+			g.menu.settings.windowHeight = 9000.0f;
+			g.menu.page = page_performance;
+			g.settle(20);
+			g_readText = true; g_text.clear();
+			g.frame();
+			g_readText = false;
+			return g_text;
+		};
+		const auto has = [](const std::string &text, const char *part) { return text.find(part) != std::string::npos; };
+		std::string text = drawn();
+		check(has(text, "Sync interval") && has(text, "every second refresh") && has(text, "Use 1 while frame generation is on"), "V-Sync on, every second refresh with OptiMFG: said");
+		g_engine.values["vs.interval"] = "1";
+		check(!has(drawn(), "Use 1 while frame generation is on"), "V-Sync on, every refresh: no warning");
+		g_engine.values["vs.mode"] = "2";
+		check(!has(drawn(), "Sync interval"), "V-Sync off: no interval to pick");
+		g_engine.values["vs.mode"] = "";
+		check(!has(drawn(), "Stops the picture tearing"), "Vulkan games shown by Vulkan itself: no V-Sync card");
+		put_back(g, start);
+		g.menu.settings.windowHeight = 900.0f;
+	});
+	// The measuring runs turn V-Sync off, or every result would be the screen's refresh rate, and put it back however they end.
+	run(make("V-Sync, measuring", "[Install]\r\nCard=nvidia\r\n", {}, with(engine_nvidia(), { { "vs.mode", "1" }, { "fg.route", "xefg" }, { "fg.enabled", "1" }, { "fg.max", "2" }, { "fg.active", "1" }, { "fg.running", "2" } })), [](Game &g) {
+		const auto was = kept_engine();
+		const auto vsync = [] { return g_engine.values["vs.mode"]; };
+		const std::vector<MeasuringRun> RUNS = {
+			{ "Measure", [] { perftest::request(perftest::Kind::measure); }, perftest::running, [] { return !perftest::measurements().empty(); }, {}, false },
+			{ "Frame generation", [] { perftest::request(perftest::Kind::frames); }, perftest::running, [] { return perftest::frame_result().done; }, [&] { perftest::undo_frames(g.menu, g.host); }, true },
+			{ "Best settings", [] { perftest::request(perftest::Kind::best); }, perftest::running, [] { return perftest::best_result().done; }, [&] { perftest::undo_best(g.menu, g.host); }, true },
+			{ "Best neural settings", [] { bench::request(bench::Goal::balanced); }, bench::running, [] { return bench::result().done; }, [&] { bench::undo(g.host.link); }, true } };
+		for (const auto &r : RUNS)
+		{
+			const std::string name = std::string("V-Sync, ") + r.name + ": ";
+			const char *during = r.off ? "2" : "1";
+			r.start();
+			g.settle(5);
+			check(r.running() && vsync() == during, name + (r.off ? "off while it measures" : "left on, as the player plays"));
+			g.menu.open = true;
+			g.settle(3);
+			check(!r.running() && vsync() == "1", name + "on again when stopped");
+			check(kept_engine() == was, name + "and everything else is as it was");
+			g_testClock = 20.0;
+			r.start();
+			g.settle(5);
+			bool held = true;
+			for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30); r.running() && std::chrono::steady_clock::now() < until;)
+			{
+				g.frame();
+				if (r.running()) held = held && vsync() == during;
+			}
+			check(!r.running() && r.done(), name + "runs to the end");
+			check(held && vsync() == "1", name + "V-Sync held through every step, then as the player had it");
+			if (r.undo)
+			{
+				r.undo();
+				check(kept_engine() == was, name + "Undo leaves everything as it was");
+			}
+			g_testClock = 1.0;
+			g.menu.open = true;
+			g.settle(3);
+		}
+		perftest::clear_measurements();
+		check(perftest::measurements().empty(), "Measure: Clear these empties the list");
+		g.host.link.save();
+	});
 	run(make("Effects-only", "", {}, {}, false));
 	run(make("No-effects", "[Install]\r\nCard=nvidia\r\n", {}, engine_nvidia(), true, false));
 
 	// Every Fusion Engine setting the menu has a control for was reached by a click.
 	for (const char *key : { "nr.enabled", "nr.style", "nr.intensity", "nr.structure", "nr.tone", "nr.skinProtection", "nr.night", "nr.scaleAuto", "nr.scale", "nr.coolTarget", "nr.coolFirst", "nr.coolMinFps", "nr.halfRate", "nr.still", "nr.feedSmoothing", "nr.memGuard",
 			 "nr.compare", "nr.split", "nr.brightnessMode", "nr.brightness", "nr.colourKept", "nr.detailKept", "nr.highlightGuard", "nr.highlightProtection", "nr.passes", "nr.turns", "nr.beforeUpscale", "gpu.recorder", "fg.enabled", "fg.multiplier", "upscaler.fsrIndex", "card.spoof",
-			 "xp.feed", "xp.fgCamera", "xp.jitter", "xp.fsr" })
+			 "xp.feed", "xp.fgCamera", "xp.jitter", "xp.fsr", "vs.mode", "vs.interval" })
 		check(g_engine.everSet.count(key) == 1, std::string("a control changes ") + key);
 
 	fs::remove_all(g_base, ec);

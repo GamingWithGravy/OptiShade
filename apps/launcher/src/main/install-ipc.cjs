@@ -39,6 +39,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
   const dlss5Dir = path.join(fetchedRuntimesDir, '..');
   // The effects library every game reads its effect packs from (downloaded once).
   const libraryDir = path.join(fetchedRuntimesDir, '..', 'Effects Library');
+  const toneApps = path.join(fetchedRuntimesDir, toneMapperMod.TONE_MAPPER_APPS_FILE);
   // The add-ons' newest checked releases. When one is about to go into a game and GitHub hasn't been asked lately (it is
   // asked on opening only once an add-on is in a game), it's asked now, so a first install gets the newest release
   // rather than the one pinned when this OptiShade was made.
@@ -97,8 +98,12 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
   }
 
   async function review({ gameId, optimfg: requestedMfg, glassFix, atmosphere, toneMapper: toneMapperAsked, dlssBack, dlss5, nvidia, upscalers, setAside, loadBeside, startLook: requestedStart, oldLooks, effectsChoice, offlineOnly, effectPacks: requestedPacks, includedLooks: requestedLooks, imageEffects: requestedEffects, ownAddons: requestedAddons, xplane }) {
-    const choice = ['alongside', 'set-aside', 'remove-first'].includes(effectsChoice) ? effectsChoice : undefined;
-    const game = await planWithChoices(String(gameId), { effectsChoice: choice, offlineOnly: offlineOnly === true, setAside: setAside === true, loadBeside: loadBeside === true });
+    let choice = ['alongside', 'set-aside', 'remove-first'].includes(effectsChoice) ? effectsChoice : undefined;
+    const planned = () => planWithChoices(String(gameId), { effectsChoice: choice, offlineOnly: offlineOnly === true, setAside: setAside === true, loadBeside: loadBeside === true });
+    let game = await planned();
+    // Another mod put its file where OptiShade's loader was: any update puts OptiShade's back, so that mod's is set
+    // aside (kept, and put back on removal), and the review says so.
+    if (!choice && game?.plan.effectsBlocked?.overLoader) { choice = 'set-aside'; game = await planned(); }
     if (!game) throw new Error(t('Game not found. Rescan the library and try again.'));
     // Anti-cheat with an offline mode: the user agrees to play offline first.
     if (game.plan.status === 'anti-cheat') {
@@ -606,7 +611,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
         // prepares them before the sim starts.
         const community = await toneMapperMod.toneMapperCommunity(fresh.review.exeDir, await atmosphereMod.communityFolder(fresh.review.exeDir));
         if (!community) warnings.push(t('FS24 Native Tonemapper is installed without its EFB tablet app: your Community folder wasn\'t found. Start the sim once, then press Update for this game.'));
-        await toneMapperMod.installToneMapper({ release, exeDir: fresh.review.exeDir, community, onStep: toneStep }).catch(async (error) => {
+        await toneMapperMod.installToneMapper({ release, exeDir: fresh.review.exeDir, community, appsFile: toneApps, onStep: toneStep }).catch(async (error) => {
           if (!(await toneMapperMod.toneMapperState(fresh.review.exeDir).catch(() => null))?.byOptiShade) throw error;
           toneStep('prepare', 'skipped', error.message);
           warnings.push(t('{part} is installed, but its shaders couldn\'t be prepared yet: {error} Press Play in OptiShade and they are prepared before the sim starts.', { part: toneMapperMod.TONE_MAPPER_NAME, error: error.message }));
@@ -616,7 +621,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
         warnings.push(t('{part} couldn\'t be installed: {error}', { part: toneMapperMod.TONE_MAPPER_NAME, error: error.message }));
       }
     } else if (fresh.review.toneMapperInstalled && !fresh.review.toneMapperWanted) {
-      await toneMapperMod.removeToneMapper({ exeDir: fresh.review.exeDir }).catch((error) => warnings.push(t('{part} couldn\'t be removed: {error}', { part: toneMapperMod.TONE_MAPPER_NAME, error: error.message })));
+      await toneMapperMod.removeToneMapper({ exeDir: fresh.review.exeDir, appsFile: toneApps }).catch((error) => warnings.push(t('{part} couldn\'t be removed: {error}', { part: toneMapperMod.TONE_MAPPER_NAME, error: error.message })));
     }
     send('files', 'done', tn('{count} files', '{count} files', fresh.files.length));
     const startName = includedLooks().find((look) => look.id === fresh.review.startLook)?.displayName || null;
@@ -882,8 +887,8 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
       const running = receipt.exeName && (await isGameRunning(path.join(receipt.exeDir, receipt.exeName)));
       const result = running ? { status: 'failed', error: t('It\'s running. Close it and try again.') } : await installer.uninstall({ gameKey: receipt.gameKey, keepSettings: Boolean(keepSettings) });
       const ok = !['failed', 'unavailable'].includes(result.status);
-      if (ok) await toneMapperMod.removeToneMapper({ exeDir: receipt.exeDir, keepSettings: true }).catch(() => null);
-      results.push({ name: receipt.gameName, ok, error: ok ? null : result.error, needsAdmin: Boolean(result.needsAdmin), kept: (result.kept || []).map((item) => item.path), restored: result.restored || [] });
+      const problems = ok ? await dropToneMapper(receipt.exeDir) : [];
+      results.push({ name: receipt.gameName, ok, error: ok ? null : result.error, needsAdmin: Boolean(result.needsAdmin), kept: (result.kept || []).map((item) => item.path), restored: result.restored || [], problems });
     }
     send('files', 'done', t('{done} of {total}', { done: results.filter((item) => item.ok).length, total: results.length }));
     const planned = await library.refresh();
@@ -891,6 +896,10 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     const driver = nvidiaBack && nvidia ? await nvidia.restore().then(() => null, (error) => error.message) : null;
     return { results, driver, library: planned };
   }));
+
+  // Out of a game with OptiShade; what stopped it, in words, when it couldn't go.
+  const dropToneMapper = (exeDir) => toneMapperMod.removeToneMapper({ exeDir, appsFile: toneApps, keepSettings: true })
+    .then(() => [], (error) => [t('{part} couldn\'t be removed: {error}', { part: toneMapperMod.TONE_MAPPER_NAME, error: error.message })]);
 
   // AtmosphereMod's EFB app and the shaders OptiShade built go with the last game that has AtmosphereMod. Your
   // tunables.ini and presets stay.
@@ -962,10 +971,10 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     if (['failed', 'unavailable'].includes(result.status)) throw Object.assign(new Error(result.error), { needsAdmin: result.needsAdmin });
     // FS24 Native Tonemapper OptiShade installed goes with it (its settings and presets stay); one its own installer put
     // there is left alone.
-    await toneMapperMod.removeToneMapper({ exeDir: path.dirname(game.exePath), keepSettings: true }).catch(() => null);
+    const problems = await dropToneMapper(path.dirname(game.exePath));
     if (hadAtmosphere) await dropEfbApp(game.id);
     const driver = nvidiaBack && nvidia ? await nvidia.restore([game.exePath]).then(() => null, (error) => error.message) : null;
-    return { result: { driver, status: result.status, removed: result.removed?.length || 0, kept: result.kept || [], restored: result.restored || [], notPutBack: (result.notPutBack || []).map((item) => item.path) }, library: await library.refresh() };
+    return { result: { driver, status: result.status, removed: result.removed?.length || 0, kept: result.kept || [], problems, restored: result.restored || [], notPutBack: (result.notPutBack || []).map((item) => item.path) }, library: await library.refresh() };
   }));
 
   // Effect packs in the shared library. Every game with Image Effects reads the whole library, so a pack is

@@ -1,5 +1,18 @@
 # Changes
 
+## 1.0.155 (2026-12-23)
+
+- OptiMFG no longer changes the multiplier by itself. A new switch under the multipliers, Adjust OptiMFG automatically (on the Home and Performance pages, off by default), lets it: with it on, OptiShade lowers the multiplier when it makes more frames than your screen can show, or when the game has too few real frames for it. Follow game is always left alone.
+- V-Sync is back: Follow game, On or Off, with a sync interval, on the Performance page. It should work in DirectX 11 and 12 games, and in X-Plane 12 while its frame generation is on.
+- Fixed games staying on XeSS after their DLSS failed once: the switch to XeSS was meant for that session only, but could be saved. Press Update for the game once to go back to DLSS.
+- Added a Christmas theme for the launcher: lights, falling snow and ornaments, a sleigh on Home that flies along as you scroll, and Christmas colours over your own theme. Turn it off under Settings > Appearance; it ends by itself after 6 January.
+- Fixed: in the Pearl theme, a game without a cover picture showed its name in dark text on a dark background.
+- Removing OptiShade now takes everything it made with it. Left behind until now: the glass cockpit fix's logs, the benchmark's and crash recorder's files, half-copied files of an install that was cut off, the tone mapper's settings after an update when you never changed them, AtmosphereMod's shaders when you used the uninstaller, and an empty AtmosphereMod folder in your Community folder. Taking out one part clears its files and logs too, but keeps its settings in case you put it back. Your own looks and snapshots stay.
+- If another effects mod (such as a ReShade from another add-on's installer) starts first, OptiShade's Image Effects can't run. The game's page, the in-game menu and the Troubleshooter now say so, and the game's page has a Set aside button that moves that one file out of the way. It goes back when you remove OptiShade.
+- If the tone mapper can't be removed from a game, OptiShade now says so and why, and its tablet app also goes when you deleted the game first.
+- Hard-edged patches in the sky at dusk, seen from a dark cockpit with neural rendering on, should no longer show.
+- The Performance page's Game frame rate no longer counts generated frames as the game's own, and Displayed frame rate no longer shows too many. Performance tests now also count generated frames in Microsoft Flight Simulator 2020 with the newer frame generation.
+
 ## 1.0.154 (2026-12-23)
 
 - Neural rendering should no longer be held back in daylight from a dark cockpit: the dark scene protection could take it for night.

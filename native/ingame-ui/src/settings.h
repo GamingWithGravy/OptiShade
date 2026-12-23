@@ -44,6 +44,7 @@ namespace optishade
 		bool ownNotices = true;        // notices OptiShade shows by itself while playing (Menu::notice)
 		bool neuralAtStart = false;    // neural rendering switched on when the game starts ([Neural] StartOn; the launcher writes it too)
 		bool screenCap = false;        // frames limited just under the screen's refresh rate ([Performance] ScreenCap)
+		bool mfgAdjust = false;        // OptiShade may lower the frame generation multiplier by itself ([Performance] MfgAdjust)
 		int fpsLock = 0;               // or a fixed frame rate limit, frames a second (0 = none; [Performance] FpsLock)
 		// The two looks the hot-swap key switches between (full paths).
 		std::filesystem::path swapLook1;

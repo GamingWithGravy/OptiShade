@@ -52,7 +52,9 @@
   function featureRows(game) {
     const parts = game.plan?.components || {};
     const rows = FEATURES.map(([id, label]) => {
-      const item = parts[id];
+      // Another effects mod starts first (the card above says so): no tick while the looks can't show.
+      const blocked = game.plan?.effectsBlocked;
+      const item = blocked && (id === 'imageEffects' || (blocked.overLoader && parts[id]?.state === 'available')) ? { state: 'conflict', reason: t('Off: {file} starts first', { file: blocked.file }) } : parts[id];
       if (!item) return '';
       return `<li class="${item.state}"><span class="feature-mark" aria-hidden="true">${MARK[item.state] || '–'}</span><strong>${escapeHtml(t(label))}</strong><span class="feature-reason">${escapeHtml(item.reason)}</span></li>`;
     }).join('');
@@ -67,9 +69,11 @@
     lines.push(...plan.conflicts.filter((item) => item.blocks !== 'core').map((item) => item.message));
     if (plan.antiCheat?.evidence?.length) lines.push(t('Found: {list}', { list: plan.antiCheat.evidence.join('; ') }));
     if (game.effects?.leftFromOld && !game.installed) lines.push(t('Looks from an older OptiShade are in this game. You can bring them over when you install.'));
-    lines.push(...plan.notes);
-    if (!lines.length) return '';
-    return `<div class="game-attention ${plan.status === 'blocked' ? 'danger' : ''}">${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}</div>`;
+    const blocked = plan.effectsBlocked;
+    lines.push(...plan.notes.filter((note) => note !== blocked?.message));
+    const card = blocked ? `<div class="game-attention effects-blocked"><strong>${blocked.overLoader ? th('OptiShade is off in this game') : th('Image Effects is off in this game')}</strong><p>${escapeHtml(blocked.message)}</p><div><button class="button primary" data-action="install-choose" data-id="${escapeHtml(game.id)}" data-choice="set-aside">${th('Set aside {files}', { files: escapeHtml(blocked.file) })}</button><small>${th('You see every change first. The file goes back when you remove OptiShade.')}</small></div></div>` : '';
+    if (!lines.length) return card;
+    return `${card}<div class="game-attention ${plan.status === 'blocked' ? 'danger' : ''}">${lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('')}</div>`;
   }
 
   function folderCard(game) {

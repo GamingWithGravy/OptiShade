@@ -324,6 +324,8 @@ h2, h3, .surface-head h3 { font-family: "Bahnschrift", "Segoe UI", sans-serif; f
   content: ""; position: absolute; inset: 0; z-index: 1;
   background: linear-gradient(90deg, #0b0910f2 0%, #0b0910b3 38%, #0b091000 75%), linear-gradient(0deg, #0b0910d9, #0b091000 55%);
 }
+/* Without a picture the light theme keeps dark text, so no dark shade behind it. */
+:root[data-theme="pearl"] .game-hero:not(.has-picture)::before { display: none; }
 .game-hero-text { position: relative; z-index: 2; }
 .game-hero h1 { font: 700 40px/1.05 "Bahnschrift", "Segoe UI", sans-serif !important; font-stretch: semi-condensed; letter-spacing: -.015em; }
 .back-link { display: none !important; }

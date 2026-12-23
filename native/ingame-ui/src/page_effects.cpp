@@ -1,5 +1,6 @@
 // Image Effects: saved looks, look hot-swap, snapshots, the effects list and shader tools.
 #include "menu.h"
+#include "effects_blocked.h"
 #include "i18n.h"
 #include "toast.h"
 #include "widgets.h"
@@ -187,6 +188,17 @@ namespace optishade
 	void no_effects_card(const Menu &menu)
 	{
 		const bool there = effects_in_folder(menu);
+		// Read once: it's about this start of the game.
+		static const std::string blockedBy = there ? effects_blocked_in(menu.settings.folder) : std::string();
+		if (there && !blockedBy.empty())
+		{
+			ui::card("##noeffects", tr("Image Effects"), nullptr, [&] {
+				char text[1024];
+				snprintf(text, sizeof(text), tr("Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside."), blockedBy.c_str());
+				ui::note(text);
+			});
+			return;
+		}
 		ui::card("##noeffects", tr("Image Effects"), nullptr, [&] {
 			ui::note(there
 				? tr("Image Effects is installed in this game but didn't start this time, so your looks can't show yet. Restart the game. If it stays like this, send logs from the launcher's Help page.")

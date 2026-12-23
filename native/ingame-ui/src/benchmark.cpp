@@ -82,7 +82,12 @@ namespace optishade::bench
 			static LARGE_INTEGER frequency = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
 			LARGE_INTEGER counter;
 			QueryPerformanceCounter(&counter);
-			return static_cast<double>(counter.QuadPart) / static_cast<double>(frequency.QuadPart);
+			const double seconds = static_cast<double>(counter.QuadPart) / static_cast<double>(frequency.QuadPart);
+#ifdef OPTISHADE_MENU_TEST
+			return seconds * g_testClock; // the menu's test runs a whole measurement in a few seconds
+#else
+			return seconds;
+#endif
 		}
 
 		void log_line(const std::string &text) { menu_log(("Best settings: " + text).c_str()); }
@@ -186,7 +191,10 @@ namespace optishade::bench
 		// The player's guards and on/off back as they were; the model's settings too when `all`.
 		void restore(const FusionLink &link, bool all)
 		{
-			const Before &b = g_result.before;
+			Before &b = g_result.before;
+			if (b.vsync)
+				link.set("vs.mode", 1);
+			b.vsync = false;
 			if (!b.coolTarget.empty())
 				link.set("nr.coolTarget", b.coolTarget);
 			if (!b.memGuard.empty())
@@ -275,7 +283,8 @@ namespace optishade::bench
 			if (t >= g_run.nextSample)
 			{
 				g_run.nextSample = t + 0.25;
-				g_run.shownMax = (std::max)(g_run.shownMax, link.get_int("fg.shown", 1));
+				// Fusion Engine's own NVIDIA frame generation adds its frames after the ones counted here.
+				g_run.shownMax = link.get("fg.route") == "dlssg" ? 1 : (std::max)(g_run.shownMax, link.shown_per_game_frame());
 				if (const int w = monitor::readings().gpuPower; w > 0)
 				{
 					g_run.wattSum += w;
@@ -565,6 +574,9 @@ namespace optishade::bench
 			b.coolTarget = link->get("nr.coolTarget");
 			b.memGuard = link->get("nr.memGuard");
 			g_result.tried = candidates(*link, b);
+			b.vsync = link->get("vs.mode") == "1";
+			if (b.vsync)
+				link->set("vs.mode", 2);
 			// The guards would change the model while it is measured: held off until the end.
 			if (!b.coolTarget.empty())
 				link->set("nr.coolTarget", 0);

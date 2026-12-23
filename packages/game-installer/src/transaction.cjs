@@ -175,6 +175,16 @@ function createInstaller({ dataDir, allowWrites = allowGameWrites, settleMs = 15
       if (file.carried) { if (present) actions.push({ path: file.path, kind: file.kind, action: 'keep' }); continue; }
       const moved = setAside.some((name) => name.toLowerCase() === file.path.toLowerCase());
       if (moved && present && !ownedFile) { actions.push({ path: file.path, kind: file.kind, action: 'create' }); continue; }
+      // Another mod put its file over OptiShade's own (its installer uses the same name) and the user agreed to set it
+      // aside: it's kept and put back later like any other, then OptiShade's goes in its place.
+      if (moved && present && ownedFile) {
+        const now = await hashFile(target);
+        if (now !== ownedFile.sha256 && now !== file.sha256 && !(await isOptiShadeFile(target))) {
+          actions.unshift({ path: file.path, kind: 'set-aside', action: 'set-aside' });
+          actions.push({ path: file.path, kind: file.kind, action: 'create' });
+          continue;
+        }
+      }
       // The anti-cheat's launcher, put back by Steam (an update or Verify files) over OptiShade's copy: set aside again,
       // newest first, then OptiShade's copy goes in its place.
       if (file.role === 'offline-launcher' && present && ownedFile) {
@@ -413,6 +423,8 @@ function createInstaller({ dataDir, allowWrites = allowGameWrites, settleMs = 15
         // Which part each of those is, so the part shows as in the game (the neural model an earlier install left).
         ...(thereBefore.length ? { alreadyThereRoles: Object.fromEntries(thereBefore.map((item) => [item, files.find((file) => file.path.toLowerCase() === item)?.role || null]).filter(([, role]) => role)) } : {}),
         createdDirectories: [...keptDirs],
+        // Every part that has been in this game, so removing OptiShade also clears the settings an earlier one left.
+        hadParts: Object.entries(leftovers.partsEver(oldReceipt)).filter(([, had]) => had).map(([part]) => part),
       };
       await writeJson(receiptPath(gameKey), receipt);
       journal.phase = 'done';
@@ -424,7 +436,9 @@ function createInstaller({ dataDir, allowWrites = allowGameWrites, settleMs = 15
       const was = leftovers.partsOf(oldReceipt?.files);
       const now = leftovers.partsOf(receipt.files);
       const dropped = Object.fromEntries(Object.keys(was).map((part) => [part, was[part] && !now[part]]));
-      if (Object.values(dropped).some(Boolean)) await leftovers.removeLeftovers({ exeDir, parts: dropped }).catch(() => {});
+      // Their settings stay: the part can be put back. Half-copied files of an earlier install that was cut off go too.
+      await leftovers.removeLeftovers({ exeDir, parts: dropped, keepSettings: true }).catch(() => {});
+      await leftovers.removeEmptyFolders(exeDir, { partsOnly: true });
       return { status: 'installed', receipt, changed: stepCount, vanished: gone.map((file) => file.path) };
     } catch (error) {
       const failedRole = current;
@@ -541,6 +555,7 @@ function createInstaller({ dataDir, allowWrites = allowGameWrites, settleMs = 15
     const removed = [];
     const kept = [];
     const parts = leftovers.partsOf(receipt.files);
+    const had = leftovers.partsEver(receipt);
     try {
       const going = [];
       for (const file of receipt.files) {
@@ -567,7 +582,7 @@ function createInstaller({ dataDir, allowWrites = allowGameWrites, settleMs = 15
         // What was there before the neural rendering model, unless that was an OptiShade file itself.
         if (file.original && !(await isOptiShadeFile(path.join(originalsDir, file.original)))) await fs.copyFile(path.join(originalsDir, file.original), target).catch(() => {});
       }
-      const logs = await leftovers.removeLeftovers({ exeDir, parts, keepSettings });
+      const logs = await leftovers.removeLeftovers({ exeDir, parts, had, keepSettings });
       removed.push(...logs.removed);
       kept.push(...logs.kept);
       // Other mods' files the user had OptiShade set aside go back; a name that's taken again isn't overwritten.

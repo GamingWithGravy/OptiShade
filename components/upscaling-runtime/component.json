@@ -18,13 +18,13 @@
       "OptiShadeFusion.dll"
     ],
     "number": 1,
-    "builtAt": "2026-12-22T23:50:54.832Z",
+    "builtAt": "2026-12-23T14:53:27.075Z",
     "artifacts": [
       {
         "file": "OptiShadeFusion.dll",
         "bits": 64,
-        "sha256": "67834c04f332311a5f1a9481464e7e42224b8b7e4ef5795a9a7a36d6a8cee240",
-        "bytes": 27082240
+        "sha256": "ec58a1bfa0187e18323b3406636accb34d63ea9736a1aa309de691a02fe7a93e",
+        "bytes": 27089920
       }
     ]
   },
@@ -718,6 +718,21 @@
       "id": "patch:0137-optishade-frames-really-shown.patch",
       "kind": "source",
       "summary": "Source patch components/upscaling-runtime/patches/0137-optishade-frames-really-shown.patch: where Fusion Engine makes NVIDIA's frame generation, its own count of frames shown is read about once a second while the frame rate is on screen (fg.presented), so the FPS counter shows generated frames; logged when it changes, with what was asked for."
+    },
+    {
+      "id": "patch:0138-optishade-fallback-upscaler-not-saved.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0138-optishade-fallback-upscaler-not-saved.patch: the upscaler that runs is no longer saved as the player's choice, so a fallback to XeSS (when the game's DLSS keeps failing) lasts for that session only."
+    },
+    {
+      "id": "patch:0139-optishade-dusk-sky-patches.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0139-optishade-dusk-sky-patches.patch: in a dark scene, places rolled off for the model (a dusk sky over a dark cockpit) take only the model's proportional change; undoing the roll-off there blew small steps up into hard-edged patches."
+    },
+    {
+      "id": "patch:0140-optishade-vsync-control.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0140-optishade-vsync-control.patch: V-Sync (as the game has it, on or off) and its sync interval can be read and changed from the in-game menu, and also apply in DirectX 11 games whose frames are shown through DirectX 12."
     }
   ],
   "vulkanPresentingSource": {

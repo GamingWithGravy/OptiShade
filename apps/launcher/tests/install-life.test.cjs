@@ -47,6 +47,9 @@ function toneRelease() {
 async function life({ exe = 'FlightSimulator2024.exe', community = null, system = { hasNvidiaRtx: true, bestRtxSeries: 50, primaryGpu: { vendor: 'nvidia' } }, features = {} } = {}) {
   channels.clear();
   const data = temp('data');
+  // Never this PC's own app data: removing OptiShade clears what it built for AtmosphereMod there.
+  process.env.LOCALAPPDATA = path.join(data, 'Local');
+  process.env.APPDATA = path.join(data, 'Roaming');
   const exeDir = temp('game');
   write(path.join(exeDir, exe), 'game');
   const installer = installerPackage.createInstaller({ dataDir: path.join(data, 'installs') });
@@ -80,7 +83,7 @@ async function life({ exe = 'FlightSimulator2024.exe', community = null, system 
   };
   const file = (...parts) => path.join(exeDir, ...parts);
   const restore = () => { tone.ensureToneMapperRelease = kept.ensure; tone.installToneMapper = kept.install; installerPackage.atmosphere.communityFolder = kept.community; };
-  return { installer, exeDir, data, call, apply, file, restore, bare, receipt: () => installer.readReceipt('steam-1') };
+  return { installer, base, exeDir, data, call, apply, file, restore, bare, receipt: () => installer.readReceipt('steam-1') };
 }
 
 // The add-on on its own, as an earlier version put it in from "Your own add-ons".
@@ -232,6 +235,95 @@ test('removing it from all games takes only the ticked ones, tablet app included
     const left = fs.readdirSync(game.exeDir, { recursive: true }).map(String).filter((name) => fs.statSync(game.file(name)).isFile());
     assert.deepEqual(left.filter((name) => !/^FS24NativeTonemapper/.test(name)), ['FlightSimulator2024.exe']);
   } finally { game.restore(); }
+});
+
+test('another effects mod beside an install: the game page\'s button moves only that file, AtmosphereMod from elsewhere keeps running, and removal puts it back', { skip }, async () => {
+  const game = await life({ community: temp('community') });
+  const dataDir = temp('atmosphere');
+  const foreign = { file: 'dxgi.dll', asLoader: true, version: '6.8.0', supportsAddons: true, menuKey: null };
+  try {
+    // OptiShade loads through winmm.dll here, as beside a mod that has dxgi.dll.
+    game.base.loaders.slots = [{ file: 'dxgi.dll', owner: 'grading-mod' }];
+    write(game.file('dxgi.dll'), 'a mod');
+    await game.apply({});
+    assert.equal((await game.receipt()).loader, 'winmm.dll');
+    // Then the author's installer of AtmosphereMod brings an effects mod of its own.
+    write(game.file('dxgi.dll'), 'their effects mod');
+    write(game.file('AtmosphereMod.addon64'), 'the add-on');
+    write(path.join(dataDir, 'shaders', 'one.cso'), 'x');
+    write(game.file('ReShade.ini'), `[ATMOSPHEREMOD]\r\nDataPath=${dataDir}\r\nTunablesPath=${path.join(dataDir, 'tunables.ini')}\r\nRegisterSpace=51\r\n`);
+    game.base.loaders.slots = [{ file: 'dxgi.dll', owner: 'effects-injector' }, { file: 'winmm.dll', owner: 'unknown' }];
+    game.base.effects = { legacy: null, foreign };
+    const { review } = await game.call('install:review', { ...game.bare, effectsChoice: 'set-aside' });
+    assert.deepEqual(review.actions.filter((item) => item.action === 'set-aside').map((item) => item.path), ['dxgi.dll']);
+    const { result } = await game.apply({ effectsChoice: 'set-aside' });
+    assert.equal(result.status, 'installed');
+    assert.ok(!fs.existsSync(game.file('dxgi.dll')));
+    const ini = read(game.file('OptiShade', 'OptiShadeEffects.ini'));
+    assert.match(ini, /GameFolderAddons=.*AtmosphereMod\.addon64/);
+    assert.ok(ini.includes(`DataPath=${dataDir}`));
+    assert.equal(read(game.file('AtmosphereMod.addon64')), 'the add-on');
+    // The next update doesn't forget it.
+    game.base.loaders.slots = [{ file: 'winmm.dll', owner: 'unknown' }];
+    game.base.effects = { legacy: null, foreign: null };
+    await game.apply({});
+    await game.call('install:uninstall', { gameId: 'g1', keepSettings: false });
+    assert.equal(read(game.file('dxgi.dll')), 'their effects mod');
+  } finally { game.restore(); }
+});
+
+test('another effects mod put over OptiShade\'s own loader is kept when it is set aside, and removal puts it back', { skip }, async () => {
+  const game = await life({ community: temp('community') });
+  try {
+    await game.apply({});
+    const { loader } = await game.receipt();
+    const ours = fs.readFileSync(game.file(loader));
+    write(game.file(loader), 'their effects mod');
+    game.base.loaders.slots = [{ file: loader, owner: 'effects-injector' }];
+    game.base.effects = { legacy: null, foreign: { file: loader, asLoader: true, version: '6.8.0', supportsAddons: true, menuKey: null } };
+    // A plain update does the same: the mod's file is never just replaced.
+    const plain = (await game.call('install:review', game.bare)).review;
+    assert.deepEqual(plain.actions.filter((item) => item.path === loader).map((item) => item.action), ['set-aside', 'create']);
+    const { review } = await game.call('install:review', { ...game.bare, effectsChoice: 'set-aside' });
+    assert.deepEqual(review.actions.filter((item) => item.path === loader).map((item) => item.action), ['set-aside', 'create']);
+    const { result } = await game.apply({});
+    assert.equal(result.status, 'installed');
+    assert.ok(fs.readFileSync(game.file(loader)).equals(ours));
+    game.base.loaders.slots = [];
+    game.base.effects = { legacy: null, foreign: null };
+    await game.call('install:uninstall', { gameId: 'g1', keepSettings: false });
+    assert.equal(read(game.file(loader)), 'their effects mod');
+  } finally { game.restore(); }
+});
+
+test('the game\'s folder was deleted first: the tone mapper\'s tablet app still goes, but not files changed since', { skip }, async () => {
+  const community = temp('community');
+  const app = path.join(community, 'fs24-native-tonemapper');
+  const game = await life({ community });
+  try {
+    await game.apply({ toneMapper: true });
+    assert.ok(fs.existsSync(path.join(app, 'manifest.json')));
+    write(path.join(app, 'mine.txt'), 'the player\'s');
+    fs.rmSync(game.exeDir, { recursive: true, force: true });
+    const done = await game.call('install:uninstall-all', { keys: ['steam-1'], keepSettings: false });
+    assert.deepEqual(done.results.map((item) => [item.ok, item.problems]), [[true, []]]);
+    assert.deepEqual(fs.readdirSync(app), ['mine.txt']);
+    assert.ok(!fs.existsSync(path.join(game.data, 'runtimes', 'fs24-tonemapper-app.json')));
+  } finally { game.restore(); }
+});
+
+test('a tone mapper that can\'t be removed is said in words, not counted as a kept file', { skip }, async () => {
+  const game = await life({ community: temp('community') });
+  const tone = installerPackage.toneMapper;
+  const remove = tone.removeToneMapper;
+  try {
+    await game.apply();
+    tone.removeToneMapper = async () => { throw new Error('in use'); };
+    const { result } = await game.call('install:uninstall', { gameId: 'g1', keepSettings: false });
+    assert.equal(result.problems.length, 1);
+    assert.match(result.problems[0], /couldn't be removed: in use/);
+    assert.deepEqual(result.kept, []);
+  } finally { tone.removeToneMapper = remove; game.restore(); }
 });
 
 // An add-on file with a version, as its version resource holds it.

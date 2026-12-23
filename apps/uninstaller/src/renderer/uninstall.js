@@ -62,6 +62,7 @@
         <p>${escapeHtml(detail)}</p>
         ${games ? `<div class="card"><ul class="list">${games}</ul></div>` : ''}
         ${problems ? `<div class="card"><h3>${th('What stopped it')}</h3><ul class="list">${problems}</ul></div>` : ''}
+        ${result.games.flatMap((game) => (game.problems || []).map((text) => `<p class="note">${escapeHtml(`${game.name}: ${text}`)}</p>`)).join('')}
         ${result.driver?.error ? `<p class="note">${th('NVIDIA driver settings weren\'t put back: {error} NVIDIA\'s own app can reset them.', { error: escapeHtml(result.driver.error) })}</p>` : ''}
         ${result.games.some((game) => game.kept.length) ? `<p class="note">${th('Kept files are ones you changed, or settings you chose to keep. They\'re yours now.')}</p>` : ''}
       </div>

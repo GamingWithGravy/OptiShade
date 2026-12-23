@@ -261,6 +261,8 @@ async function effectsStart(exeDir) {
     await handle.read(buffer, 0, buffer.length, 0);
     const text = buffer.toString('utf8');
     return {
+      // Another effects mod had started first, so Image Effects stopped at once.
+      blockedBy: /instance was already loaded from '([^'\r\n]+)'/.exec(text)?.[1].split(/[\\/]/).pop() || null,
       queue: /The swap chain's Direct3D 12 queue has no proxy: ([^\r\n]{1,80}?)\.?\r?$/m.exec(text)?.[1] || null,
       skipped: /Skipping swap chain because it was created without a proxy/.test(text),
       viaOriginal: /Swap chain made with (?:the original Direct3D 12 queue|a Direct3D 12 queue from outside)/.test(text),
@@ -577,7 +579,12 @@ async function collectReport({ appVersion, library, tools, now = new Date(), tra
     if (logs.some((item) => item.name === 'OptiShadeEffects.log' && !item.before) && (await tools.stoppedAtStart?.(receipt.exeDir).catch(() => false))) {
       findings.push({ level: 'problem', game: game.name, title: t('The last start stopped at the very beginning'), detail: t('The game made its first DirectX call and then nothing more, so it never showed a picture. OptiShade can\'t tell yet what stopped it.'), fix: t('Restart your PC, so no stuck copy of the game is left. If it happens again, press Play and choose Start once without OptiShade. If the game starts that way but not with OptiShade, send logs right after it gets stuck and say so.') });
     }
-    if (effects?.skipped && !effects.attached) {
+    if (effects?.blockedBy && !receipt.sharedEffects) {
+      const there = await fs.stat(path.join(receipt.exeDir, effects.blockedBy)).then((stat) => stat.isFile(), () => false);
+      // Said here in full: not a second time as a file that loads beside OptiShade.
+      if (others.length === 1 && others[0].file.toLowerCase() === effects.blockedBy.toLowerCase()) findings.splice(findings.findIndex((item) => item.game === game.name && item.title === t('Other files load beside OptiShade')), 1);
+      findings.push({ level: there ? 'problem' : 'info', game: game.name, title: t('Another effects mod keeps Image Effects from starting'), detail: t('At the last start {file} was there first, and only one effects mod can run. So your looks and Image Effects were off, and neural rendering on the finished picture too.', { file: effects.blockedBy }), fix: there ? t('Open this game in the Library and press Set aside {file}. OptiShade puts it back when you remove OptiShade.', { file: effects.blockedBy }) : t('That file is gone now, so the next start should be fine.') });
+    } else if (effects?.skipped && !effects.attached) {
       const between = [
         ...(entry.framesByFusion ? [t('frame generation made by Fusion Engine')] : []),
         ...(await gameStreamlineGotPlainQueue(receipt.exeDir).catch(() => false) ? [t("the game's NVIDIA Streamline")] : []),

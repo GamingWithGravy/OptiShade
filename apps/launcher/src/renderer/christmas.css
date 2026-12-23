@@ -1,0 +1,84 @@
+/* The Christmas theme, over whichever theme the player uses (christmas.js turns it on and ends it). Accents only:
+   the backgrounds and text stay the theme's own, so everything reads as it did. */
+
+:root[data-christmas="on"] {
+  --os-orchid: #ff6b6b;
+  --os-iris: #2fb574;
+  --os-ember: #ffd27a;
+  --os-duo: linear-gradient(115deg, #ff7f78, #ffa27c 50%, #ffd27a);
+  --accent-soft: #ff6b6b1f;
+  --accent-glow: #2fb5742b;
+}
+:root[data-christmas="on"][data-theme="pearl"] {
+  --os-orchid: #c22f3f;
+  --accent: var(--os-orchid);
+  --accent-2: var(--os-iris);
+  --os-iris: #1c7d50;
+  --os-ember: #b8740f;
+  --os-duo: linear-gradient(115deg, #d2404f, #b02736 45%, #1c7d50);
+  --accent-soft: #c22f3f14;
+  --accent-glow: #1c7d501f;
+}
+
+/* The light theme's Christmas red is dark, so its main buttons are written in white. */
+:root[data-christmas="on"][data-theme="pearl"] .button.primary { color: #fff !important; }
+
+/* On is green: red would read as off or as a warning. */
+:root[data-christmas="on"] .switch.on { background: #2f9e68; }
+
+/* A hat on the OptiShade logo. */
+:root[data-christmas="on"] .os-rail-mark { position: relative; }
+:root[data-christmas="on"] .os-rail-mark::after {
+  content: ""; position: absolute; left: -5px; top: -10px; width: 31px; height: 25px; pointer-events: none;
+  background: url("../assets/christmas/hat.svg") center / contain no-repeat; transform: rotate(-16deg);
+}
+:root[data-christmas="on"] .os-rail-stop.is-here { background: linear-gradient(135deg, #ff6b6b33, #2fb57426); }
+
+/* The lights, hung along the top of the stage. */
+.christmas-lights {
+  position: absolute; left: 0; right: 0; top: 0; height: 15px; z-index: 3; pointer-events: none;
+  display: flex; justify-content: space-around; border-top: 2px solid #1f5a3d;
+}
+.christmas-lights i {
+  width: 6px; height: 10px; margin-top: 1px; border-radius: 40% 40% 50% 50%; background: var(--bulb); color: var(--bulb);
+  box-shadow: 0 0 8px 1px currentColor; opacity: .85;
+}
+.christmas-lights i:nth-child(4n+1) { --bulb: #ff5a5f; }
+.christmas-lights i:nth-child(4n+2) { --bulb: #ffd27a; }
+.christmas-lights i:nth-child(4n+3) { --bulb: #45d28c; }
+.christmas-lights i:nth-child(4n+4) { --bulb: #6fb6ff; }
+.christmas-lights i:nth-child(even) { margin-top: 4px; }
+
+/* The snow and its ornaments (drawn by christmas.js), a little see-through. Without motion it isn't shown at all. */
+.christmas-snow { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; display: none; opacity: .92; }
+:root[data-christmas="on"] .os-stage { position: relative; }
+
+/* The sleigh, on Home beside the heading (christmas.js finds the space). It rests in the middle of its space; --fly goes
+   from 0 at the top of the page to 1 once it has gone up with it. */
+.christmas-sky { position: absolute; inset: 58px 0 0; overflow: hidden; z-index: 2; pointer-events: none; }
+.christmas-sleigh { --fly: 0; position: absolute; top: 8px; left: 0; width: 212px; height: 62px; }
+.christmas-sleigh i {
+  position: absolute; top: 2px; left: calc((.5 + .5 * var(--fly)) * (100% - 212px) + var(--at)); width: 66px; height: 51px;
+  background: url("../assets/christmas/reindeer.svg") center / contain no-repeat;
+}
+.christmas-sleigh .sleigh { --at: 0px; width: 84px; height: 59px; background-image: url("../assets/christmas/sleigh.svg"); }
+.christmas-sleigh .reindeer { --at: 81px; }
+.christmas-sleigh .lead { --at: 146px; background-image: url("../assets/christmas/reindeer-lead.svg"); }
+/* On the way back up it faces the other way. */
+.christmas-sleigh.back i { scale: -1 1; }
+.christmas-sleigh.back .sleigh { --at: 128px; }
+.christmas-sleigh.back .reindeer { --at: 65px; }
+.christmas-sleigh.back .lead { --at: 0px; }
+
+@keyframes christmas-twinkle { 0%, 100% { opacity: .95; } 50% { opacity: .4; } }
+@keyframes christmas-bob { 0%, 100% { transform: translateY(-2.5px) rotate(-2.5deg); } 50% { transform: translateY(2.5px) rotate(2.5deg); } }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="on"] .christmas-snow { display: block; }
+  :root[data-motion="on"] .christmas-lights i { animation: christmas-twinkle 3.2s ease-in-out infinite; }
+  :root[data-motion="on"] .christmas-lights i:nth-child(3n) { animation-delay: -1.1s; }
+  :root[data-motion="on"] .christmas-lights i:nth-child(3n+1) { animation-delay: -2.2s; }
+  :root[data-motion="on"] .christmas-sleigh i { transition: left .7s cubic-bezier(.2, .7, .3, 1); animation: christmas-bob 2.4s ease-in-out infinite; }
+  :root[data-motion="on"] .christmas-sleigh .reindeer { animation-delay: -.35s; }
+  :root[data-motion="on"] .christmas-sleigh .lead { animation-delay: -.7s; }
+  :root[data-christmas-rest="on"] :is(.christmas-lights, .christmas-sleigh) i { animation-play-state: paused; }
+}

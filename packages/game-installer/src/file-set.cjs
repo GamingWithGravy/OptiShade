@@ -184,6 +184,8 @@ function fusionConfig({ optimfgRoute, vulkanPresent = false, ownEffects, nvidia 
     for (const key of ['XeSSPath', 'XeFGPath', 'XeLLPath', 'XeSSDx11Path', 'FfxDx12Path', 'FfxDx12SRPath', 'FfxDx12FGPath', 'FfxDx12RRPath', 'FfxDx12RCPath', 'FfxVkPath']) if (!own.has(key)) libraries.push(`${key}=${folder}`);
   }
   if (libraries.length) lines.push('[Libraries]', ...libraries, '');
+  // See fusionSettings: a new install has no upscaler saved by mistake.
+  lines.push('[OptiShade]', 'UpscalerChecked=1', '');
   // FSR 4 needs the newer DirectX 12 Agility SDK (OptiShade\\D3D12); only AMD's newest cards run it.
   if (upscalers && gpuVendor === 'amd') lines.push('[FSR]', 'FsrAgilitySDKUpgrade=true', '');
   return lines.join('\n');
@@ -215,7 +217,16 @@ function fusionSettings(text) {
   });
   const reset = FUSION_OPTIONAL.filter(([own, key]) => !wanted.has(`${own}.${key}`) && !(own === 'XPlane' && (key === 'Feed' || key === 'Jitter' || key === 'Fsr') && wanted.has('XPlane.Depth')))
     .map(([own, key]) => ({ section: own, key, update: (current) => (current === null ? null : 'auto') }));
-  return [...set, ...reset];
+  // Before 1.0.155 Fusion Engine saved the upscaler it had fallen back to (XeSS, when the game's DLSS failed), and DLSS was
+  // never tried again. OptiShade offers no other upscaler on an NVIDIA card with DLSS, so a saved one goes back to
+  // automatic, once: one written there by hand afterwards is kept. (AMD and Intel cards have their own setting.)
+  const withDlss = wanted.has('Libraries.NvngxFeaturePath');
+  let checked = true;
+  const savedByMistake = [
+    { section: 'OptiShade', key: 'UpscalerChecked', update: (current) => { checked = current !== null; return '1'; } },
+    ...['Dx12Upscaler', 'Dx11Upscaler', 'VulkanUpscaler'].map((key) => ({ section: 'Upscalers', key, update: (current) => (withDlss && !checked && current !== null && !/^(auto|dlss)/i.test(current) ? 'auto' : current) })),
+  ];
+  return [...savedByMistake, ...set, ...reset];
 }
 
 // library: the shared effects library's search paths (see effects-library.cjs). The
@@ -499,4 +510,4 @@ function buildFileSet(plan, { runtimesDir, fetchedPacksDir, framegenPath, cockpi
   return files;
 }
 
-module.exports = { buildFileSet, OPTISHADE_DIR };
+module.exports = { buildFileSet, OPTISHADE_DIR, fusionConfig, fusionSettings };

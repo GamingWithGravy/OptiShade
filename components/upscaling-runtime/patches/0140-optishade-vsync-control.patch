@@ -1,0 +1,73 @@
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index 5198b87..ac94909 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -156,6 +156,17 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+     // OptiShade: the frame rate limit (frames shown), and the player's own one in the settings file.
+     if (k == "fl.limit")
+         return put(out, capacity, fmt(config->FramerateLimit.value_or_default()));
++    // V-Sync: 0 the game's own, 1 on, 2 off; and how many refreshes a frame stays when on. Empty where frames don't pass
++    // through here: Vulkan games shown by Vulkan itself.
++    if (k == "vs.mode" || k == "vs.interval")
++    {
++        if (state.swapchainApi == API::Vulkan && state.swapchainInteropApi != SwapchainInteropApi::VkwDx12)
++            return put(out, capacity, "");
++        if (k == "vs.mode")
++            return put(out, capacity, !config->ForceVsync.has_value() ? "0" : config->ForceVsync.value() ? "1" : "2");
++        const auto interval = config->VsyncInterval.value_or_default();
++        return put(out, capacity, std::to_string(interval < 1 ? 1 : interval > 3 ? 3 : interval));
++    }
+     if (k == "fl.own")
+         return put(out, capacity, fmt(config->FramerateLimit.value_for_config_or(0.0f)));
+     if (k == "nr.scale")
+@@ -496,6 +507,28 @@ int __cdecl controlSet(const char* key, const char* value)
+     // menu sets it at every start); 0 goes back to the player's own.
+     else if (k == "fl.screen")
+         config->FramerateLimit.set_volatile_value(f > 0.0f ? clampf(f, 20.0f, 1000.0f) : config->FramerateLimit.value_for_config_or(0.0f));
++    else if (k == "vs.mode" || k == "vs.interval")
++    {
++        const auto modeWas = config->ForceVsync;
++        const auto intervalWas = config->VsyncInterval.value_or_default();
++        if (k == "vs.interval")
++            config->VsyncInterval = static_cast<UINT>(i < 1 ? 1 : i > 3 ? 3 : i);
++        else if (i == 1 || i == 2)
++            config->ForceVsync = i == 1;
++        else
++            config->ForceVsync.reset();
++        // Revert and presets write every setting: one that stays the same is no reason to start anything again.
++        if (config->ForceVsync.has_value() == modeWas.has_value() &&
++            (!modeWas.has_value() || config->ForceVsync.value() == modeWas.value()) &&
++            config->VsyncInterval.value_or_default() == intervalWas)
++            return 0;
++        LOG_WARN("V-Sync set in the menu: {}, a frame for every {} refresh(es)",
++                 !config->ForceVsync.has_value() ? "as the game has it" : config->ForceVsync.value() ? "on" : "off",
++                 config->VsyncInterval.value_or_default());
++        // XeSS frame generation starts again with it: its frame timing depends on it.
++        if (auto& state = State::Instance(); state.activeFgOutput == FGOutput::XeFG && state.currentFG != nullptr)
++            state.WAR_xefgRequestFGToggle = true;
++    }
+     else if (k == "nr.coolTarget")
+         config->DlssNrCoolTarget = i <= 0 ? 0 : std::clamp(i, 30, 100);
+     else if (k == "nr.coolFirst")
+diff --git a/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp b/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
+index 8804405..bea9bf1 100644
+--- a/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
++++ b/OptiScaler/with_dx12/dx11_with_dx12_sc.cpp
+@@ -429,6 +429,17 @@ HRESULT STDMETHODCALLTYPE Dx11wDx12SC::Present(UINT SyncInterval, UINT Flags)
+             LOG_WARN("hidden real DX11 Present failed: {:X}", (UINT) realPresentResult);
+     }
+ 
++    // OptiShade: V-Sync as chosen, also where no frame generation hook sees this present
++    if (const auto& force = Config::Instance()->ForceVsync; (Flags & DXGI_PRESENT_TEST) == 0 && force.has_value())
++    {
++        const UINT interval = Config::Instance()->VsyncInterval.value_or_default();
++        SyncInterval = !force.value() ? 0 : interval < 1 ? 1 : interval;
++        if (force.value())
++            Flags &= ~DXGI_PRESENT_ALLOW_TEARING;
++        else if (State::Instance().SCAllowTearing && !State::Instance().realExclusiveFullscreen)
++            Flags |= DXGI_PRESENT_ALLOW_TEARING;
++    }
++
+     auto result = _fgSwapChain->Present(SyncInterval, Flags);
+ 
+     if (dx11HudfixPresent)

@@ -9,6 +9,9 @@
 
 namespace optishade
 {
+#ifdef OPTISHADE_MENU_TEST
+	extern double g_testClock; // how much faster than real time the measurements run
+#endif
 	struct Menu;
 	class Host;
 	class FusionLink;
@@ -43,6 +46,7 @@ namespace optishade
 			float scale = 1.0f;
 			bool scaleAuto = false; // the model's size was Automatic
 			std::string half, before, turns, coolTarget, memGuard;
+			bool vsync = false;     // V-Sync was on: off while it measures, or every result is the screen's refresh rate
 		};
 
 		struct Result

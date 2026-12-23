@@ -14,6 +14,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { t } = require('@optishade/i18n');
+const { removeEfbApp } = require('./atmosphere.cjs');
 const winTar = require('@optishade/win-tar');
 
 const manifest = require('../../../components/fs24-tonemapper/component.json');
@@ -23,6 +24,8 @@ const ADDON = 'FS24NativeTonemapper.addon64';
 const ADDON_DIR = 'FS24NativeTonemapper';
 const COMMUNITY_APP = 'fs24-native-tonemapper';
 const RECORD = path.join('OptiShade', 'fs24-tonemapper.json');
+// In OptiShade's downloaded parts folder.
+const APPS_FILE = 'fs24-tonemapper-app.json';
 const LICENCE_URL = manifest.licenceUrl;
 const NAME = manifest.displayName;
 // Add-ons its author says can't run beside it; the official installer stops for them too.
@@ -139,6 +142,29 @@ async function readRecord(exeDir) {
   return fs.readFile(path.join(exeDir, RECORD), 'utf8').then(JSON.parse).catch(() => null);
 }
 
+// Where its tablet app went, kept in OptiShade's own data too: the record above goes when the game's folder is deleted.
+const readApps = (appsFile) => fs.readFile(appsFile, 'utf8').then(JSON.parse).then((list) => (Array.isArray(list) ? list : []), () => []);
+const sameDir = (a, b) => path.resolve(String(a)).toLowerCase() === path.resolve(String(b)).toLowerCase();
+async function noteApp(appsFile, exeDir, entry) {
+  if (!appsFile) return;
+  const list = (await readApps(appsFile)).filter((item) => !sameDir(item.exeDir, exeDir));
+  if (entry) list.push({ exeDir, ...entry });
+  if (!list.length) { await fs.rm(appsFile, { force: true }); return; }
+  await fs.mkdir(path.dirname(appsFile), { recursive: true });
+  await fs.writeFile(appsFile, `${JSON.stringify(list, null, 2)}\n`);
+}
+
+/** The game's folder is gone: only the tablet app is left, and only files that are still OptiShade's copies go. */
+async function removeOrphanApp(appsFile, exeDir) {
+  const list = await readApps(appsFile);
+  const mine = list.find((item) => sameDir(item.exeDir, exeDir));
+  if (!mine) return false;
+  // Another copy of the sim on this PC may use the same one.
+  if (!list.some((item) => item !== mine && sameDir(item.folder, mine.folder))) await removeEfbApp(mine);
+  await noteApp(appsFile, exeDir, null);
+  return true;
+}
+
 /** Whether OptiShade's own add-ons list put only the add-on file in a game: no tablet app, tools or settings. */
 const isLone = (file) => file.role === 'own-addon' && path.posix.basename(file.path).toLowerCase() === ADDON.toLowerCase();
 function loneCopy(receipt) {
@@ -235,20 +261,22 @@ async function copyTree(from, to, record) {
  * previous version leaves behind removed, the release's files copied as released, its settings file made from its
  * defaults when there is none, install.ini written, the shaders prepared.
  */
-async function installToneMapper({ release, exeDir, community, onStep = () => {}, run = runTool }) {
+async function installToneMapper({ release, exeDir, community, appsFile = null, onStep = () => {}, run = runTool }) {
   const problems = await toneMapperBlockers(exeDir);
   if (problems.length) throw new Error(problems.join(' '));
   onStep('install', 'running', t('Copying {name} {version} into the game folder', { name: NAME, version: release.version }));
   const ini = path.join(exeDir, 'FS24NativeTonemapper.ini');
   // 1. The user's settings stay where they are; a copy goes where the official installer puts one.
-  if (await exists(ini)) {
+  const previous = await readRecord(exeDir);
+  // Still the defaults OptiShade made it from: nothing of the player's to back up, and it still goes with the tone mapper.
+  const untouched = Boolean(previous?.iniMade) && (await exists(ini)) && sha256(await fs.readFile(ini)) === previous.iniMade;
+  if ((await exists(ini)) && !untouched) {
     await fs.mkdir(path.join(exeDir, 'FS24NativeTonemapper-backup'), { recursive: true });
     await fs.copyFile(ini, path.join(exeDir, 'FS24NativeTonemapper-backup', 'FS24NativeTonemapper.ini'));
   }
   // 2. What the previous version leaves behind (presets kept).
   await fs.rm(path.join(exeDir, 'FS24NativeTonemapper-diagnostics.txt'), { force: true });
   for (const dir of ['FS24NativeTonemapper-cache', path.join(ADDON_DIR, 'Tools'), path.join(ADDON_DIR, 'licenses')]) await fs.rm(path.join(exeDir, dir), { recursive: true, force: true });
-  const previous = await readRecord(exeDir);
   for (const old of [previous?.community, community].filter(Boolean)) await fs.rm(path.join(old, COMMUNITY_APP), { recursive: true, force: true });
   // 3. The release's files, as released.
   const files = [];
@@ -257,6 +285,7 @@ async function installToneMapper({ release, exeDir, community, onStep = () => {}
   if (community) await copyTree(release.communityApp, path.join(community, COMMUNITY_APP), communityFiles);
   // 4. Its settings from its own defaults, only when there are none yet.
   // Made from the defaults when the player had none: removed again with the tone mapper while it's unchanged.
+  if (untouched) await fs.rm(ini, { force: true });
   let iniMade = null;
   // Settings a copy added as a single file left in OptiShade's folder come along.
   const loneIni = path.join(exeDir, 'OptiShade', 'FS24NativeTonemapper.ini');
@@ -270,6 +299,7 @@ async function installToneMapper({ release, exeDir, community, onStep = () => {}
   // OptiShade's record, in its own folder (nothing of OptiShade's goes into the add-on's).
   await fs.mkdir(path.join(exeDir, 'OptiShade'), { recursive: true });
   await fs.writeFile(path.join(exeDir, RECORD), `${JSON.stringify({ version: release.version, installedAt: new Date().toISOString(), community: community || null, files, communityFiles, prepared: null, ...(iniMade ? { iniMade } : {}) }, null, 2)}\n`);
+  await noteApp(appsFile, exeDir, community ? { folder: path.join(community, COMMUNITY_APP), files: communityFiles } : null);
   onStep('install', 'done', community ? t('Add-on in the game folder, tablet app in the Community folder') : t('Add-on in the game folder (Community folder not found: no tablet app)'));
   // 6. The shaders, for this version of the sim.
   return prepareShaders({ exeDir, onStep, run });
@@ -279,7 +309,8 @@ async function installToneMapper({ release, exeDir, community, onStep = () => {}
  * Removes a copy OptiShade installed, as its own uninstaller does: the add-on, its tools, cache, diagnostics and tablet
  * app go; presets, the backup and HDR captures stay, and its settings file stays unless the user asks.
  */
-async function removeToneMapper({ exeDir, keepSettings = true }) {
+async function removeToneMapper({ exeDir, appsFile = null, keepSettings = true }) {
+  if (appsFile && !(await exists(exeDir))) return { removed: await removeOrphanApp(appsFile, exeDir) };
   const record = await readRecord(exeDir);
   if (!record) return { removed: false, reason: 'not installed by OptiShade' };
   for (const file of [ADDON, 'FS24NativeTonemapper-diagnostics.txt', 'Prepare FS24 Native Tonemapper.cmd', 'Uninstall FS24 Native Tonemapper.cmd']) await fs.rm(path.join(exeDir, file), { force: true });
@@ -294,6 +325,9 @@ async function removeToneMapper({ exeDir, keepSettings = true }) {
   const untouched = record.iniMade && (await exists(ini)) && sha256(await fs.readFile(ini)) === record.iniMade;
   if (!keepSettings || untouched) await fs.rm(ini, { force: true });
   await fs.rm(path.join(exeDir, RECORD), { force: true });
+  await noteApp(appsFile, exeDir, null);
+  // The record was the last file there when OptiShade has already left the game.
+  await fs.rmdir(path.join(exeDir, 'OptiShade')).catch(() => {});
   return { removed: true };
 }
 
@@ -301,6 +335,7 @@ module.exports = {
   TONE_MAPPER_NAME: NAME,
   TONE_MAPPER_LICENCE_URL: LICENCE_URL,
   TONE_MAPPER_ADDON: ADDON,
+  TONE_MAPPER_APPS_FILE: APPS_FILE,
   ensureToneMapperRelease,
   toneMapperState,
   toneMapperCommunity,

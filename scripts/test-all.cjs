@@ -7,67 +7,19 @@ const { spawnSync } = require('node:child_process');
 const projectRoot = path.resolve(__dirname, '..');
 const reportDir = path.join(projectRoot, 'delete when work is complete', 'test-results');
 const reportFile = path.join(reportDir, 'local-systems.json');
-const testFiles = [
-  'apps/launcher/tests/model.test.cjs',
-  'apps/launcher/tests/tour.test.cjs', 'apps/launcher/tests/components-view.test.cjs', 'packages/game-installer/tests/card-options.test.cjs', 'apps/launcher/tests/card-view.test.cjs', 'packages/i18n/tests/i18n.test.cjs',
-  'apps/launcher/tests/security.test.cjs',
-  'apps/launcher/tests/install-options.test.cjs', 'apps/launcher/tests/install-life.test.cjs', 'apps/launcher/tests/wiring.test.cjs',
-  'scripts/tests/check-unannounced.test.cjs',
-  'scripts/tests/patch-notes.test.cjs',
-  'packages/fusion-engine/tests/engine.test.cjs',
-  'packages/local-demo-systems/tests/installer.test.cjs',
-  'packages/local-demo-systems/tests/troubleshooter.test.cjs',
-  'packages/local-demo-systems/tests/integration.test.cjs',
-  'packages/install-core/tests/filesystem-install.test.cjs',
-  'packages/package-acquisition/tests/acquisition.test.cjs',
-  'packages/game-preflight/tests/preflight.test.cjs',
-  'packages/local-test-systems/tests/sandbox-lifecycle.test.cjs',
-  'packages/pe-inspect/tests/pe-inspect.test.cjs',
-  'packages/game-library/tests/game-library.test.cjs',
-  'packages/system-info/tests/system-info.test.cjs',
-  'packages/fusion-planner/tests/planner.test.cjs',
-  'packages/fusion-planner/tests/card.test.cjs',
-  'tests/components/component-manifests.test.cjs',
-  'packages/game-installer/tests/game-installer.test.cjs',
-  'packages/game-installer/tests/fetched-packs.test.cjs',
-  'packages/game-installer/tests/framegen-runtime.test.cjs',
-  'packages/game-installer/tests/addons.test.cjs',
-  'packages/game-installer/tests/tone-mapper.test.cjs',
-  'packages/game-installer/tests/shortcuts.test.cjs',
-  'packages/game-installer/tests/effects-library.test.cjs',
-  'packages/game-installer/tests/nvidia-runtime.test.cjs',
-  'packages/app-update/tests/app-update.test.cjs',
-  'packages/game-installer/tests/one-place.test.cjs',
-  'packages/game-installer/tests/own-dlss-files.test.cjs',
-  'packages/game-installer/tests/neural-model.test.cjs',
-  'packages/game-installer/tests/dlss-versions.test.cjs',
-  'packages/game-installer/tests/upscaler-libraries.test.cjs',
-  'packages/game-installer/tests/dlssg-compat.test.cjs',
-  'packages/game-installer/tests/neural-feed.test.cjs',
-  'packages/game-installer/tests/xplane-depth.test.cjs',
-  'packages/game-installer/tests/headset-view.test.cjs',
-  'packages/game-installer/tests/last-session.test.cjs',
-  'packages/game-installer/tests/effect-finder.test.cjs',
-  'packages/game-installer/tests/component-store.test.cjs',
-  'packages/game-installer/tests/folder-access.test.cjs',
-  'packages/game-installer/tests/ini-settings.test.cjs',
-  'packages/win-tar/tests/win-tar.test.cjs',
-  'tests/integration/install-fake-game.test.cjs',
-  'packages/troubleshooter-report/tests/report.test.cjs',
-  'packages/troubleshooter-report/tests/crash-where.test.cjs',
-  'packages/troubleshooter-report/tests/log-package.test.cjs',
-  'packages/troubleshooter-report/tests/upload.test.cjs',
-  'packages/app-setup/tests/app-setup.test.cjs',
-  'packages/previous-release/tests/previous-release.test.cjs',
-  'packages/game-installer/tests/independence.test.cjs',
-  'packages/game-library/tests/art-play.test.cjs',
-];
+// Every *.test.cjs of the project's own: found, not listed, so a new one can't be left out.
+const testFiles = ['apps', 'packages', 'scripts', 'tests'].flatMap((folder) => fs.readdirSync(path.join(projectRoot, folder), { recursive: true })
+  .map((name) => `${folder}/${String(name).replace(/\\/g, '/')}`))
+  .filter((name) => name.endsWith('.test.cjs') && !name.includes('/node_modules/'))
+  .sort();
 const startedAt = new Date();
 // What the tests put in a temporary folder goes here, not in the PC's own, and is cleared.
 const tempDir = path.join(projectRoot, 'delete when work is complete', 'test-temp');
 fs.rmSync(tempDir, { recursive: true, force: true });
 fs.mkdirSync(tempDir, { recursive: true });
-const env = { ...process.env, TEMP: tempDir, TMP: tempDir, TMPDIR: tempDir };
+// Nor may a test reach the PC's own app data (the uninstall tests remove from there).
+const env = { ...process.env, TEMP: tempDir, TMP: tempDir, TMPDIR: tempDir, LOCALAPPDATA: path.join(tempDir, 'Local'), APPDATA: path.join(tempDir, 'Roaming') };
+for (const dir of [env.LOCALAPPDATA, env.APPDATA]) fs.mkdirSync(dir, { recursive: true });
 const testRun = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...testFiles], {
   env,
   cwd: projectRoot,

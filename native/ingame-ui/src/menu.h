@@ -132,6 +132,16 @@ namespace optishade
 	// Controls shared between Home and their own pages.
 	void look_picker(Menu &menu, Effects &effects);   // page_effects.cpp
 	bool mfg_mode_control(Menu &menu, const FusionLink *link);
+	// Frame generation as it runs now, on every route whose multiplier can change while the game runs.
+	struct MfgFrames
+	{
+		bool engine = false;      // Fusion Engine makes the frames (its own multiplier), not OptiMFG
+		bool followsGame = false; // the multiplier is the game's
+		int multiplier = 0;
+		double gameFps = 0.0, shownFps = 0.0;
+	};
+	// False when it isn't running, or its multiplier can't be changed.
+	bool mfg_frames(Menu &menu, const FusionLink *link, MfgFrames &out);
 	void no_effects_card(const Menu &menu);                                                         // page_effects.cpp                                      // page_performance.cpp
 	// Frame generation made by Fusion Engine from the upscaler (XeSS): switched through its link.
 	bool xess_route(const FusionLink *link);

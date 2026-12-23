@@ -65,11 +65,13 @@ namespace optishade::perftest
 			int wattSamples = 0;
 			uint64_t vramMax = 0;
 			int shownMax = 1;
+			float addShown = 1.0f;   // frames shown for each one counted here (Fusion Engine's own NVIDIA frame generation)
 			double nextSample = 0.0;
 			// What the player had, put back afterwards.
 			bool neuralWasOn = false;
 			bool xess = false;
 			std::string fgEnabled, fgMultiplier;
+			bool vsyncWasOn = false; // V-Sync would hold every result at the screen's refresh rate
 			MfgMode mfgMode = MfgMode::follow;
 			unsigned int mfgMultiplier = 2, mfgTarget = 0;
 			int step = 0;
@@ -92,7 +94,12 @@ namespace optishade::perftest
 			static LARGE_INTEGER frequency = [] { LARGE_INTEGER f; QueryPerformanceFrequency(&f); return f; }();
 			LARGE_INTEGER counter;
 			QueryPerformanceCounter(&counter);
-			return static_cast<double>(counter.QuadPart) / static_cast<double>(frequency.QuadPart);
+			const double seconds = static_cast<double>(counter.QuadPart) / static_cast<double>(frequency.QuadPart);
+#ifdef OPTISHADE_MENU_TEST
+			return seconds * g_testClock; // the menu's test runs a whole measurement in a few seconds
+#else
+			return seconds;
+#endif
 		}
 
 		void log_line(const std::string &text) { menu_log(("Performance test: " + text).c_str()); }
@@ -139,6 +146,7 @@ namespace optishade::perftest
 			g_run.wattSamples = 0;
 			g_run.vramMax = 0;
 			g_run.shownMax = 1;
+			g_run.addShown = 1.0f;
 			g_run.nextSample = 0.0;
 		}
 
@@ -169,7 +177,11 @@ namespace optishade::perftest
 				}
 				g_run.vramMax = (std::max)(g_run.vramMax, r.vramUsed);
 				if (link)
-					g_run.shownMax = (std::max)(g_run.shownMax, link->get_int("fg.shown", 1));
+				{
+					g_run.shownMax = (std::max)(g_run.shownMax, link->shown_per_game_frame());
+					if (const mfgguard::Rates rates = link->rates(1000.0); rates.game > 0.0)
+						g_run.addShown = (std::max)(g_run.addShown, static_cast<float>(rates.shown / 1000.0));
+				}
 			}
 			return t - g_run.phaseStart >= settle + length && g_run.frames.size() >= 60;
 		}
@@ -187,6 +199,9 @@ namespace optishade::perftest
 			const size_t worst = sorted.empty() ? 0 : sorted.size() - 1 - sorted.size() / 100;
 			const float slow = sorted.empty() ? 0.0f : sorted[worst];
 			low = slow > 0.0f ? 1000.0f / slow : 0.0f;
+			fps *= g_run.addShown;
+			low *= g_run.addShown;
+			frameMs /= g_run.addShown;
 		}
 
 		int watts() { return g_run.wattSamples ? static_cast<int>(g_run.wattSum / g_run.wattSamples + 0.5) : -1; }
@@ -218,9 +233,17 @@ namespace optishade::perftest
 				menu.mfg.request(MfgMode::fixed, static_cast<unsigned int>(m), g_run.mfgTarget);
 		}
 
+		void vsync_back(const FusionLink *link)
+		{
+			if (link && g_run.vsyncWasOn)
+				link->set("vs.mode", 1);
+			g_run.vsyncWasOn = false;
+		}
+
 		void restore(Menu &menu, Host &host)
 		{
 			const FusionLink *link = host.fusion();
+			vsync_back(link);
 			if (g_run.kind == Kind::frames || (g_run.kind == Kind::best && g_run.fgTouched))
 			{
 				if (g_run.xess && link)
@@ -313,6 +336,10 @@ namespace optishade::perftest
 			g_run.neuralWasOn = link && link->get_bool("nr.enabled");
 			if (g_run.neuralWasOn)
 				link->set("nr.enabled", false);
+			// What the player has is what is measured, but trying settings against each other needs room above the screen.
+			g_run.vsyncWasOn = link && g_run.kind != Kind::measure && link->get("vs.mode") == "1";
+			if (g_run.vsyncWasOn)
+				link->set("vs.mode", 2);
 			if (g_run.kind == Kind::best)
 			{
 				g_best = BestResult {};
@@ -482,6 +509,7 @@ namespace optishade::perftest
 			const LockStep &pick = g_best.locks[chosen];
 			menu.settings.screenCap = pick.kind == 1;
 			menu.settings.fpsLock = pick.kind == 2 ? pick.fps : 0;
+			vsync_back(link);
 			if (link && g_run.neuralWasOn)
 				link->set("nr.enabled", true);
 			g_best.done = true;
@@ -563,6 +591,7 @@ namespace optishade::perftest
 			begin(Phase::lock);
 			return;
 		}
+		vsync_back(link);
 		if (link && g_run.neuralWasOn)
 			link->set("nr.enabled", true);
 		g_frames.done = true;

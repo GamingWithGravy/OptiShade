@@ -2,6 +2,7 @@
 // allow-listed settings and status, read and written as text.
 #pragma once
 
+#include "mfg_guard.h"
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -41,6 +42,13 @@ namespace optishade
 			const int made = get_bool("fg.active") ? get_int("fg.running", 0) : 0;
 			const int counted = get_int("fg.shown", 1);
 			return made >= 2 ? made : counted < 1 ? 1 : counted;
+		}
+		// The game's own frame rate and the one shown, from the menu's count.
+		mfgguard::Rates rates(double counted) const
+		{
+			const bool ownNvidia = get("fg.route") == "dlssg";
+			const float presented = ownNvidia ? get_float("fg.presented") : 0.0f;
+			return mfgguard::rates(counted, presented > 0.0f ? presented : shown_per_game_frame(), ownNvidia);
 		}
 		int get_int(const char *key, int fallback = 0) const
 		{

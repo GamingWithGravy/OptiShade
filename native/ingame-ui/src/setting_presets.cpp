@@ -28,7 +28,7 @@ namespace optishade
 			"nr.passes", "nr.turns", "nr.scale", "nr.scaleAuto", "nr.halfRate", "nr.still", "nr.night", "nr.memGuard",
 			"nr.coolTarget", "nr.coolFirst", "nr.coolMinFps", "nr.beforeUpscale", "nr.feedSmoothing",
 			"nr.brightnessMode", "nr.brightness", "nr.colourKept", "nr.detailKept", "nr.highlightGuard",
-			"nr.highlightProtection", "fg.enabled", "fg.multiplier", "fl.screen",
+			"nr.highlightProtection", "fg.enabled", "fg.multiplier", "fl.screen", "vs.mode", "vs.interval",
 		};
 
 		std::wstring widen(const std::string &text)

@@ -108,6 +108,24 @@ test("Image Effects turning the game's picture away at the last start is a probl
   assert.ok(!report.findings.some((item) => /Image Effects/.test(item.title)), 'a second window skipped while the game\'s own picture was taken is no finding');
 });
 
+test('another effects mod that started first is named as the reason Image Effects was off, once', async () => {
+  const { exeDir, local, game, tools } = setup('Flight Sim 2024');
+  fs.writeFileSync(path.join(exeDir, 'OptiShade', 'OptiShadeEffects.log'), "15:18:02:120 [23132] | WARN  | Another ReShade instance was already loaded from 'C:\\Games\\Flight Sim\\dxgi.dll'! Aborting initialization ...\n15:18:02:120 [23132] | INFO  | Exiting ...\n");
+  const report = () => collectReport({ appVersion: '1.0.155', library: { games: [game], system: { gpus: [] } }, tools, env: { LOCALAPPDATA: local } });
+  const title = 'Another effects mod keeps Image Effects from starting';
+  fs.rmSync(path.join(exeDir, 'dxgi.dll'), { force: true });
+  const gone = (await report()).findings.find((item) => item.title === title);
+  assert.deepEqual([gone.level, gone.fix], ['info', 'That file is gone now, so the next start should be fine.']);
+  fs.writeFileSync(path.join(exeDir, 'dxgi.dll'), Buffer.from('ReShade', 'utf16le'));
+  const { findings } = await report();
+  const now = findings.filter((item) => item.title === title);
+  assert.equal(now.length, 1);
+  assert.equal(now[0].level, 'problem');
+  assert.match(now[0].detail, /dxgi\.dll was there first/);
+  assert.match(now[0].fix, /press Set aside dxgi\.dll/);
+  assert.ok(!findings.some((item) => /Other files load beside/.test(item.title)));
+});
+
 // A dump of a thread that ran out of stack: Windows' own file as the place, and one return address over and over.
 function loopDump({ times = 300, stamp = 0x6b281301, at = 0x21eb29, padding = 0, file = 'C:\\Game\\OptiShade\\OptiShadeEffects64.dll' } = {}) {
   const name = Buffer.from(file, 'utf16le');

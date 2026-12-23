@@ -1,0 +1,45 @@
+diff --git a/OptiScaler/upscalers/FeatureProvider_Dx11.cpp b/OptiScaler/upscalers/FeatureProvider_Dx11.cpp
+index 894e1f9..447489c 100644
+--- a/OptiScaler/upscalers/FeatureProvider_Dx11.cpp
++++ b/OptiScaler/upscalers/FeatureProvider_Dx11.cpp
+@@ -114,7 +114,9 @@ bool FeatureProvider_Dx11::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NG
+     if (upscaler == Upscaler::DLSSD)
+         upscaler = Upscaler::DLSS;
+ 
+-    cfg.Dx11Upscaler = upscaler;
++    // OptiShade: what runs now, never saved as the player's choice: a fallback (XeSS, when the game's DLSS keeps failing)
++    // stayed for good after any later save, and DLSS was never tried again.
++    cfg.Dx11Upscaler.set_volatile_value(upscaler);
+ 
+     return loaded;
+ }
+diff --git a/OptiScaler/upscalers/FeatureProvider_Dx12.cpp b/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
+index b47508e..506f3e1 100644
+--- a/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
++++ b/OptiScaler/upscalers/FeatureProvider_Dx12.cpp
+@@ -88,7 +88,9 @@ bool FeatureProvider_Dx12::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NG
+     if (upscaler == Upscaler::DLSSD)
+         upscaler = Upscaler::DLSS;
+ 
+-    cfg.Dx12Upscaler = upscaler;
++    // OptiShade: what runs now, never saved as the player's choice: a fallback (XeSS, when the game's DLSS keeps failing)
++    // stayed for good after any later save, and DLSS was never tried again.
++    cfg.Dx12Upscaler.set_volatile_value(upscaler);
+ 
+     return loaded;
+ }
+diff --git a/OptiScaler/upscalers/FeatureProvider_Vk.cpp b/OptiScaler/upscalers/FeatureProvider_Vk.cpp
+index c6fef42..7f6b35a 100644
+--- a/OptiScaler/upscalers/FeatureProvider_Vk.cpp
++++ b/OptiScaler/upscalers/FeatureProvider_Vk.cpp
+@@ -101,7 +101,9 @@ bool FeatureProvider_Vk::GetFeature(Upscaler upscaler, UINT handleId, NVSDK_NGX_
+     if (upscaler == Upscaler::DLSSD)
+         upscaler = Upscaler::DLSS;
+ 
+-    cfg.VulkanUpscaler = upscaler;
++    // OptiShade: what runs now, never saved as the player's choice: a fallback (XeSS, when the game's DLSS keeps failing)
++    // stayed for good after any later save, and DLSS was never tried again.
++    cfg.VulkanUpscaler.set_volatile_value(upscaler);
+ 
+     return loaded;
+ }

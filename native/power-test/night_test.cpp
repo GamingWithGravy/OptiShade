@@ -108,14 +108,14 @@ namespace
 	struct Result { float light = 0; Picture picture; };
 
 	// Metered from nothing, then the model's answer put back as Fusion Engine does.
-	Result night(ID3D12PipelineState *shader, const Picture &shown, const Picture &answer)
+	Result night(ID3D12PipelineState *shader, const Picture &shown, const Picture &answer, OptiShadeNight::Mode mode = OptiShadeNight::Settle)
 	{
 		fill(shownTex, shown);
 		fill(answerTex, answer);
 		OptiShadeNight::Constants meter, settle;
 		meter.mode = OptiShadeNight::Meter;
 		meter.width = meter.height = 8;
-		settle.mode = OptiShadeNight::Settle;
+		settle.mode = mode;
 		settle.width = W;
 		settle.height = H;
 		const auto pass = [&](const OptiShadeNight::Constants &c, bool metering) {
@@ -315,6 +315,64 @@ int main(int argc, char **argv)
 		// gives at night, so how much is left says nothing).
 		check(s.dark ? now.light < 0.029f && std::fabs(share - 1.0f) > 0.2f : now.light >= 0.03f && std::fabs(share - 1.0f) < 0.01f, s.name);
 	}
-	std::printf("%zu pictures, %d failed\n", std::size(SCENES), failed);
+	// A dusk sky seen from a dark cockpit: exposed for the cockpit, the sky is nearly white in what the model is shown. What
+	// comes back is that picture in steps of a 10-bit number with a soft change of a few percent, as a model makes. The sky
+	// has to stay as smooth as it was: undoing the exposure blew those steps up into hard-edged patches.
+	struct Dusk { const char *name; float top, bottom, cockpit; };
+	const Dusk DUSKS[] = {
+		{ "dusk from a dark cockpit", 0.15f, 0.42f, 0.05f },
+		{ "deep dusk from a dark cockpit", 0.06f, 0.30f, 0.04f },
+		{ "late dusk from a black cockpit", 0.20f, 0.34f, 0.02f },
+	};
+	for (const Dusk &d : DUSKS)
+	{
+		Picture shown = paint([&](float, float y) { return y < 0.4f ? d.top + (d.bottom - d.top) * y / 0.4f : d.cockpit; });
+		for (UINT y = 0; y < H * 2 / 5; ++y) // blue
+			for (UINT x = 0; x < W; ++x)
+			{
+				float *c = &shown[(y * W + x) * 4];
+				c[0] *= 0.45f;
+				c[1] *= 0.75f;
+				c[2] = std::min(1.0f, c[2] * 1.25f);
+			}
+		const auto roughness = [&](ID3D12PipelineState *shader, float &light, float &moved) {
+			Picture answer = night(shader, shown, shown, OptiShadeNight::Lift).picture;
+			for (UINT y = 0; y < H; ++y)
+				for (UINT x = 0; x < W; ++x)
+					for (UINT i = 0; i < 3; ++i)
+					{
+						float &v = answer[(y * W + x) * 4 + i];
+						v = std::floor(std::min(1.0f, v) * 1023.0f + 0.5f) / 1023.0f;
+						v *= 1.0f + 0.02f * std::sin(x * 0.05f) * std::cos(y * 0.07f);
+						v = std::floor(std::min(1.0f, v) * 1023.0f + 0.5f) / 1023.0f;
+					}
+			const Result r = night(shader, shown, answer);
+			light = r.light;
+			moved = 0;
+			// The largest jump between two pixels side by side (the sky is the same all along a row), in stops of light.
+			const auto stops = [](const float *c) { const auto lin = [](float v) { return v <= 0.04045f ? v / 12.92f : std::pow((v + 0.055f) / 1.055f, 2.4f); }; return std::log2(0.2126f * lin(c[0]) + 0.7152f * lin(c[1]) + 0.0722f * lin(c[2]) + 1e-5f); };
+			float worst = 0;
+			for (UINT y = 0; y < H * 2 / 5 - 8; ++y)
+				for (UINT x = 1; x < W; ++x)
+				{
+					const float *c = &r.picture[(y * W + x) * 4];
+					worst = std::max(worst, std::fabs(stops(c) - stops(c - 4)));
+					moved = std::max(moved, std::fabs(stops(c) - stops(&shown[(y * W + x) * 4])));
+				}
+			return worst;
+		};
+		float light = 0, moved = 0;
+		const float now = roughness(built, light, moved);
+		std::printf("     %s: light %.4f, largest jump in the sky %.1f%%, moved %.0f%%", d.name, light, (std::exp2(now) - 1) * 100, (std::exp2(moved) - 1) * 100);
+		if (older != nullptr)
+		{
+			float l = 0, m = 0;
+			const float before = roughness(older, l, m);
+			std::printf(" (before: %.1f%%, moved %.0f%%)", (std::exp2(before) - 1) * 100, (std::exp2(m) - 1) * 100);
+		}
+		std::printf("\n");
+		check(light < 0.029f && now < 0.03f && moved < 0.25f, d.name);
+	}
+	std::printf("%zu pictures, %d failed\n", std::size(SCENES) + std::size(DUSKS), failed);
 	return failed ? 1 : 0;
 }

@@ -334,8 +334,10 @@ async function removeEfbApp(record) {
     } catch { /* already gone */ }
   }
   // Empty folders left behind, deepest first.
-  const dirs = [...new Set((record.files || []).map((file) => path.dirname(path.join(record.folder, file.path))))].sort((a, b) => b.length - a.length);
-  for (const dir of [...dirs, record.folder]) await fs.rmdir(dir).catch(() => {});
+  // Every level, not only the ones that hold files: an empty package folder in Community is still read by the sim.
+  const dirs = new Set();
+  for (const file of record.files || []) for (let dir = path.dirname(path.normalize(file.path)); dir !== '.' && !path.isAbsolute(dir) && !dir.startsWith('..'); dir = path.dirname(dir)) dirs.add(path.join(record.folder, dir));
+  for (const dir of [...[...dirs].sort((a, b) => b.length - a.length), record.folder]) await fs.rmdir(dir).catch(() => {});
   return { removed, kept };
 }
 
@@ -352,10 +354,16 @@ async function removeAtmosphereBuild(dataDir = atmosphereDataDir()) {
   const authorRan = await fs.stat(path.join(dataDir, 'install.json')).then((stat) => stat.mtimeMs).catch(() => 0);
   if (authorRan > builtAt) return { removed: false, reason: "the author's installer has used it since" };
   await fs.rm(path.join(dataDir, 'shaders'), { recursive: true, force: true });
+  // Weather settings the player never changed are the defaults: they go too.
+  const read = (name) => fs.readFile(path.join(dataDir, name)).catch(() => null);
+  const [mine, defaults] = [await read('tunables.ini'), await read('tunables.default.ini')];
+  if (mine && defaults && mine.equals(defaults)) await fs.rm(path.join(dataDir, 'tunables.ini'), { force: true });
+  // The log of OptiShade's own build, unless the author's installer writes there too.
+  if (!authorRan) await fs.rm(path.join(dataDir, 'logs', 'install.log'), { force: true });
   for (const name of ['shader_names.tsv', 'tunables.default.ini', path.join('presets', 'Default.ini'), 'optishade-compiled.json']) {
     await fs.rm(path.join(dataDir, name), { force: true });
   }
-  await fs.rmdir(path.join(dataDir, 'presets')).catch(() => {});
+  for (const dir of [path.join(dataDir, 'presets'), path.join(dataDir, 'logs'), dataDir]) await fs.rmdir(dir).catch(() => {});
   return { removed: true };
 }
 

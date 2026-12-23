@@ -132,6 +132,7 @@ namespace optishade
 		ownNotices = GetPrivateProfileIntW(L"Menu", L"Notices", 1, prefs.c_str()) != 0;
 		neuralAtStart = GetPrivateProfileIntW(L"Neural", L"StartOn", 0, prefs.c_str()) != 0;
 		screenCap = GetPrivateProfileIntW(L"Performance", L"ScreenCap", 0, prefs.c_str()) != 0;
+		mfgAdjust = GetPrivateProfileIntW(L"Performance", L"MfgAdjust", 0, prefs.c_str()) != 0;
 		fpsLock = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"Performance", L"FpsLock", 0, prefs.c_str())), 0, 500);
 		if (fpsLock != 0 && fpsLock < 20)
 			fpsLock = 20;
@@ -185,6 +186,7 @@ namespace optishade
 		WritePrivateProfileStringW(L"Menu", L"Notices", ownNotices ? L"1" : L"0", prefs.c_str());
 		WritePrivateProfileStringW(L"Neural", L"StartOn", neuralAtStart ? L"1" : L"0", prefs.c_str());
 		WritePrivateProfileStringW(L"Performance", L"ScreenCap", screenCap ? L"1" : L"0", prefs.c_str());
+		WritePrivateProfileStringW(L"Performance", L"MfgAdjust", mfgAdjust ? L"1" : L"0", prefs.c_str());
 		WritePrivateProfileStringW(L"Performance", L"FpsLock", std::to_wstring(fpsLock).c_str(), prefs.c_str());
 		WritePrivateProfileStringW(L"LookSwap", L"Look1", swapLook1.c_str(), prefs.c_str());
 		WritePrivateProfileStringW(L"LookSwap", L"Look2", swapLook2.c_str(), prefs.c_str());
@@ -247,7 +249,7 @@ namespace optishade
 		const auto near_to = [](float a, float b, float step) { return a - b < step && b - a < step; };
 		return key_same(key, o.key) && customMenuKey == o.customMenuKey && key_same(recoveryKey, o.recoveryKey) && key_same(snapshotKey, o.snapshotKey) && key_same(swapKey, o.swapKey)
 			&& key_same(fpsKey, o.fpsKey) && key_same(fpsCycleKey, o.fpsCycleKey) && key_same(frameGenKey, o.frameGenKey) && key_same(neuralKey, o.neuralKey) && key_same(navigationKey, o.navigationKey)
-			&& keyboardNavigation == o.keyboardNavigation && startupNotice == o.startupNotice && ownNotices == o.ownNotices && neuralAtStart == o.neuralAtStart && screenCap == o.screenCap && fpsLock == o.fpsLock && swapLook1 == o.swapLook1 && swapLook2 == o.swapLook2
+			&& keyboardNavigation == o.keyboardNavigation && startupNotice == o.startupNotice && ownNotices == o.ownNotices && neuralAtStart == o.neuralAtStart && screenCap == o.screenCap && mfgAdjust == o.mfgAdjust && fpsLock == o.fpsLock && swapLook1 == o.swapLook1 && swapLook2 == o.swapLook2
 			&& accent == o.accent && near_to(opacity, o.opacity, 0.005f) && uiScale == o.uiScale && near_to(windowWidth, o.windowWidth, 0.1f) && near_to(windowHeight, o.windowHeight, 0.1f)
 			&& fpsCounter == o.fpsCounter && fpsOnly == o.fpsOnly && fpsNumber == o.fpsNumber && overlayBackground == o.overlayBackground && hardwareMonitor == o.hardwareMonitor && overlayCorner == o.overlayCorner && near_to(overlayX, o.overlayX, 0.001f) && near_to(overlayY, o.overlayY, 0.001f) && overlayScale == o.overlayScale;
 	}

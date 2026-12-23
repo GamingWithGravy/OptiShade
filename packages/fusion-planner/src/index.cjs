@@ -330,19 +330,21 @@ function planGame(game, system = { hasNvidiaRtx: false, bestRtxSeries: null }, o
     plan.notes.push(t('{file} belongs to another mod. OptiShade leaves it alone.', { file: item.file }));
   }
 
-  // Someone's own effects mod put in after OptiShade (not one it was installed beside): only the first effects
-  // runtime loads, so OptiShade's image effects and menu don't appear while it's there. Updates, repairs and removal
-  // carry on; the user is told, and can set it aside.
-  const laterEffects = game.installed && !game.installed.sharedEffects ? game.effects?.foreign : null;
-  if (laterEffects && route.mode === 'full') {
-    if (options.setAside) {
-      if (!plan.setAside.includes(laterEffects.file)) plan.setAside.push(laterEffects.file);
-      plan.notes.push(t('Your own effects mod ({file}) is moved aside while OptiShade is installed, and put back when you remove OptiShade. Its settings, presets and shaders stay where they are.', { file: laterEffects.file }));
+  // Someone's own effects mod beside an install that has OptiShade's Image Effects: only the first effects runtime
+  // loads, so OptiShade's don't start while it's there. Updates, repairs and removal carry on; the game's page says so
+  // and offers to set that one file aside (effectsChoice 'set-aside').
+  const otherEffects = game.installed && !game.installed.sharedEffects && game.installed.imageEffects !== false ? game.effects?.foreign : null;
+  if (otherEffects && route.mode === 'full') {
+    if (options.setAside || options.effectsChoice === 'set-aside') {
+      if (!plan.setAside.includes(otherEffects.file)) plan.setAside.push(otherEffects.file);
+      plan.notes.push(t('Your own effects mod ({file}) is moved aside while OptiShade is installed, and put back when you remove OptiShade. Its settings, presets and shaders stay where they are.', { file: otherEffects.file }));
     } else {
-      plan.setAsideOffer = [...new Set([...(plan.setAsideOffer || []), laterEffects.file])];
-      plan.notes.push(laterEffects.version
-        ? t("Another effects mod was put in after OptiShade ({file}, {version}). Only one can run, so OptiShade's Image Effects and menu won't show while it's there. Set it aside to use OptiShade's.", { file: laterEffects.file, version: laterEffects.version })
-        : t("Another effects mod was put in after OptiShade ({file}). Only one can run, so OptiShade's Image Effects and menu won't show while it's there. Set it aside to use OptiShade's.", { file: laterEffects.file }));
+      plan.setAsideOffer = [...new Set([...(plan.setAsideOffer || []), otherEffects.file])];
+      // In the place of OptiShade's own loader, nothing of OptiShade starts at all.
+      const overLoader = otherEffects.file.toLowerCase() === String(game.installed.loader || '').toLowerCase();
+      plan.effectsBlocked = overLoader ? { file: otherEffects.file, overLoader, message: t('Another effects mod replaced {file}, the file OptiShade starts with. OptiShade stays off in this game until you set that mod aside.', { file: otherEffects.file }) }
+        : { file: otherEffects.file, message: t("Another effects mod ({file}) starts before OptiShade's Image Effects, and only one can run. Your looks and Image Effects stay off in this game until you set it aside.", { file: otherEffects.file }) };
+      plan.notes.push(plan.effectsBlocked.message);
     }
   }
 
