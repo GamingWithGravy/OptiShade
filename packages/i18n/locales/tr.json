@@ -627,7 +627,6 @@
     "Each icon is a page. Point at one to see its name. The logo at the top always takes you back to {home}.": "Her simge bir sayfa. Adını görmek için üzerine gelin. Üstteki logo sizi her zaman {home} sayfasına geri götürür.",
     "Each pass runs on one frame in %d": "Her geçiş %d karenin birinde çalışıyor",
     "Each step ticks off as it finishes. Keep the game closed until it's done. If a part can't be installed, you'll be told which one, and the rest still goes in.": "Her adım bitince işaretlenir. Bitene kadar oyunu kapalı tutun. Bir parça yüklenemezse hangisi olduğu söylenir, geri kalanı yine yüklenir.",
-    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. Never in the background, never from a game.": "Başlatıcı her açıldığında yeni bir OptiShade, eklenti güncellemeleri ve OptiShade ekibinin Ana sayfa'da gösterilen son mesajı için bir kez kontrol eder. Asla arka planda, asla bir oyundan değil.",
     "Earlier versions": "Önceki sürümler",
     "Earlier versions…": "Önceki sürümler…",
     "Edit": "Düzenle",
@@ -3399,6 +3398,14 @@
     "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.": "Başka bir efekt modu (%s) Görüntü Efektleri'nden önce başladı ve yalnızca biri çalışabilir, bu yüzden görünümleriniz kapalı. Oyunu kapatın, başlatıcının Kütüphane sayfasında açın ve Kenara al düğmesine basın.",
     "Off: {file} starts first": "Kapalı: önce {file} başlıyor",
     "Another effects mod replaced {file}, the file OptiShade starts with. OptiShade stays off in this game until you set that mod aside.": "Başka bir efekt modu, OptiShade'in başladığı dosya olan {file} dosyasını değiştirdi. O modu kenara alana kadar OptiShade bu oyunda kapalı kalır.",
-    "OptiShade is off in this game": "OptiShade bu oyunda kapalı"
+    "OptiShade is off in this game": "OptiShade bu oyunda kapalı",
+    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. The in-game menu also checks once, a minute after a game starts, and only tells you: nothing is downloaded or changed while you play.": "Başlatıcı her açıldığında yeni bir OptiShade, eklenti güncellemeleri ve OptiShade ekibinin Ana sayfa'da gösterilen son mesajı için bir kez kontrol eder. Oyun içi menü de oyun başladıktan bir dakika sonra bir kez kontrol eder ve yalnızca haber verir: siz oynarken hiçbir şey indirilmez veya değiştirilmez.",
+    "OptiShade %s is available": "OptiShade %s hazır",
+    "Open OptiShade after you play to update.": "Güncellemek için oyundan sonra OptiShade'i açın.",
+    "This game still has older OptiShade files": "Bu oyunda hâlâ eski OptiShade dosyaları var",
+    "After you play, press Update for this game in OptiShade's Library.": "Oyundan sonra OptiShade Kütüphane'sinde bu oyun için Güncelle'ye basın.",
+    "OptiMFG follows the game (RTX 20/30)": "OptiMFG oyuna uyuyor (RTX 20/30)",
+    "The game didn't take this multiplier, so its own setting is in use.": "Oyun bu çarpanı kabul etmedi, bu yüzden kendi ayarı kullanılıyor.",
+    "The multiplier you picked applies the next time you start the game. Until then it's %dx.": "Seçtiğiniz çarpan oyunu bir sonraki başlatışınızda geçerli olur. O zamana kadar %dx."
   }
 }

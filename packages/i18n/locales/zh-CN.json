@@ -618,7 +618,6 @@
     "Each icon is a page. Point at one to see its name. The logo at the top always takes you back to {home}.": "每个图标都是一个页面。把鼠标指向图标即可看到名称。点击顶部的标志随时返回“{home}”。",
     "Each pass runs on one frame in %d": "每次处理每 %d 帧运行一次",
     "Each step ticks off as it finishes. Keep the game closed until it's done. If a part can't be installed, you'll be told which one, and the rest still goes in.": "每完成一步就会打勾。完成前请不要打开游戏。如果某个部分无法安装，会告诉你是哪一个，其余部分照常安装。",
-    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. Never in the background, never from a game.": "每次打开启动器时，它会检查一次 OptiShade 新版本、扩展更新以及 OptiShade 团队的最新消息，并显示在“主页”上。从不在后台检查，也从不在游戏中检查。",
     "Earlier versions": "早期版本",
     "Earlier versions…": "早期版本…",
     "Edit": "编辑",
@@ -3309,6 +3308,14 @@
     "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.": "另一个效果模组（%s）先于图像效果启动，而同时只能运行一个，所以你的风格没有生效。请关闭游戏，在启动器的游戏库中打开它，然后点击“移开”。",
     "Off: {file} starts first": "已关闭：{file} 先启动",
     "Another effects mod replaced {file}, the file OptiShade starts with. OptiShade stays off in this game until you set that mod aside.": "另一个效果模组替换了 {file}，也就是 OptiShade 启动所用的文件。在你移开那个模组之前，OptiShade 在这个游戏里会一直关闭。",
-    "OptiShade is off in this game": "OptiShade 在这个游戏里已关闭"
+    "OptiShade is off in this game": "OptiShade 在这个游戏里已关闭",
+    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. The in-game menu also checks once, a minute after a game starts, and only tells you: nothing is downloaded or changed while you play.": "每次打开启动器时，它会检查一次 OptiShade 新版本、扩展更新以及 OptiShade 团队的最新消息，并显示在“主页”上。游戏内菜单也会在游戏启动一分钟后检查一次，并且只会通知你：你玩游戏时不会下载或更改任何内容。",
+    "OptiShade %s is available": "OptiShade %s 已发布",
+    "Open OptiShade after you play to update.": "游戏结束后打开 OptiShade 即可更新。",
+    "This game still has older OptiShade files": "这个游戏里的 OptiShade 文件还是旧的",
+    "After you play, press Update for this game in OptiShade's Library.": "游戏结束后，在 OptiShade 的“游戏库”中为这个游戏点击“更新”。",
+    "OptiMFG follows the game (RTX 20/30)": "OptiMFG 跟随游戏（RTX 20/30）",
+    "The game didn't take this multiplier, so its own setting is in use.": "游戏没有接受这个倍数，因此使用游戏自己的设置。",
+    "The multiplier you picked applies the next time you start the game. Until then it's %dx.": "你选择的倍数将在下次启动游戏时生效。在此之前为 %dx。"
   }
 }

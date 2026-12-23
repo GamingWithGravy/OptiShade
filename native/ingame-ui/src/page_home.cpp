@@ -6,6 +6,7 @@
 #include "widgets.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <string>
 
 namespace optishade
@@ -86,6 +87,15 @@ namespace optishade
 		const float u = ImGui::GetFontSize();
 		Effects &effects = host.effects();
 		const FusionLink *fusion = host.fusion();
+
+		if (!menu.updateFound.latest.empty())
+		{
+			char title[160] = {};
+			std::snprintf(title, sizeof(title), tr("OptiShade %s is available"), menu.updateFound.latest.c_str());
+			ui::card("##updatefound", title, nullptr, [&] { ui::note(tr("Open OptiShade after you play to update.")); });
+		}
+		else if (menu.updateFound.behind)
+			ui::card("##updatefound", tr("This game still has older OptiShade files"), nullptr, [&] { ui::note(tr("After you play, press Update for this game in OptiShade's Library.")); });
 
 		const bool neural = menu.otherCard.empty();
 		// Neural rendering: start or stop it right here.

@@ -175,7 +175,10 @@ namespace optishade
 		if (s.compat)
 		{
 			tone = static_cast<int>(ui::Tone::good);
-			std::snprintf(text, sizeof(text), tr("OptiMFG %ux (RTX 20/30)"), s.compatFrames + 1);
+			const unsigned int multiplier = compat_multiplier(s, link);
+			if (!multiplier)
+				return tr("OptiMFG follows the game (RTX 20/30)");
+			std::snprintf(text, sizeof(text), tr("OptiMFG %ux (RTX 20/30)"), multiplier);
 			return text;
 		}
 		if (xess_route(link))
@@ -312,28 +315,113 @@ namespace optishade
 		return changed;
 	}
 
-	// RTX 20 and 30: the multiplier is in the RTX 20/30 engine's settings file, read when the game starts (no Follow game
-	// or Dynamic: the game's own menu only ever offers 2x on these cards).
-	bool compat_control(Menu &menu)
+	// RTX 20 and 30: whether the multiplier can be picked for the game as it runs. Not with an older Fusion Engine, nor in a
+	// game whose frame generation is on without its settings passing through it: the engine's file, at the next start, is all
+	// there is then.
+	static bool compat_live(const FusionLink *link)
+	{
+		return link && !link->get("mfg.count").empty() && (link->get_int("mfg.max", 0) >= 2 || link->get_int("fg.shown", 0) < 2);
+	}
+
+	// RTX 20 and 30: the multiplier in use; 0: the game's own setting decides.
+	unsigned int compat_multiplier(const MfgStatus &s, const FusionLink *link)
+	{
+		// Seen at the screen: what runs, whoever picked it.
+		if (const int shown = link && !link->get("mfg.count").empty() ? link->get_int("fg.shown", 0) : 0; shown >= 2)
+			return static_cast<unsigned int>(shown);
+		if (!compat_live(link))
+			return s.compatFrames + 1;
+		const int most = link->get_int("mfg.max", 0), picked = link->get_int("mfg.count", 0);
+		return picked < 2 || link->get_bool("mfg.refused") ? 0 : static_cast<unsigned int>(most >= 2 ? (std::min)(picked, most) : picked);
+	}
+
+	// RTX 20 and 30: the engine's settings file, read as the game starts, holds the most it offers the game; Fusion Engine
+	// asks for the multiplier picked here in place of the game's own number.
+	bool compat_control(Menu &menu, const FusionLink *link)
 	{
 		const std::filesystem::path compatIni = menu.settings.folder / L"Plugins" / L"dlssg_sm86.ini";
 		const unsigned int frames = GetPrivateProfileIntW(L"FrameGeneration", L"MaxGeneratedFrames", 3, compatIni.c_str());
-		MfgMode mode = MfgMode::fixed;
-		unsigned int multiplier = frames + 1;
-		bool changed = false;
-		if (multiplier_tiles(mode, multiplier, 6))
+		const auto write = [&](unsigned int most) { return WritePrivateProfileStringW(L"FrameGeneration", L"MaxGeneratedFrames", std::to_wstring(most).c_str(), compatIni.c_str()) != 0; };
+		if (!compat_live(link))
 		{
-			const std::wstring value = std::to_wstring(multiplier - 1);
-			if (WritePrivateProfileStringW(L"FrameGeneration", L"MaxGeneratedFrames", value.c_str(), compatIni.c_str()))
+			// For a report: frame generation runs, but its settings never came through Fusion Engine.
+			static bool said = false;
+			if (link && !link->get("mfg.count").empty() && !said)
 			{
-				toast::show(toast::Kind::info, format(tr("Frame generation %ux"), multiplier), tr("Applies the next time you start the game."));
-				changed = true;
+				said = true;
+				menu_log(format("RTX 20/30 multiplier: %d frames shown for each the game makes, but the game's frame generation settings don't pass through Fusion Engine, so it only changes at the next game start", link->get_int("fg.shown", 0)).c_str());
 			}
-			else
-				toast::show(toast::Kind::problem, tr("Couldn't save the frame generation setting"));
+			MfgMode mode = MfgMode::fixed;
+			unsigned int multiplier = frames + 1;
+			bool changed = false;
+			if (multiplier_tiles(mode, multiplier, 6))
+			{
+				if (write(multiplier - 1))
+				{
+					toast::show(toast::Kind::info, format(tr("Frame generation %ux"), multiplier), tr("Applies the next time you start the game."));
+					changed = true;
+				}
+				else
+					toast::show(toast::Kind::problem, tr("Couldn't save the frame generation setting"));
+			}
+			ui::status_row(ui::Icon::layers, tr("Chosen"), format(tr("%ux (from the next game start)"), frames + 1).c_str());
+			return changed;
 		}
-		ui::status_row(ui::Icon::layers, tr("Chosen"), format(tr("%ux (from the next game start)"), frames + 1).c_str());
-		return changed;
+
+		const int most = link->get_int("mfg.max", 0);
+		const int picked = link->get_int("mfg.count", 0);
+		// The file offered more than the engine takes in this game: that is the game's own limit. Not once the file was
+		// raised while it runs, which only counts at the next start.
+		static bool raised = false;
+		const unsigned int maximum = most >= 2 && !raised && static_cast<int>(frames) + 1 > most ? static_cast<unsigned int>(most) : 6;
+		MfgMode mode = picked >= 2 ? MfgMode::fixed : MfgMode::follow;
+		unsigned int multiplier = picked >= 2 ? static_cast<unsigned int>(picked) : 0;
+		bool changed = false;
+		ui::setting_row(tr("Control"), tr("Follow game keeps the game's own setting. Dynamic isn't available on this game and GPU."),
+			[&] { changed |= segmented(mode, false); }, 0.62f);
+		if (changed && mode == MfgMode::fixed && multiplier < 2)
+			multiplier = static_cast<unsigned int>(std::clamp(link->get_int("fg.shown", 2), 2, most >= 2 ? most : 6));
+		ImGui::Separator();
+		ImGui::TextUnformatted(tr("Output multiplier"));
+		if (most >= 2)
+			ImGui::TextColored(ui::colors().muted, "%s", format(tr("Pick one to use it straight away. Up to %dx in this game."), most).c_str());
+		else
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ui::colors().muted);
+			ImGui::TextWrapped("%s", tr("Frame generation is off in the game. Turn on DLSS Frame Generation in the game's graphics settings first, then OptiMFG will use the multiplier you pick here."));
+			ImGui::PopStyleColor();
+		}
+		changed |= multiplier_tiles(mode, multiplier, maximum);
+		if (changed)
+		{
+			link->set("mfg.count", mode == MfgMode::fixed ? static_cast<int>(multiplier) : 0);
+			menu_log(format("RTX 20/30 multiplier picked: %ux (0: as the game), most now %dx (0: the game hasn't said), most in the engine's file %ux, shown now %d", mode == MfgMode::fixed ? multiplier : 0u, most, frames + 1, link->get_int("fg.shown", 0)).c_str());
+			// More than the file offers: raised for the next start, to 4x at least so that one restart is enough. Never lowered.
+			if (mode == MfgMode::fixed && multiplier > frames + 1)
+			{
+				if (write((std::max)(multiplier - 1, 3u)))
+				{
+					raised = true;
+					toast::show(toast::Kind::info, format(tr("Frame generation %ux"), multiplier), tr("Applies the next time you start the game."));
+				}
+				else
+					toast::show(toast::Kind::problem, tr("Couldn't save the frame generation setting"));
+			}
+			return true;
+		}
+		const char *warning = nullptr;
+		std::string text;
+		if (picked >= 2 && link->get_bool("mfg.refused"))
+			warning = tr("The game didn't take this multiplier, so its own setting is in use.");
+		else if (most >= 2 && picked > most && maximum == 6)
+			warning = (text = format(tr("The multiplier you picked applies the next time you start the game. Until then it's %dx."), most)).c_str();
+		if (warning)
+		{
+			ImGui::PushStyleColor(ImGuiCol_Text, ui::colors().warn);
+			ImGui::TextWrapped("%s", warning);
+			ImGui::PopStyleColor();
+		}
+		return false;
 	}
 
 	bool mfg_mode_control(Menu &menu, const FusionLink *link)
@@ -341,7 +429,7 @@ namespace optishade
 		const MfgStatus &s = menu.mfg.status();
 		// RTX 20 and 30: its own control (the Home page's quick controls showed RTX 40/50's, stuck at the game's 2x).
 		if (menu.mfg.status().compat)
-			return compat_control(menu);
+			return compat_control(menu, link);
 		if (!s.installed)
 			return false;
 		if (xess_route(link))
@@ -691,8 +779,9 @@ namespace optishade
 				const unsigned int frames = GetPrivateProfileIntW(L"FrameGeneration", L"MaxGeneratedFrames", 3, compatIni.c_str());
 				if (headset_frames(menu, static_cast<int>(frames) + 1))
 					return;
-				compat_control(menu);
-				ui::note(tr("Turn on DLSS Frame Generation in the game's graphics settings. It uses the multiplier you pick here from the next time the game starts."));
+				compat_control(menu, host.fusion());
+				if (!compat_live(host.fusion()))
+					ui::note(tr("Turn on DLSS Frame Generation in the game's graphics settings. It uses the multiplier you pick here from the next time the game starts."));
 				ui::note(tr("If the game doesn't list DLSS Frame Generation, send logs from the launcher's Help page: they include what stopped it."));
 			});
 			ui::card("##fusion", "Fusion Engine", tr("Upscaling and DLSS"), [&] {

@@ -48,6 +48,7 @@ set(MENU_SOURCES
   src/theme.cpp
   src/toast.cpp
   src/splash.cpp
+  src/update_check.cpp
   src/widgets.cpp
   src/i18n.cpp
   src/translations.gen.cpp
@@ -123,6 +124,10 @@ if(FUSION_ENGINE_SOURCE AND CMAKE_SIZEOF_VOID_P EQUAL 8)
   add_executable(MfgGuardTest tests/mfg_guard_test.cpp)
   # Developer only: when the graphics memory notice shows, and how long notices stay (tests/notice_test.cpp).
   add_executable(NoticeTest tests/notice_test.cpp)
+  # Developer only: the in-game look for updates (tests/update_check_test.cpp; --online asks GitHub once).
+  add_executable(UpdateCheckTest tests/update_check_test.cpp src/update_check.cpp)
+  target_compile_definitions(UpdateCheckTest PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+  target_compile_options(UpdateCheckTest PRIVATE /utf-8 /permissive- /W4)
   # Developer only: every control of the whole menu, clicked, reverted and saved (tests/menu_test.cpp). It brings its own
   # notices, and the UI library is built with its hooks for tests.
   set(MENU_TEST_SOURCES ${MENU_SOURCES})

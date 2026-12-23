@@ -12,6 +12,7 @@ const { registerSupportHandlers } = require('./support-ipc.cjs');
 const { registerComponentsHandlers } = require('./components-ipc.cjs');
 const { registerGalleryHandlers } = require('./gallery-ipc.cjs');
 const { registerPerformanceHandlers } = require('./performance-ipc.cjs');
+const { createInGameInfo } = require('./in-game-info.cjs');
 const { registerUpdatesHandlers } = require('./updates-ipc.cjs');
 const { spawn } = require('node:child_process');
 const appSetup = require('@optishade/app-setup');
@@ -255,7 +256,9 @@ async function startLauncher() {
   registerPerformanceHandlers({ installer, library, requireTrustedRenderer });
   registerCardHandlers({ installer, library, requireTrustedRenderer });
   registerCleanupHandlers({ library, logsDir: localPaths.logs, requireTrustedRenderer });
-  registerUpdatesHandlers({ updateStateFile, dataRoot: localPaths.root, settings, language, gamesBehind: installs.gamesBehind, library, requireTrustedRenderer });
+  const forGames = createInGameInfo({ dataRoot: localPaths.root, version: app.getVersion(), settings, gamesBehind: installs.gamesBehind });
+  installs.onChanged(() => { void forGames.refresh(); });
+  registerUpdatesHandlers({ updateStateFile, dataRoot: localPaths.root, settings, language, gamesBehind: installs.gamesBehind, library, forGames, requireTrustedRenderer });
   registerComponentsHandlers({ library, installer, updateStateFile, runtimesDir, fetchedRuntimesDir: path.join(localPaths.root, 'runtimes'), guarded: installs.guarded, requireTrustedRenderer });
 
   // The splash's checklist runs before the launcher opens: the library scan first,

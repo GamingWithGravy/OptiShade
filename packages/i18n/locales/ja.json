@@ -618,7 +618,6 @@
     "Each icon is a page. Point at one to see its name. The logo at the top always takes you back to {home}.": "アイコンはそれぞれページです。ポインターを合わせると名前が表示されます。上部のロゴを押すと、いつでも「{home}」に戻れます。",
     "Each pass runs on one frame in %d": "各パスは %d フレームに 1 回実行されています",
     "Each step ticks off as it finishes. Keep the game closed until it's done. If a part can't be installed, you'll be told which one, and the rest still goes in.": "各ステップは終わるとチェックが付きます。完了するまでゲームは閉じたままにしてください。インストールできないパーツがあればお知らせし、残りはそのままインストールします。",
-    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. Never in the background, never from a game.": "ランチャーを開くたびに 1 回だけ、新しい OptiShade、アドオンのアップデート、OptiShade チームからの最新のお知らせ（「ホーム」に表示）を確認します。バックグラウンドやゲームからは確認しません。",
     "Earlier versions": "以前のバージョン",
     "Earlier versions…": "以前のバージョン…",
     "Edit": "編集",
@@ -3309,6 +3308,14 @@
     "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.": "別のエフェクト MOD (%s) が画像エフェクトより先に起動しました。動かせるのは 1 つだけなので、ルックはオフです。ゲームを閉じ、ランチャーの「ライブラリ」でこのゲームを開いて「退避」を押してください。",
     "Off: {file} starts first": "オフ: {file} が先に起動します",
     "Another effects mod replaced {file}, the file OptiShade starts with. OptiShade stays off in this game until you set that mod aside.": "別のエフェクト MOD が、OptiShade の起動に使うファイル {file} を置き換えました。その MOD を退避するまで、このゲームでは OptiShade がオフのままです。",
-    "OptiShade is off in this game": "このゲームでは OptiShade がオフです"
+    "OptiShade is off in this game": "このゲームでは OptiShade がオフです",
+    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. The in-game menu also checks once, a minute after a game starts, and only tells you: nothing is downloaded or changed while you play.": "ランチャーを開くたびに 1 回だけ、新しい OptiShade、アドオンのアップデート、OptiShade チームからの最新のお知らせ（「ホーム」に表示）を確認します。ゲーム内メニューも、ゲームの起動から 1 分後に 1 回だけ確認し、お知らせだけを表示します。プレイ中に何かをダウンロードしたり変更したりすることはありません。",
+    "OptiShade %s is available": "OptiShade %s を利用できます",
+    "Open OptiShade after you play to update.": "アップデートするには、プレイ後に OptiShade を開いてください。",
+    "This game still has older OptiShade files": "このゲームの OptiShade ファイルは古いままです",
+    "After you play, press Update for this game in OptiShade's Library.": "プレイ後に、OptiShade の「ライブラリ」でこのゲームの「アップデート」を押してください。",
+    "OptiMFG follows the game (RTX 20/30)": "OptiMFG はゲームに従います（RTX 20/30）",
+    "The game didn't take this multiplier, so its own setting is in use.": "ゲームがこの倍率を受け付けなかったため、ゲーム本体の設定が使われています。",
+    "The multiplier you picked applies the next time you start the game. Until then it's %dx.": "選んだ倍率は次回ゲームを起動したときに適用されます。それまでは %dx です。"
   }
 }

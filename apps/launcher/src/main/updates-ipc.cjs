@@ -3,7 +3,8 @@
 // Updates: OptiShade's own updates (installed in place, see @optishade/app-update),
 // add-on updates from their authors' GitHub releases, and games whose parts are older than
 // this OptiShade's. Looked for once when the launcher opens (Settings turns that off) and
-// when the user presses Check; never in the background and never from a game. The renderer never sends a
+// when the user presses Check; never in the background. The in-game menu looks by itself once each time a game starts,
+// with the same setting (it reads the note in in-game-info.cjs), and only tells. The renderer never sends a
 // path: update files are picked in Windows' own dialog here, and the install folder is
 // where this OptiShade.exe runs from.
 
@@ -16,7 +17,7 @@ const { t } = require('@optishade/i18n');
 // A launcher opened again soon doesn't ask again.
 const RECHECK_MS = 3 * 60 * 60 * 1000;
 
-function registerUpdatesHandlers({ updateStateFile, dataRoot, settings, language, gamesBehind, library, requireTrustedRenderer }) {
+function registerUpdatesHandlers({ updateStateFile, dataRoot, settings, language, gamesBehind, library, forGames = null, requireTrustedRenderer }) {
   const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
   const installDir = path.dirname(process.execPath);
   const workDir = path.join(dataRoot, 'updates');
@@ -116,6 +117,7 @@ function registerUpdatesHandlers({ updateStateFile, dataRoot, settings, language
 
   // Once, when the launcher's window has opened.
   handle('updates:check-on-open', async () => {
+    void forGames?.refresh();
     if ((await settings.read()).checkUpdates && !openChecked) {
       openChecked = true;
       await check({ onlyIfOld: true }).catch(() => {});
@@ -133,6 +135,7 @@ function registerUpdatesHandlers({ updateStateFile, dataRoot, settings, language
     if (typeof change.language === 'string' && language && change.language !== language.current()) await language.change(change.language);
     const before = await settings.read();
     const next = await settings.write({ checkUpdates: change.checkUpdates, neuralAtStart: change.neuralAtStart, componentsAfterUpdate: change.componentsAfterUpdate });
+    if (next.checkUpdates !== before.checkUpdates) await forGames?.refresh();
     // "Start with neural rendering on" changed here: every game OptiShade is in takes it (a running one is left alone).
     let skipped = [];
     if (typeof change.neuralAtStart === 'boolean' && change.neuralAtStart !== before.neuralAtStart && library?.setNeuralAtStart) {

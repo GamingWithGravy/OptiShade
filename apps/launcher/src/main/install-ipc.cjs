@@ -314,7 +314,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     const elsewhere = simAddons ? await elsewhereMod.addonsElsewhere({ exeDir, receipt, latest: Object.fromEntries(await Promise.all(['glassFix', 'atmosphere', 'toneMapper'].map(async (id) => [id, (await addonUpdates.releasesFor(id, updateStateFile || ''))[0].version]))) }) : {};
     const atmosphereBeside = simAddons && !game.plan.sharedEffects && !useAtmosphere && !(atmo.problem && had('atmosphere-mod')) ? await elsewhereMod.atmosphereOwnSettings(exeDir) : null;
     const elsewhereText = (id) => (elsewhere[id] ? elsewhereMod.describeElsewhere(id, elsewhere[id], { runtime: imageEffects || Boolean(game.plan.toneMapper), shared: Boolean(game.plan.sharedEffects), planned: true }) : null);
-    const files = buildFileSet(game.plan, { runtimesDir, fetchedPacksDir, framegenPath: mfg.path, cockpitAddonPath: cockpit.path, atmosphere: atmosphereSpec, atmosphereBeside, dlss5Path: keptDlss5?.path || null, neural: neuralSpec, upscalerFiles, fetchedRuntimesDir, effectsLibraryDir: libraryDir, ownAddons: gameAddons, nvidiaDir: nvidiaRuntime.nvidiaFolder(fetchedRuntimesDir), nvidiaOwn: dlssFiles, components: { neuralFeed: useNeuralFeed && useDlss5, nvidia: useNvidia, nvidiaStreamline: !foreignStreamline, dlss5: useDlss5, optimfg: useMfg, imageEffects, effectPacks: chosenPacks, includedLooks: chosenLooks, startLook, activeFile: startLook ? null : backOn, glassFix: useCockpit, atmosphere: useAtmosphere, xplane: wantXplane, headset: wantHeadset } });
+    const files = buildFileSet(game.plan, { gameMark: game.installKey, runtimesDir, fetchedPacksDir, framegenPath: mfg.path, cockpitAddonPath: cockpit.path, atmosphere: atmosphereSpec, atmosphereBeside, dlss5Path: keptDlss5?.path || null, neural: neuralSpec, upscalerFiles, fetchedRuntimesDir, effectsLibraryDir: libraryDir, ownAddons: gameAddons, nvidiaDir: nvidiaRuntime.nvidiaFolder(fetchedRuntimesDir), nvidiaOwn: dlssFiles, components: { neuralFeed: useNeuralFeed && useDlss5, nvidia: useNvidia, nvidiaStreamline: !foreignStreamline, dlss5: useDlss5, optimfg: useMfg, imageEffects, effectPacks: chosenPacks, includedLooks: chosenLooks, startLook, activeFile: startLook ? null : backOn, glassFix: useCockpit, atmosphere: useAtmosphere, xplane: wantXplane, headset: wantHeadset } });
     // AtmosphereMod that can't be downloaded now stays as the game has it.
     if (atmo.problem && had('atmosphere-mod')) files.push(...receipt.files.filter((file) => file.role === 'atmosphere-mod').map((file) => ({ ...file, carried: true })));
     // The single-file tone mapper stays while the full release that takes its place can't go in.
@@ -483,8 +483,10 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
   async function guarded(task) {
     if (busy) throw new Error(t('OptiShade is still busy with another task. Wait for it to finish.'));
     busy = true;
-    try { return await task(); } finally { busy = false; }
+    try { return await task(); } finally { busy = false; changed(); }
   }
+  // Told after every task that may have changed a game's files.
+  let changed = () => {};
 
   handle('install:review', async (payload) => ({ review: (await review(payload)).review }));
 
@@ -671,7 +673,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
         const have = await addonUpdates.installedVersion(id, file.sha256, { stateFile: updateStateFile, fetchedRuntimesDir });
         if (have && addonUpdates.compareVersions(releases[0].version, have) > 0) parts.push(`${name} ${releases[0].version}`);
       }
-      if (parts.length && settled.get(game.id) !== parts.join('|')) out.push({ id: game.id, name: game.name, parts });
+      if (parts.length && settled.get(game.id) !== parts.join('|')) out.push({ id: game.id, installKey: game.installKey, name: game.name, parts });
     }
     return out;
   }
@@ -1343,7 +1345,7 @@ function registerInstallHandlers({ installer, older = null, nvidia = null, runti
     return {};
   });
 
-  return { installer, guarded, gamesBehind, isBusy: () => busy };
+  return { installer, guarded, gamesBehind, onChanged: (listener) => { changed = listener; }, isBusy: () => busy };
 }
 
 module.exports = { registerInstallHandlers };

@@ -813,6 +813,13 @@ static const Text TEXT_de[] = {
 	{ "recorded", "aufgezeichnet" },
 	{ "yes", "ja" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "Eine andere Effekt-Mod (%s) ist vor Image Effects gestartet, und nur eine kann laufen. Deshalb sind deine Looks aus. Schlie\303\237 das Spiel, \303\266ffne es in der Bibliothek des Launchers und dr\303\274ck auf \342\200\236beiseitelegen\342\200\234." },
+	{ "OptiShade %s is available", "OptiShade %s ist verf\303\274gbar" },
+	{ "Open OptiShade after you play to update.", "\303\226ffne OptiShade nach dem Spielen, um zu aktualisieren." },
+	{ "This game still has older OptiShade files", "Dieses Spiel hat noch \303\244ltere OptiShade-Dateien" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "Dr\303\274ck nach dem Spielen in der OptiShade-Bibliothek bei diesem Spiel auf \342\200\236Aktualisieren\342\200\234." },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG folgt dem Spiel (RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "Das Spiel hat diesen Multiplikator nicht angenommen, daher gilt seine eigene Einstellung." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "Der gew\303\244hlte Multiplikator gilt ab dem n\303\244chsten Spielstart. Bis dahin sind es %dx." },
 };
 
 static const Plural PLURAL_de[] = {
@@ -1634,6 +1641,13 @@ static const Text TEXT_fr[] = {
 	{ "recorded", "enregistr\303\251" },
 	{ "yes", "oui" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "Un autre mod d'effets (%s) a d\303\251marr\303\251 avant les Effets d'image, et un seul peut fonctionner : vos looks sont donc d\303\251sactiv\303\251s. Fermez le jeu, ouvrez-le dans la Biblioth\303\250que du lanceur et appuyez sur Mettre de c\303\264t\303\251." },
+	{ "OptiShade %s is available", "OptiShade %s est disponible" },
+	{ "Open OptiShade after you play to update.", "Ouvrez OptiShade apr\303\250s avoir jou\303\251 pour mettre \303\240 jour." },
+	{ "This game still has older OptiShade files", "Ce jeu a encore d'anciens fichiers OptiShade" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "Apr\303\250s avoir jou\303\251, appuyez sur Mettre \303\240 jour pour ce jeu dans la Biblioth\303\250que d'OptiShade." },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG suit le jeu (RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "Le jeu n'a pas accept\303\251 ce multiplicateur, son propre r\303\251glage est donc utilis\303\251." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "Le multiplicateur choisi s'applique au prochain lancement du jeu. D'ici l\303\240, c'est %dx." },
 };
 
 static const Plural PLURAL_fr[] = {
@@ -2455,6 +2469,13 @@ static const Text TEXT_es[] = {
 	{ "recorded", "registrado" },
 	{ "yes", "s\303\255" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "Otro mod de efectos (%s) se inici\303\263 antes que Efectos de imagen, y solo puede funcionar uno, as\303\255 que tus estilos est\303\241n desactivados. Cierra el juego, \303\241brelo en la Biblioteca del launcher y pulsa Apartar." },
+	{ "OptiShade %s is available", "OptiShade %s est\303\241 disponible" },
+	{ "Open OptiShade after you play to update.", "Abre OptiShade despu\303\251s de jugar para actualizar." },
+	{ "This game still has older OptiShade files", "Este juego a\303\272n tiene archivos antiguos de OptiShade" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "Despu\303\251s de jugar, pulsa Actualizar para este juego en la Biblioteca de OptiShade." },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG sigue al juego (RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "El juego no acept\303\263 este multiplicador, as\303\255 que se usa su propio ajuste." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "El multiplicador elegido se aplica la pr\303\263xima vez que inicies el juego. Hasta entonces es %dx." },
 };
 
 static const Plural PLURAL_es[] = {
@@ -3276,6 +3297,13 @@ static const Text TEXT_pt_BR[] = {
 	{ "recorded", "registrado" },
 	{ "yes", "sim" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "Outro mod de efeitos (%s) iniciou antes dos Efeitos de Imagem, e s\303\263 um pode funcionar, ent\303\243o seus visuais est\303\243o desativados. Feche o jogo, abra-o na Biblioteca do launcher e pressione P\303\264r de lado." },
+	{ "OptiShade %s is available", "O OptiShade %s est\303\241 dispon\303\255vel" },
+	{ "Open OptiShade after you play to update.", "Abra o OptiShade depois de jogar para atualizar." },
+	{ "This game still has older OptiShade files", "Este jogo ainda tem arquivos antigos do OptiShade" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "Depois de jogar, pressione Atualizar para este jogo na Biblioteca do OptiShade." },
+	{ "OptiMFG follows the game (RTX 20/30)", "O OptiMFG segue o jogo (RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "O jogo n\303\243o aceitou este multiplicador, ent\303\243o a configura\303\247\303\243o dele est\303\241 em uso." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "O multiplicador escolhido vale na pr\303\263xima vez que voc\303\252 iniciar o jogo. At\303\251 l\303\241, \303\251 %dx." },
 };
 
 static const Plural PLURAL_pt_BR[] = {
@@ -4097,6 +4125,13 @@ static const Text TEXT_pt_PT[] = {
 	{ "recorded", "registado" },
 	{ "yes", "sim" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "Outro mod de efeitos (%s) iniciou antes dos Efeitos de Imagem, e s\303\263 um pode funcionar, por isso os seus visuais est\303\243o desligados. Feche o jogo, abra-o na Biblioteca do launcher e prima P\303\264r de lado." },
+	{ "OptiShade %s is available", "O OptiShade %s est\303\241 dispon\303\255vel" },
+	{ "Open OptiShade after you play to update.", "Abra o OptiShade depois de jogar para atualizar." },
+	{ "This game still has older OptiShade files", "Este jogo ainda tem ficheiros antigos do OptiShade" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "Depois de jogar, carregue em Atualizar para este jogo na Biblioteca do OptiShade." },
+	{ "OptiMFG follows the game (RTX 20/30)", "O OptiMFG segue o jogo (RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "O jogo n\303\243o aceitou este multiplicador, por isso est\303\241 em uso a defini\303\247\303\243o dele." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "O multiplicador escolhido aplica-se da pr\303\263xima vez que iniciar o jogo. At\303\251 l\303\241, \303\251 %dx." },
 };
 
 static const Plural PLURAL_pt_PT[] = {
@@ -4918,6 +4953,13 @@ static const Text TEXT_it[] = {
 	{ "recorded", "registrato" },
 	{ "yes", "s\303\254" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "Un'altra mod di effetti (%s) si \303\250 avviata prima di Effetti immagine, e ne pu\303\262 funzionare solo una, quindi i tuoi look sono disattivati. Chiudi il gioco, aprilo nella Libreria del launcher e premi Metti da parte." },
+	{ "OptiShade %s is available", "OptiShade %s \303\250 disponibile" },
+	{ "Open OptiShade after you play to update.", "Apri OptiShade dopo aver giocato per aggiornare." },
+	{ "This game still has older OptiShade files", "Questo gioco ha ancora file OptiShade meno recenti" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "Dopo aver giocato, premi Aggiorna per questo gioco nella Libreria di OptiShade." },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG segue il gioco (RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "Il gioco non ha accettato questo moltiplicatore, quindi si usa la sua impostazione." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "Il moltiplicatore scelto si applica al prossimo avvio del gioco. Fino ad allora \303\250 %dx." },
 };
 
 static const Plural PLURAL_it[] = {
@@ -5739,6 +5781,13 @@ static const Text TEXT_pl[] = {
 	{ "recorded", "zapisano" },
 	{ "yes", "tak" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "Inny mod efekt\303\263w (%s) uruchomi\305\202 si\304\231 przed Efektami obrazu, a dzia\305\202a\304\207 mo\305\274e tylko jeden, wi\304\231c Twoje style s\304\205 wy\305\202\304\205czone. Zamknij gr\304\231, otw\303\263rz j\304\205 w Bibliotece launchera i naci\305\233nij Od\305\202\303\263\305\274 na bok." },
+	{ "OptiShade %s is available", "Dost\304\231pne jest OptiShade %s" },
+	{ "Open OptiShade after you play to update.", "Po grze otw\303\263rz OptiShade, aby zaktualizowa\304\207." },
+	{ "This game still has older OptiShade files", "Ta gra ma jeszcze starsze pliki OptiShade" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "Po grze naci\305\233nij Zaktualizuj przy tej grze w Bibliotece OptiShade." },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG dzia\305\202a jak w grze (RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "Gra nie przyj\304\231\305\202a tego mno\305\274nika, wi\304\231c dzia\305\202a jej w\305\202asne ustawienie." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "Wybrany mno\305\274nik zadzia\305\202a przy nast\304\231pnym uruchomieniu gry. Do tego czasu jest %dx." },
 };
 
 static const Plural PLURAL_pl[] = {
@@ -6560,6 +6609,13 @@ static const Text TEXT_nl[] = {
 	{ "recorded", "vastgelegd" },
 	{ "yes", "ja" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "Een andere effectenmod (%s) startte v\303\263\303\263r Beeldeffecten, en er kan er maar \303\251\303\251n draaien, dus je looks staan uit. Sluit de game, open hem in de Bibliotheek van de launcher en druk op apart zetten." },
+	{ "OptiShade %s is available", "OptiShade %s is beschikbaar" },
+	{ "Open OptiShade after you play to update.", "Open OptiShade na het spelen om bij te werken." },
+	{ "This game still has older OptiShade files", "Deze game heeft nog oudere OptiShade-bestanden" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "Druk na het spelen in de Bibliotheek van OptiShade bij deze game op Bijwerken." },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG volgt de game (RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "De game nam deze vermenigvuldiger niet over, dus de eigen instelling van de game geldt." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "De gekozen vermenigvuldiger geldt vanaf de volgende start van de game. Tot dan is het %dx." },
 };
 
 static const Plural PLURAL_nl[] = {
@@ -7381,6 +7437,13 @@ static const Text TEXT_ru[] = {
 	{ "recorded", "\320\267\320\260\320\277\320\270\321\201\320\260\320\275\321\213" },
 	{ "yes", "\320\264\320\260" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "\320\224\321\200\321\203\320\263\320\276\320\271 \320\274\320\276\320\264 \321\215\321\204\321\204\320\265\320\272\321\202\320\276\320\262 (%s) \320\267\320\260\320\277\321\203\321\201\321\202\320\270\320\273\321\201\321\217 \321\200\320\260\320\275\321\214\321\210\320\265 \302\253\320\255\321\204\321\204\320\265\320\272\321\202\320\276\320\262 \320\270\320\267\320\276\320\261\321\200\320\260\320\266\320\265\320\275\320\270\321\217\302\273, \320\260 \321\200\320\260\320\261\320\276\321\202\320\260\321\202\321\214 \320\274\320\276\320\266\320\265\321\202 \321\202\320\276\320\273\321\214\320\272\320\276 \320\276\320\264\320\270\320\275, \320\277\320\276\321\215\321\202\320\276\320\274\321\203 \320\262\320\260\321\210\320\270 \321\201\321\202\320\270\320\273\320\270 \320\262\321\213\320\272\320\273\321\216\321\207\320\265\320\275\321\213. \320\227\320\260\320\272\321\200\320\276\320\271\321\202\320\265 \320\270\320\263\321\200\321\203, \320\276\321\202\320\272\321\200\320\276\320\271\321\202\320\265 \320\265\321\221 \320\262 \320\221\320\270\320\261\320\273\320\270\320\276\321\202\320\265\320\272\320\265 \320\273\320\260\321\203\320\275\321\207\320\265\321\200\320\260 \320\270 \320\275\320\260\320\266\320\274\320\270\321\202\320\265 \302\253\320\236\321\202\320\273\320\276\320\266\320\270\321\202\321\214\302\273." },
+	{ "OptiShade %s is available", "\320\224\320\276\321\201\321\202\321\203\320\277\320\275\320\260 \320\262\320\265\321\200\321\201\320\270\321\217 OptiShade %s" },
+	{ "Open OptiShade after you play to update.", "\320\247\321\202\320\276\320\261\321\213 \320\276\320\261\320\275\320\276\320\262\320\270\321\202\321\214, \320\276\321\202\320\272\321\200\320\276\320\271\321\202\320\265 OptiShade \320\277\320\276\321\201\320\273\320\265 \320\270\320\263\321\200\321\213." },
+	{ "This game still has older OptiShade files", "\320\222 \321\215\321\202\320\276\320\271 \320\270\320\263\321\200\320\265 \320\265\321\211\321\221 \321\201\321\202\320\260\321\200\321\213\320\265 \321\204\320\260\320\271\320\273\321\213 OptiShade" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "\320\237\320\276\321\201\320\273\320\265 \320\270\320\263\321\200\321\213 \320\275\320\260\320\266\320\274\320\270\321\202\320\265 \302\253\320\236\320\261\320\275\320\276\320\262\320\270\321\202\321\214\302\273 \320\264\320\273\321\217 \321\215\321\202\320\276\320\271 \320\270\320\263\321\200\321\213 \320\275\320\260 \321\201\321\202\321\200\320\260\320\275\320\270\321\206\320\265 \302\253\320\221\320\270\320\261\320\273\320\270\320\276\321\202\320\265\320\272\320\260\302\273 \320\262 OptiShade." },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG \321\200\320\260\320\261\320\276\321\202\320\260\320\265\321\202 \320\272\320\260\320\272 \320\262 \320\270\320\263\321\200\320\265 (RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "\320\230\320\263\321\200\320\260 \320\275\320\265 \320\277\321\200\320\270\320\275\321\217\320\273\320\260 \321\215\321\202\320\276\321\202 \320\274\320\275\320\276\320\266\320\270\321\202\320\265\320\273\321\214, \320\277\320\276\321\215\321\202\320\276\320\274\321\203 \320\264\320\265\320\271\321\201\321\202\320\262\321\203\320\265\321\202 \320\265\321\221 \321\201\320\276\320\261\321\201\321\202\320\262\320\265\320\275\320\275\320\260\321\217 \320\275\320\260\321\201\321\202\321\200\320\276\320\271\320\272\320\260." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "\320\222\321\213\320\261\321\200\320\260\320\275\320\275\321\213\320\271 \320\274\320\275\320\276\320\266\320\270\321\202\320\265\320\273\321\214 \320\275\320\260\321\207\320\275\321\221\321\202 \320\264\320\265\320\271\321\201\321\202\320\262\320\276\320\262\320\260\321\202\321\214 \320\277\321\200\320\270 \321\201\320\273\320\265\320\264\321\203\321\216\321\211\320\265\320\274 \320\267\320\260\320\277\321\203\321\201\320\272\320\265 \320\270\320\263\321\200\321\213. \320\224\320\276 \321\215\321\202\320\276\320\263\320\276 \342\200\224 %dx." },
 };
 
 static const Plural PLURAL_ru[] = {
@@ -8202,6 +8265,13 @@ static const Text TEXT_tr[] = {
 	{ "recorded", "kaydedildi" },
 	{ "yes", "evet" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "Ba\305\237ka bir efekt modu (%s) G\303\266r\303\274nt\303\274 Efektleri'nden \303\266nce ba\305\237lad\304\261 ve yaln\304\261zca biri \303\247al\304\261\305\237abilir, bu y\303\274zden g\303\266r\303\274n\303\274mleriniz kapal\304\261. Oyunu kapat\304\261n, ba\305\237lat\304\261c\304\261n\304\261n K\303\274t\303\274phane sayfas\304\261nda a\303\247\304\261n ve Kenara al d\303\274\304\237mesine bas\304\261n." },
+	{ "OptiShade %s is available", "OptiShade %s haz\304\261r" },
+	{ "Open OptiShade after you play to update.", "G\303\274ncellemek i\303\247in oyundan sonra OptiShade'i a\303\247\304\261n." },
+	{ "This game still has older OptiShade files", "Bu oyunda h\303\242l\303\242 eski OptiShade dosyalar\304\261 var" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "Oyundan sonra OptiShade K\303\274t\303\274phane'sinde bu oyun i\303\247in G\303\274ncelle'ye bas\304\261n." },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG oyuna uyuyor (RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "Oyun bu \303\247arpan\304\261 kabul etmedi, bu y\303\274zden kendi ayar\304\261 kullan\304\261l\304\261yor." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "Se\303\247ti\304\237iniz \303\247arpan oyunu bir sonraki ba\305\237lat\304\261\305\237\304\261n\304\261zda ge\303\247erli olur. O zamana kadar %dx." },
 };
 
 static const Plural PLURAL_tr[] = {
@@ -9023,6 +9093,13 @@ static const Text TEXT_zh_CN[] = {
 	{ "recorded", "\345\267\262\350\256\260\345\275\225" },
 	{ "yes", "\346\230\257" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "\345\217\246\344\270\200\344\270\252\346\225\210\346\236\234\346\250\241\347\273\204\357\274\210%s\357\274\211\345\205\210\344\272\216\345\233\276\345\203\217\346\225\210\346\236\234\345\220\257\345\212\250\357\274\214\350\200\214\345\220\214\346\227\266\345\217\252\350\203\275\350\277\220\350\241\214\344\270\200\344\270\252\357\274\214\346\211\200\344\273\245\344\275\240\347\232\204\351\243\216\346\240\274\346\262\241\346\234\211\347\224\237\346\225\210\343\200\202\350\257\267\345\205\263\351\227\255\346\270\270\346\210\217\357\274\214\345\234\250\345\220\257\345\212\250\345\231\250\347\232\204\346\270\270\346\210\217\345\272\223\344\270\255\346\211\223\345\274\200\345\256\203\357\274\214\347\204\266\345\220\216\347\202\271\345\207\273\342\200\234\347\247\273\345\274\200\342\200\235\343\200\202" },
+	{ "OptiShade %s is available", "OptiShade %s \345\267\262\345\217\221\345\270\203" },
+	{ "Open OptiShade after you play to update.", "\346\270\270\346\210\217\347\273\223\346\235\237\345\220\216\346\211\223\345\274\200 OptiShade \345\215\263\345\217\257\346\233\264\346\226\260\343\200\202" },
+	{ "This game still has older OptiShade files", "\350\277\231\344\270\252\346\270\270\346\210\217\351\207\214\347\232\204 OptiShade \346\226\207\344\273\266\350\277\230\346\230\257\346\227\247\347\232\204" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "\346\270\270\346\210\217\347\273\223\346\235\237\345\220\216\357\274\214\345\234\250 OptiShade \347\232\204\342\200\234\346\270\270\346\210\217\345\272\223\342\200\235\344\270\255\344\270\272\350\277\231\344\270\252\346\270\270\346\210\217\347\202\271\345\207\273\342\200\234\346\233\264\346\226\260\342\200\235\343\200\202" },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG \350\267\237\351\232\217\346\270\270\346\210\217\357\274\210RTX 20/30\357\274\211" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "\346\270\270\346\210\217\346\262\241\346\234\211\346\216\245\345\217\227\350\277\231\344\270\252\345\200\215\346\225\260\357\274\214\345\233\240\346\255\244\344\275\277\347\224\250\346\270\270\346\210\217\350\207\252\345\267\261\347\232\204\350\256\276\347\275\256\343\200\202" },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "\344\275\240\351\200\211\346\213\251\347\232\204\345\200\215\346\225\260\345\260\206\345\234\250\344\270\213\346\254\241\345\220\257\345\212\250\346\270\270\346\210\217\346\227\266\347\224\237\346\225\210\343\200\202\345\234\250\346\255\244\344\271\213\345\211\215\344\270\272 %dx\343\200\202" },
 };
 
 static const Plural PLURAL_zh_CN[] = {
@@ -9844,6 +9921,13 @@ static const Text TEXT_ja[] = {
 	{ "recorded", "\350\250\230\351\214\262\343\201\202\343\202\212" },
 	{ "yes", "\343\201\257\343\201\204" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "\345\210\245\343\201\256\343\202\250\343\203\225\343\202\247\343\202\257\343\203\210 MOD (%s) \343\201\214\347\224\273\345\203\217\343\202\250\343\203\225\343\202\247\343\202\257\343\203\210\343\202\210\343\202\212\345\205\210\343\201\253\350\265\267\345\213\225\343\201\227\343\201\276\343\201\227\343\201\237\343\200\202\345\213\225\343\201\213\343\201\233\343\202\213\343\201\256\343\201\257 1 \343\201\244\343\201\240\343\201\221\343\201\252\343\201\256\343\201\247\343\200\201\343\203\253\343\203\203\343\202\257\343\201\257\343\202\252\343\203\225\343\201\247\343\201\231\343\200\202\343\202\262\343\203\274\343\203\240\343\202\222\351\226\211\343\201\230\343\200\201\343\203\251\343\203\263\343\203\201\343\203\243\343\203\274\343\201\256\343\200\214\343\203\251\343\202\244\343\203\226\343\203\251\343\203\252\343\200\215\343\201\247\343\201\223\343\201\256\343\202\262\343\203\274\343\203\240\343\202\222\351\226\213\343\201\204\343\201\246\343\200\214\351\200\200\351\201\277\343\200\215\343\202\222\346\212\274\343\201\227\343\201\246\343\201\217\343\201\240\343\201\225\343\201\204\343\200\202" },
+	{ "OptiShade %s is available", "OptiShade %s \343\202\222\345\210\251\347\224\250\343\201\247\343\201\215\343\201\276\343\201\231" },
+	{ "Open OptiShade after you play to update.", "\343\202\242\343\203\203\343\203\227\343\203\207\343\203\274\343\203\210\343\201\231\343\202\213\343\201\253\343\201\257\343\200\201\343\203\227\343\203\254\343\202\244\345\276\214\343\201\253 OptiShade \343\202\222\351\226\213\343\201\204\343\201\246\343\201\217\343\201\240\343\201\225\343\201\204\343\200\202" },
+	{ "This game still has older OptiShade files", "\343\201\223\343\201\256\343\202\262\343\203\274\343\203\240\343\201\256 OptiShade \343\203\225\343\202\241\343\202\244\343\203\253\343\201\257\345\217\244\343\201\204\343\201\276\343\201\276\343\201\247\343\201\231" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "\343\203\227\343\203\254\343\202\244\345\276\214\343\201\253\343\200\201OptiShade \343\201\256\343\200\214\343\203\251\343\202\244\343\203\226\343\203\251\343\203\252\343\200\215\343\201\247\343\201\223\343\201\256\343\202\262\343\203\274\343\203\240\343\201\256\343\200\214\343\202\242\343\203\203\343\203\227\343\203\207\343\203\274\343\203\210\343\200\215\343\202\222\346\212\274\343\201\227\343\201\246\343\201\217\343\201\240\343\201\225\343\201\204\343\200\202" },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG \343\201\257\343\202\262\343\203\274\343\203\240\343\201\253\345\276\223\343\201\204\343\201\276\343\201\231\357\274\210RTX 20/30\357\274\211" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "\343\202\262\343\203\274\343\203\240\343\201\214\343\201\223\343\201\256\345\200\215\347\216\207\343\202\222\345\217\227\343\201\221\344\273\230\343\201\221\343\201\252\343\201\213\343\201\243\343\201\237\343\201\237\343\202\201\343\200\201\343\202\262\343\203\274\343\203\240\346\234\254\344\275\223\343\201\256\350\250\255\345\256\232\343\201\214\344\275\277\343\202\217\343\202\214\343\201\246\343\201\204\343\201\276\343\201\231\343\200\202" },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "\351\201\270\343\202\223\343\201\240\345\200\215\347\216\207\343\201\257\346\254\241\345\233\236\343\202\262\343\203\274\343\203\240\343\202\222\350\265\267\345\213\225\343\201\227\343\201\237\343\201\250\343\201\215\343\201\253\351\201\251\347\224\250\343\201\225\343\202\214\343\201\276\343\201\231\343\200\202\343\201\235\343\202\214\343\201\276\343\201\247\343\201\257 %dx \343\201\247\343\201\231\343\200\202" },
 };
 
 static const Plural PLURAL_ja[] = {
@@ -10665,6 +10749,13 @@ static const Text TEXT_ko[] = {
 	{ "recorded", "\352\270\260\353\241\235\353\220\250" },
 	{ "yes", "\354\230\210" },
 	{ "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.", "\353\213\244\353\245\270 \355\232\250\352\263\274 \353\252\250\353\223\234(%s)\352\260\200 \354\235\264\353\257\270\354\247\200 \355\232\250\352\263\274\353\263\264\353\213\244 \353\250\274\354\240\200 \354\213\234\354\236\221\353\220\220\354\226\264\354\232\224. \355\225\230\353\202\230\353\247\214 \354\213\244\355\226\211\353\220\240 \354\210\230 \354\236\210\354\226\264\354\204\234 \353\243\251\354\235\264 \352\272\274\354\240\270 \354\236\210\354\226\264\354\232\224. \352\262\214\354\236\204\354\235\204 \353\213\253\352\263\240 \353\237\260\354\262\230\354\235\230 \353\235\274\354\235\264\353\270\214\353\237\254\353\246\254\354\227\220\354\204\234 \354\235\264 \352\262\214\354\236\204\354\235\204 \354\227\260 \353\222\244 '\353\224\260\353\241\234 \353\263\264\352\264\200'\354\235\204 \353\210\204\353\245\264\354\204\270\354\232\224." },
+	{ "OptiShade %s is available", "OptiShade %s \353\262\204\354\240\204\354\235\264 \353\202\230\354\231\224\354\226\264\354\232\224" },
+	{ "Open OptiShade after you play to update.", "\354\227\205\353\215\260\354\235\264\355\212\270\355\225\230\353\240\244\353\251\264 \352\262\214\354\236\204\354\235\204 \353\247\210\354\271\234 \353\222\244 OptiShade\353\245\274 \354\227\254\354\204\270\354\232\224." },
+	{ "This game still has older OptiShade files", "\354\235\264 \352\262\214\354\236\204\354\227\220\353\212\224 \354\225\204\354\247\201 \354\235\264\354\240\204 OptiShade \355\214\214\354\235\274\354\235\264 \354\236\210\354\226\264\354\232\224" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "\352\262\214\354\236\204\354\235\204 \353\247\210\354\271\234 \353\222\244 OptiShade \353\235\274\354\235\264\353\270\214\353\237\254\353\246\254\354\227\220\354\204\234 \354\235\264 \352\262\214\354\236\204\354\235\230 \354\227\205\353\215\260\354\235\264\355\212\270\353\245\274 \353\210\204\353\245\264\354\204\270\354\232\224." },
+	{ "OptiMFG follows the game (RTX 20/30)", "OptiMFG\352\260\200 \352\262\214\354\236\204\354\235\204 \353\224\260\353\246\204(RTX 20/30)" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "\352\262\214\354\236\204\354\235\264 \354\235\264 \353\260\260\354\210\230\353\245\274 \353\260\233\354\225\204\353\223\244\354\235\264\354\247\200 \354\225\212\354\225\204 \352\262\214\354\236\204 \354\236\220\354\262\264 \354\204\244\354\240\225\354\235\204 \354\202\254\354\232\251\355\225\251\353\213\210\353\213\244." },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "\354\204\240\355\203\235\355\225\234 \353\260\260\354\210\230\353\212\224 \353\213\244\354\235\214\354\227\220 \352\262\214\354\236\204\354\235\204 \354\213\234\354\236\221\355\225\240 \353\225\214 \354\240\201\354\232\251\353\220\251\353\213\210\353\213\244. \352\267\270\353\225\214\352\271\214\354\247\200\353\212\224 %dx\354\236\205\353\213\210\353\213\244." },
 };
 
 static const Plural PLURAL_ko[] = {
@@ -10733,6 +10824,7 @@ static const Text TEXT_qps[] = {
 	{ "Adjust", "[\303\201dj\303\274st\302\267\302\267\302\267]" },
 	{ "Adjust OptiMFG automatically", "[\303\201dj\303\274st \303\226pt\303\255MFG \303\241\303\274t\303\266m\303\241t\303\255\303\247\303\241ll\303\275\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "Advanced", "[\303\201dv\303\241\303\261\303\247\303\251d\302\267\302\267\302\267\302\267]" },
+	{ "After you play, press Update for this game in OptiShade's Library.", "[\303\201ft\303\251r \303\275\303\266\303\274 pl\303\241\303\275, pr\303\251ss \303\234pd\303\241t\303\251 f\303\266r th\303\255s g\303\241m\303\251 \303\255\303\261 \303\226pt\303\255Sh\303\241d\303\251's L\303\255br\303\241r\303\275.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "All", "[\303\201ll\302\267\302\267]" },
 	{ "All looks", "[\303\201ll l\303\266\303\266ks\302\267\302\267\302\267\302\267]" },
 	{ "Allow smoothing above 50%", "[\303\201ll\303\266w sm\303\266\303\266th\303\255\303\261g \303\241b\303\266v\303\251 50%\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
@@ -11142,12 +11234,14 @@ static const Text TEXT_qps[] = {
 	{ "Open Keys", "[\303\226p\303\251\303\261 K\303\251\303\275s\302\267\302\267\302\267\302\267]" },
 	{ "Open Look editor", "[\303\226p\303\251\303\261 L\303\266\303\266k \303\251d\303\255t\303\266r\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "Open NR settings", "[\303\226p\303\251\303\261 \303\221R s\303\251tt\303\255\303\261gs\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
+	{ "Open OptiShade after you play to update.", "[\303\226p\303\251\303\261 \303\226pt\303\255Sh\303\241d\303\251 \303\241ft\303\251r \303\275\303\266\303\274 pl\303\241\303\275 t\303\266 \303\274pd\303\241t\303\251.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "Open log folder", "[\303\226p\303\251\303\261 l\303\266g f\303\266ld\303\251r\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "Opens and closes this menu.", "[\303\226p\303\251\303\261s \303\241\303\261d \303\247l\303\266s\303\251s th\303\255s m\303\251\303\261\303\274.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiMFG %ux (RTX 20/30)", "[\303\226pt\303\255MFG %ux (RTX 20/30)\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiMFG didn't start", "[\303\226pt\303\255MFG d\303\255d\303\261't st\303\241rt\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiMFG dynamic", "[\303\226pt\303\255MFG d\303\275\303\261\303\241m\303\255\303\247\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiMFG following the game", "[\303\226pt\303\255MFG f\303\266ll\303\266w\303\255\303\261g th\303\251 g\303\241m\303\251\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
+	{ "OptiMFG follows the game (RTX 20/30)", "[\303\226pt\303\255MFG f\303\266ll\303\266ws th\303\251 g\303\241m\303\251 (RTX 20/30)\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiMFG frame generation and upscaling.", "[\303\226pt\303\255MFG fr\303\241m\303\251 g\303\251\303\261\303\251r\303\241t\303\255\303\266\303\261 \303\241\303\261d \303\274ps\303\247\303\241l\303\255\303\261g.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiMFG isn't installed in this game", "[\303\226pt\303\255MFG \303\255s\303\261't \303\255\303\261st\303\241ll\303\251d \303\255\303\261 th\303\255s g\303\241m\303\251\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiMFG isn't installed in this game, so the game's own frame generation works as normal. To control it from here, add OptiMFG in the launcher: Library, pick the game, then Components.", "[\303\226pt\303\255MFG \303\255s\303\261't \303\255\303\261st\303\241ll\303\251d \303\255\303\261 th\303\255s g\303\241m\303\251, s\303\266 th\303\251 g\303\241m\303\251's \303\266w\303\261 fr\303\241m\303\251 g\303\251\303\261\303\251r\303\241t\303\255\303\266\303\261 w\303\266rks \303\241s \303\261\303\266rm\303\241l. T\303\266 \303\247\303\266\303\261tr\303\266l \303\255t fr\303\266m h\303\251r\303\251, \303\241dd \303\226pt\303\255MFG \303\255\303\261 th\303\251 l\303\241\303\274\303\261\303\247h\303\251r: L\303\255br\303\241r\303\275, p\303\255\303\247k th\303\251 g\303\241m\303\251, th\303\251\303\261 \303\207\303\266mp\303\266\303\261\303\251\303\261ts.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
@@ -11165,6 +11259,7 @@ static const Text TEXT_qps[] = {
 	{ "OptiMFG: fixed %ux", "[\303\226pt\303\255MFG: f\303\255x\303\251d %ux\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiMFG: following the game", "[\303\226pt\303\255MFG: f\303\266ll\303\266w\303\255\303\261g th\303\251 g\303\241m\303\251\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiShade", "[\303\226pt\303\255Sh\303\241d\303\251\302\267\302\267\302\267\302\267]" },
+	{ "OptiShade %s is available", "[\303\226pt\303\255Sh\303\241d\303\251 %s \303\255s \303\241v\303\241\303\255l\303\241bl\303\251\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiShade won't let two of its shortcuts share a key, but a game or another overlay might use it too. If something else reacts, pick a different key.", "[\303\226pt\303\255Sh\303\241d\303\251 w\303\266\303\261't l\303\251t tw\303\266 \303\266f \303\255ts sh\303\266rt\303\247\303\274ts sh\303\241r\303\251 \303\241 k\303\251\303\275, b\303\274t \303\241 g\303\241m\303\251 \303\266r \303\241\303\261\303\266th\303\251r \303\266v\303\251rl\303\241\303\275 m\303\255ght \303\274s\303\251 \303\255t t\303\266\303\266. \303\215f s\303\266m\303\251th\303\255\303\261g \303\251ls\303\251 r\303\251\303\241\303\247ts, p\303\255\303\247k \303\241 d\303\255ff\303\251r\303\251\303\261t k\303\251\303\275.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiShade's headset frames stay off while OFXR makes them. Your look and neural rendering still work.", "[\303\226pt\303\255Sh\303\241d\303\251's h\303\251\303\241ds\303\251t fr\303\241m\303\251s st\303\241\303\275 \303\266ff wh\303\255l\303\251 \303\226FXR m\303\241k\303\251s th\303\251m. \303\235\303\266\303\274r l\303\266\303\266k \303\241\303\261d \303\261\303\251\303\274r\303\241l r\303\251\303\261d\303\251r\303\255\303\261g st\303\255ll w\303\266rk.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "OptiShadePrefs.ini couldn't be written: %s. Check that the game's OptiShade folder isn't read-only.", "[\303\226pt\303\255Sh\303\241d\303\251Pr\303\251fs.\303\255\303\261\303\255 \303\247\303\266\303\274ld\303\261't b\303\251 wr\303\255tt\303\251\303\261: %s. \303\207h\303\251\303\247k th\303\241t th\303\251 g\303\241m\303\251's \303\226pt\303\255Sh\303\241d\303\251 f\303\266ld\303\251r \303\255s\303\261't r\303\251\303\241d-\303\266\303\261l\303\275.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
@@ -11331,6 +11426,7 @@ static const Text TEXT_qps[] = {
 	{ "The finished picture, once per game frame", "[Th\303\251 f\303\255\303\261\303\255sh\303\251d p\303\255\303\247t\303\274r\303\251, \303\266\303\261\303\247\303\251 p\303\251r g\303\241m\303\251 fr\303\241m\303\251\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "The frame rate can drop to the number below.", "[Th\303\251 fr\303\241m\303\251 r\303\241t\303\251 \303\247\303\241\303\261 dr\303\266p t\303\266 th\303\251 \303\261\303\274mb\303\251r b\303\251l\303\266w.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "The frame rate only", "[Th\303\251 fr\303\241m\303\251 r\303\241t\303\251 \303\266\303\261l\303\275\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
+	{ "The game didn't take this multiplier, so its own setting is in use.", "[Th\303\251 g\303\241m\303\251 d\303\255d\303\261't t\303\241k\303\251 th\303\255s m\303\274lt\303\255pl\303\255\303\251r, s\303\266 \303\255ts \303\266w\303\261 s\303\251tt\303\255\303\261g \303\255s \303\255\303\261 \303\274s\303\251.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "The game is running in DirectX 11, but DLSS Frame Generation needs DirectX 12. Switch the game to DirectX 12 in its graphics settings and restart it. OptiMFG will then use the multiplier you pick here.", "[Th\303\251 g\303\241m\303\251 \303\255s r\303\274\303\261\303\261\303\255\303\261g \303\255\303\261 D\303\255r\303\251\303\247tX 11, b\303\274t DLSS Fr\303\241m\303\251 G\303\251\303\261\303\251r\303\241t\303\255\303\266\303\261 \303\261\303\251\303\251ds D\303\255r\303\251\303\247tX 12. Sw\303\255t\303\247h th\303\251 g\303\241m\303\251 t\303\266 D\303\255r\303\251\303\247tX 12 \303\255\303\261 \303\255ts gr\303\241ph\303\255\303\247s s\303\251tt\303\255\303\261gs \303\241\303\261d r\303\251st\303\241rt \303\255t. \303\226pt\303\255MFG w\303\255ll th\303\251\303\261 \303\274s\303\251 th\303\251 m\303\274lt\303\255pl\303\255\303\251r \303\275\303\266\303\274 p\303\255\303\247k h\303\251r\303\251.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "The game is using more graphics memory than it has", "[Th\303\251 g\303\241m\303\251 \303\255s \303\274s\303\255\303\261g m\303\266r\303\251 gr\303\241ph\303\255\303\247s m\303\251m\303\266r\303\275 th\303\241\303\261 \303\255t h\303\241s\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "The game made only %.0f real frames a second at %dx, so motion felt slow and delayed. %dx leaves more real frames. You can pick another on the Performance page.", "[Th\303\251 g\303\241m\303\251 m\303\241d\303\251 \303\266\303\261l\303\275 %.0f r\303\251\303\241l fr\303\241m\303\251s \303\241 s\303\251\303\247\303\266\303\261d \303\241t %dx, s\303\266 m\303\266t\303\255\303\266\303\261 f\303\251lt sl\303\266w \303\241\303\261d d\303\251l\303\241\303\275\303\251d. %dx l\303\251\303\241v\303\251s m\303\266r\303\251 r\303\251\303\241l fr\303\241m\303\251s. \303\235\303\266\303\274 \303\247\303\241\303\261 p\303\255\303\247k \303\241\303\261\303\266th\303\251r \303\266\303\261 th\303\251 P\303\251rf\303\266rm\303\241\303\261\303\247\303\251 p\303\241g\303\251.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
@@ -11353,6 +11449,7 @@ static const Text TEXT_qps[] = {
 	{ "The model's own balance.", "[Th\303\251 m\303\266d\303\251l's \303\266w\303\261 b\303\241l\303\241\303\261\303\247\303\251.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "The model's resolution", "[Th\303\251 m\303\266d\303\251l's r\303\251s\303\266l\303\274t\303\255\303\266\303\261\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "The model, then frames", "[Th\303\251 m\303\266d\303\251l, th\303\251\303\261 fr\303\241m\303\251s\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
+	{ "The multiplier you picked applies the next time you start the game. Until then it's %dx.", "[Th\303\251 m\303\274lt\303\255pl\303\255\303\251r \303\275\303\266\303\274 p\303\255\303\247k\303\251d \303\241ppl\303\255\303\251s th\303\251 \303\261\303\251xt t\303\255m\303\251 \303\275\303\266\303\274 st\303\241rt th\303\251 g\303\241m\303\251. \303\234\303\261t\303\255l th\303\251\303\261 \303\255t's %dx.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "The neural rendering model (%s) isn't in this game. Close the game, then add the model in the launcher, under Components.", "[Th\303\251 \303\261\303\251\303\274r\303\241l r\303\251\303\261d\303\251r\303\255\303\261g m\303\266d\303\251l (%s) \303\255s\303\261't \303\255\303\261 th\303\255s g\303\241m\303\251. \303\207l\303\266s\303\251 th\303\251 g\303\241m\303\251, th\303\251\303\261 \303\241dd th\303\251 m\303\266d\303\251l \303\255\303\261 th\303\251 l\303\241\303\274\303\261\303\247h\303\251r, \303\274\303\261d\303\251r \303\207\303\266mp\303\266\303\261\303\251\303\261ts.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "The original on one side, neural rendering on the other", "[Th\303\251 \303\266r\303\255g\303\255\303\261\303\241l \303\266\303\261 \303\266\303\261\303\251 s\303\255d\303\251, \303\261\303\251\303\274r\303\241l r\303\251\303\261d\303\251r\303\255\303\261g \303\266\303\261 th\303\251 \303\266th\303\251r\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "The preset couldn't be saved. Check that the game's OptiShade folder isn't read-only.", "[Th\303\251 pr\303\251s\303\251t \303\247\303\266\303\274ld\303\261't b\303\251 s\303\241v\303\251d. \303\207h\303\251\303\247k th\303\241t th\303\251 g\303\241m\303\251's \303\226pt\303\255Sh\303\241d\303\251 f\303\266ld\303\251r \303\255s\303\261't r\303\251\303\241d-\303\266\303\261l\303\275.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
@@ -11369,6 +11466,7 @@ static const Text TEXT_qps[] = {
 	{ "This game has no DLSS Frame Generation, so frames are made from the upscaler's picture and motion. The HUD is part of that picture and may shimmer when it moves.", "[Th\303\255s g\303\241m\303\251 h\303\241s \303\261\303\266 DLSS Fr\303\241m\303\251 G\303\251\303\261\303\251r\303\241t\303\255\303\266\303\261, s\303\266 fr\303\241m\303\251s \303\241r\303\251 m\303\241d\303\251 fr\303\266m th\303\251 \303\274ps\303\247\303\241l\303\251r's p\303\255\303\247t\303\274r\303\251 \303\241\303\261d m\303\266t\303\255\303\266\303\261. Th\303\251 H\303\234D \303\255s p\303\241rt \303\266f th\303\241t p\303\255\303\247t\303\274r\303\251 \303\241\303\261d m\303\241\303\275 sh\303\255mm\303\251r wh\303\251\303\261 \303\255t m\303\266v\303\251s.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "This game has no DLSS. On smooths the picture before the model but uses a lot more power. Off is cooler and sharper.", "[Th\303\255s g\303\241m\303\251 h\303\241s \303\261\303\266 DLSS. \303\226\303\261 sm\303\266\303\266ths th\303\251 p\303\255\303\247t\303\274r\303\251 b\303\251f\303\266r\303\251 th\303\251 m\303\266d\303\251l b\303\274t \303\274s\303\251s \303\241 l\303\266t m\303\266r\303\251 p\303\266w\303\251r. \303\226ff \303\255s \303\247\303\266\303\266l\303\251r \303\241\303\261d sh\303\241rp\303\251r.\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "This game is SDR, so this isn't used", "[Th\303\255s g\303\241m\303\251 \303\255s SDR, s\303\266 th\303\255s \303\255s\303\261't \303\274s\303\251d\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
+	{ "This game still has older OptiShade files", "[Th\303\255s g\303\241m\303\251 st\303\255ll h\303\241s \303\266ld\303\251r \303\226pt\303\255Sh\303\241d\303\251 f\303\255l\303\251s\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "This menu and the FPS readout in the headset", "[Th\303\255s m\303\251\303\261\303\274 \303\241\303\261d th\303\251 FPS r\303\251\303\241d\303\266\303\274t \303\255\303\261 th\303\251 h\303\251\303\241ds\303\251t\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267\302\267]" },
 	{ "Top left", "[T\303\266p l\303\251ft\302\267\302\267\302\267\302\267]" },
 	{ "Top right", "[T\303\266p r\303\255ght\302\267\302\267\302\267\302\267]" },
@@ -11499,21 +11597,21 @@ static const Plural PLURAL_qps[] = {
 #endif
 
 const Language LANGUAGES[] = {
-	{ "de", TEXT_de, 809, PLURAL_de, 6 },
-	{ "fr", TEXT_fr, 809, PLURAL_fr, 6 },
-	{ "es", TEXT_es, 809, PLURAL_es, 6 },
-	{ "pt-BR", TEXT_pt_BR, 809, PLURAL_pt_BR, 6 },
-	{ "pt-PT", TEXT_pt_PT, 809, PLURAL_pt_PT, 6 },
-	{ "it", TEXT_it, 809, PLURAL_it, 6 },
-	{ "pl", TEXT_pl, 809, PLURAL_pl, 6 },
-	{ "nl", TEXT_nl, 809, PLURAL_nl, 6 },
-	{ "ru", TEXT_ru, 809, PLURAL_ru, 6 },
-	{ "tr", TEXT_tr, 809, PLURAL_tr, 6 },
-	{ "zh-CN", TEXT_zh_CN, 809, PLURAL_zh_CN, 6 },
-	{ "ja", TEXT_ja, 809, PLURAL_ja, 6 },
-	{ "ko", TEXT_ko, 809, PLURAL_ko, 6 },
+	{ "de", TEXT_de, 816, PLURAL_de, 6 },
+	{ "fr", TEXT_fr, 816, PLURAL_fr, 6 },
+	{ "es", TEXT_es, 816, PLURAL_es, 6 },
+	{ "pt-BR", TEXT_pt_BR, 816, PLURAL_pt_BR, 6 },
+	{ "pt-PT", TEXT_pt_PT, 816, PLURAL_pt_PT, 6 },
+	{ "it", TEXT_it, 816, PLURAL_it, 6 },
+	{ "pl", TEXT_pl, 816, PLURAL_pl, 6 },
+	{ "nl", TEXT_nl, 816, PLURAL_nl, 6 },
+	{ "ru", TEXT_ru, 816, PLURAL_ru, 6 },
+	{ "tr", TEXT_tr, 816, PLURAL_tr, 6 },
+	{ "zh-CN", TEXT_zh_CN, 816, PLURAL_zh_CN, 6 },
+	{ "ja", TEXT_ja, 816, PLURAL_ja, 6 },
+	{ "ko", TEXT_ko, 816, PLURAL_ko, 6 },
 #ifdef OPTISHADE_HARNESS
-	{ "qps", TEXT_qps, 809, PLURAL_qps, 6 },
+	{ "qps", TEXT_qps, 816, PLURAL_qps, 6 },
 #endif
 };
 const std::size_t LANGUAGE_COUNT = sizeof(LANGUAGES) / sizeof(LANGUAGES[0]);

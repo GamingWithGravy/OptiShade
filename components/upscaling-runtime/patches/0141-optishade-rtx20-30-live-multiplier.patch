@@ -1,0 +1,237 @@
+diff --git a/OptiScaler/Config.cpp b/OptiScaler/Config.cpp
+index a4574855..2756dd52 100644
+--- a/OptiScaler/Config.cpp
++++ b/OptiScaler/Config.cpp
+@@ -256,6 +256,9 @@ bool Config::Reload(std::filesystem::path iniPath)
+ 
+             FGDLSSGUseGamesReflexMarkers.set_from_config(readBool("DLSSG", "UseGamesReflexMarkers"));
+ 
++            FGGameFrames.set_from_config(readInt("DLSSG", "GameFrames")); // OptiShade
++            if (FGGameFrames.has_value() && (FGGameFrames.value() < 1 || FGGameFrames.value() > 5))
++                FGGameFrames.reset();
+             FGDLSSGOverrideInterpolationCount.set_from_config(readInt("DLSSG", "OverrideInterpolationCount"));
+             if (FGDLSSGOverrideInterpolationCount.has_value() &&
+                 (FGDLSSGOverrideInterpolationCount.value() < 0 || FGDLSSGOverrideInterpolationCount.value() > 6))
+@@ -1169,6 +1172,7 @@ bool Config::SaveIni(std::filesystem::path destination)
+                      GetIntValue(Instance()->FGDLSSGInterpolationCount.value_for_config()).c_str());
+         ini.SetValue("DLSSG", "UseGamesReflexMarkers",
+                      GetBoolValue(Instance()->FGDLSSGUseGamesReflexMarkers.value_for_config()).c_str());
++        ini.SetValue("DLSSG", "GameFrames", GetIntValue(Instance()->FGGameFrames.value_for_config()).c_str());
+         ini.SetValue("DLSSG", "OverrideInterpolationCount",
+                      GetIntValue(Instance()->FGDLSSGOverrideInterpolationCount.value_for_config()).c_str());
+         ini.SetValue("DLSSG", "FramerateTargetDMFG",
+diff --git a/OptiScaler/Config.h b/OptiScaler/Config.h
+index 7cb8f144..4bc34185 100644
+--- a/OptiScaler/Config.h
++++ b/OptiScaler/Config.h
+@@ -669,6 +669,7 @@ class Config
+     // OptiFG
+     CustomOptional<bool> FGEnabled { false };
+     CustomOptional<bool> FGVulkanPresent { false }; // OptiShade: frame generation in Vulkan games, through DX12
++    CustomOptional<int, NoDefault> FGGameFrames; // OptiShade: RTX 20 and 30: frames made for each of the game's own
+     CustomOptional<bool> XPlaneDepth { false };     // OptiShade: X-Plane 12's own depth and camera (misc/optishade_xplane.h)
+     CustomOptional<bool> XPlaneFeed { false };      // OptiShade: and use them
+     CustomOptional<bool> XPlaneJitter { false };    // OptiShade: X-Plane's own jitter for DLAA (stage 3)
+diff --git a/OptiScaler/hooks/Streamline_Hooks.cpp b/OptiScaler/hooks/Streamline_Hooks.cpp
+index e5ce296c..9186f9c4 100644
+--- a/OptiScaler/hooks/Streamline_Hooks.cpp
++++ b/OptiScaler/hooks/Streamline_Hooks.cpp
+@@ -1,6 +1,7 @@
+ #include <pch.h>
+ 
+ #include "Streamline_Hooks.h"
++#include <misc/optishade_game_frames.h>
+ #if defined(OPTISCALER_RTX40_MFG)
+ #include <framegen/dlssg/MfgUnlock.h>
+ #endif
+@@ -1285,7 +1286,55 @@ sl::Result StreamlineHooks::hkslDLSSGSetOptions(const sl::ViewportHandle& viewpo
+ 
+     state.dlssgLastSetMode = newOptions.mode;
+ 
+-    const auto result = o_slDLSSGSetOptions(viewport, newOptions);
++    // OptiShade: the multiplier picked in the menu, on RTX 20 and 30 (see misc/optishade_game_frames.h).
++    const unsigned int gameFrames = newOptions.numFramesToGenerate;
++    const bool ownFrames = newOptions.mode == sl::DLSSGMode::eOn && state.streamlineVersion >= feature_version { 2, 7, 1 } &&
++                           OptiShadeGameFrames::EngineLoaded();
++    if (ownFrames)
++    {
++        if (OptiShadeGameFrames::AskMaximum() && o_slDLSSGGetState)
++        {
++            sl::DLSSGState localState {};
++            sl::DLSSGOptions localOptions {};
++            if (o_slDLSSGGetState(viewport, localState, &localOptions) == sl::Result::eOk)
++                OptiShadeGameFrames::Maximum(localState.numFramesToGenerateMax);
++        }
++        OptiShadeGameFrames::seen = true;
++        newOptions.numFramesToGenerate =
++            OptiShadeGameFrames::Pick(Config::Instance()->FGGameFrames.value_or(0), gameFrames,
++                                      OptiShadeGameFrames::maximum, OptiShadeGameFrames::refused);
++    }
++
++    auto result = o_slDLSSGSetOptions(viewport, newOptions);
++
++    if (ownFrames)
++    {
++        const unsigned int sentFrames = newOptions.numFramesToGenerate;
++        const auto first = result;
++        // Not taken: the game's own number again. Where that one is taken the multiplier was the reason, and it stays
++        // out until another is picked; where it isn't either, the trouble is something else and the next call tries again.
++        if (result != sl::Result::eOk && sentFrames != gameFrames)
++        {
++            newOptions.numFramesToGenerate = gameFrames;
++            result = o_slDLSSGSetOptions(viewport, newOptions);
++            OptiShadeGameFrames::refused = result == sl::Result::eOk;
++        }
++        if (OptiShadeGameFrames::Changed(Config::Instance()->FGGameFrames.value_or(0), gameFrames, sentFrames,
++                                         static_cast<int>(first)))
++            LOG_WARN("OptiShade multiplier (RTX 20/30): menu {}x (0: as the game), game {}x, sent {}x, most {}x, answer {}",
++                     Config::Instance()->FGGameFrames.has_value() ? Config::Instance()->FGGameFrames.value() + 1 : 0,
++                     gameFrames + 1, sentFrames + 1, OptiShadeGameFrames::maximum.load() + 1, magic_enum::enum_name(first));
++    }
++    else if (newOptions.mode != sl::DLSSGMode::eOff && OptiShadeGameFrames::EngineLoaded())
++    {
++        // Said once for each reason: the multiplier can't be changed as this game runs.
++        static std::atomic<int> said { 0 };
++        const int why = newOptions.mode != sl::DLSSGMode::eOn ? 1 : 2;
++        if ((said.fetch_or(why) & why) == 0)
++            LOG_WARN("OptiShade multiplier (RTX 20/30): out of reach, mode {}, Streamline {}.{}.{} (2.7.1 needed)",
++                     magic_enum::enum_name(newOptions.mode), state.streamlineVersion.major,
++                     state.streamlineVersion.minor, state.streamlineVersion.patch);
++    }
+ 
+ #if defined(OPTISCALER_RTX40_MFG)
+     MfgUnlock::RecordSetOptions(requestedCount, newOptions.numFramesToGenerate, newOptions.mode != sl::DLSSGMode::eOff,
+@@ -1320,6 +1369,7 @@ sl::Result StreamlineHooks::hkslDLSSGGetState(const sl::ViewportHandle& viewport
+         if (originalStructVersion >= 2)
+         {
+             state.numFramesToGenerateMax = newState.numFramesToGenerateMax;
++            OptiShadeGameFrames::Maximum(newState.numFramesToGenerateMax); // OptiShade
+             state.bReserved4 = newState.bReserved4;
+             state.bIsVsyncSupportAvailable = newState.bIsVsyncSupportAvailable;
+         }
+@@ -1345,6 +1395,7 @@ sl::Result StreamlineHooks::hkslDLSSGGetState(const sl::ViewportHandle& viewport
+         result = o_slDLSSGGetState(viewport, state, options);
+         if (result != sl::Result::eOk)
+             return result;
++        OptiShadeGameFrames::Maximum(state.numFramesToGenerateMax); // OptiShade
+         State::Instance().dlssgGameDMFGSupported = state.bIsDynamicMFGSupported == sl::eTrue;
+ 
+ #if defined(OPTISCALER_RTX40_MFG)
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index ac949099..5814a1e2 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -19,6 +19,7 @@
+ #include <misc/optishade_memory_guard.h>
+ #include <misc/optishade_paths.h>
+ #include <misc/optishade_shown.h>
++#include <misc/optishade_game_frames.h>
+ #include <misc/optishade_model_size.h>
+ #include <misc/optishade_snapshot.h>
+ #include <misc/IdentifyGpu.h>
+@@ -352,6 +353,17 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+                    std::to_string((ownDlssgRoute() ? config->FGDLSSGInterpolationCount.value_or_default()
+                                                    : config->FGXeFGInterpolationCount.value_or_default()) +
+                                   1));
++    // RTX 20 and 30: the most the game's frame generation can go to as it runs (empty: it can't be changed now), and the
++    // multiplier picked here (0: the game's own).
++    if (k == "mfg.max")
++        return put(out, capacity, OptiShadeGameFrames::Live() ? std::to_string(OptiShadeGameFrames::maximum.load() + 1) : "");
++    if (k == "mfg.count")
++        return put(out, capacity,
++                   !OptiShadeGameFrames::EngineLoaded() ? ""
++                   : config->FGGameFrames.has_value()   ? std::to_string(config->FGGameFrames.value() + 1)
++                                                        : "0");
++    if (k == "mfg.refused")
++        return put(out, capacity, OptiShadeGameFrames::refused ? "1" : "0");
+     if (k == "fg.max")
+         return put(out, capacity, std::to_string(state.currentFG ? state.currentFG->GetMaxInterpolationCount() + 1 : 0));
+     if (k == "fg.active")
+@@ -587,6 +599,17 @@ int __cdecl controlSet(const char* key, const char* value)
+         if (i != 0)
+             State::Instance().fgChanged = true;
+     }
++    else if (k == "mfg.count" && OptiShadeGameFrames::EngineLoaded())
++    {
++        if (i < 2)
++            config->FGGameFrames.reset();
++        else
++            config->FGGameFrames = i > 6 ? 5 : i - 1;
++        OptiShadeGameFrames::refused = false;
++        // At once, for games that say it only when their own settings change.
++        if (OptiShadeGameFrames::Live())
++            StreamlineHooks::updateDlssgOptions();
++    }
+     else if (k == "fg.multiplier" && ownDlssgRoute())
+     {
+         // Taken at the next frame; no restart.
+diff --git a/OptiScaler/misc/optishade_game_frames.h b/OptiScaler/misc/optishade_game_frames.h
+new file mode 100644
+index 00000000..14c75b77
+--- /dev/null
++++ b/OptiScaler/misc/optishade_game_frames.h
+@@ -0,0 +1,64 @@
++#pragma once
++
++// OptiShade: the multiplier of the game's own frame generation on RTX 20 and 30, changed while the game runs. The engine
++// there reads its settings once, as the game starts, and that number is only the most it offers: the game says how many
++// frames it wants each time it sets its options, and the menu's choice takes that number's place.
++
++#include <algorithm>
++#include <atomic>
++#include <Windows.h>
++
++namespace OptiShadeGameFrames
++{
++inline std::atomic<unsigned int> maximum { 0 }; // frames made for each of the game's, as the engine says; 0: not known
++inline std::atomic_bool seen { false };         // the game has set its options with frame generation on
++inline std::atomic_bool refused { false };      // the last choice wasn't taken
++
++// What to ask for. wanted 0: nothing picked.
++inline unsigned int Pick(int wanted, unsigned int game, unsigned int most, bool notTaken)
++{
++    if (wanted < 1 || most == 0 || notTaken)
++        return game;
++    return (std::min)(static_cast<unsigned int>(wanted), most);
++}
++
++// Only with the RTX 20/30 engine in the game: other cards have OptiMFG's own control.
++inline bool EngineLoaded()
++{
++    static std::atomic_bool loaded { false };
++    if (!loaded && GetModuleHandleW(L"dlssg_sm86.asi") != nullptr)
++        loaded = true;
++    return loaded;
++}
++
++inline bool Live() { return EngineLoaded() && seen && maximum > 0; }
++
++inline void Maximum(unsigned int frames)
++{
++    if (frames >= 1 && frames <= 5)
++        maximum = frames;
++}
++
++// The engine can say 1 until its feature is made, and not every game asks again: asked here a few times, 2 seconds apart.
++inline bool AskMaximum()
++{
++    static std::atomic<int> left { 6 };
++    static std::atomic<ULONGLONG> next { 0 };
++    const auto now = GetTickCount64();
++    if (maximum > 1 || left <= 0 || now < next)
++        return false;
++    next = now + 2000;
++    --left;
++    return true;
++}
++
++// For the log: one line for each change, 60 at most.
++inline bool Changed(int wanted, unsigned int game, unsigned int sent, int answer)
++{
++    static std::atomic<unsigned long long> last { ~0ull };
++    static std::atomic<int> left { 60 };
++    const unsigned long long now = (static_cast<unsigned long long>(static_cast<unsigned int>(answer)) << 32) |
++                                   (maximum.load() << 24) | ((wanted & 0xFF) << 16) | ((game & 0xFF) << 8) | (sent & 0xFF);
++    return last.exchange(now) != now && left-- > 0;
++}
++} // namespace OptiShadeGameFrames

@@ -627,7 +627,6 @@
     "Each icon is a page. Point at one to see its name. The logo at the top always takes you back to {home}.": "Jedes Symbol ist eine Seite. Zeig darauf, um ihren Namen zu sehen. Das Logo oben bringt dich immer zurück zu {home}.",
     "Each pass runs on one frame in %d": "Jeder Durchlauf läuft auf einem von %d Frames",
     "Each step ticks off as it finishes. Keep the game closed until it's done. If a part can't be installed, you'll be told which one, and the rest still goes in.": "Jeder Schritt wird abgehakt, wenn er fertig ist. Lass das Spiel geschlossen, bis alles durch ist. Lässt sich ein Teil nicht installieren, erfährst du, welcher, und der Rest wird trotzdem installiert.",
-    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. Never in the background, never from a game.": "Jedes Mal, wenn der Launcher startet, sucht er einmal nach einem neuen OptiShade, Add-on-Updates und der neuesten Nachricht vom OptiShade-Team, die auf Start erscheint. Nie im Hintergrund, nie aus einem Spiel.",
     "Earlier versions": "Frühere Versionen",
     "Earlier versions…": "Frühere Versionen…",
     "Edit": "Bearbeiten",
@@ -3399,6 +3398,14 @@
     "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.": "Eine andere Effekt-Mod (%s) ist vor Image Effects gestartet, und nur eine kann laufen. Deshalb sind deine Looks aus. Schließ das Spiel, öffne es in der Bibliothek des Launchers und drück auf „beiseitelegen“.",
     "Off: {file} starts first": "Aus: {file} startet zuerst",
     "Another effects mod replaced {file}, the file OptiShade starts with. OptiShade stays off in this game until you set that mod aside.": "Eine andere Effekt-Mod hat {file} ersetzt, die Datei, mit der OptiShade startet. OptiShade bleibt in diesem Spiel aus, bis du diese Mod beiseitelegst.",
-    "OptiShade is off in this game": "OptiShade ist in diesem Spiel aus"
+    "OptiShade is off in this game": "OptiShade ist in diesem Spiel aus",
+    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. The in-game menu also checks once, a minute after a game starts, and only tells you: nothing is downloaded or changed while you play.": "Jedes Mal, wenn der Launcher startet, sucht er einmal nach einem neuen OptiShade, Add-on-Updates und der neuesten Nachricht vom OptiShade-Team, die auf Start erscheint. Auch das Menü im Spiel sucht einmal, eine Minute nach dem Spielstart, und sagt dir nur Bescheid: Während du spielst, wird nichts heruntergeladen oder geändert.",
+    "OptiShade %s is available": "OptiShade %s ist verfügbar",
+    "Open OptiShade after you play to update.": "Öffne OptiShade nach dem Spielen, um zu aktualisieren.",
+    "This game still has older OptiShade files": "Dieses Spiel hat noch ältere OptiShade-Dateien",
+    "After you play, press Update for this game in OptiShade's Library.": "Drück nach dem Spielen in der OptiShade-Bibliothek bei diesem Spiel auf „Aktualisieren“.",
+    "OptiMFG follows the game (RTX 20/30)": "OptiMFG folgt dem Spiel (RTX 20/30)",
+    "The game didn't take this multiplier, so its own setting is in use.": "Das Spiel hat diesen Multiplikator nicht angenommen, daher gilt seine eigene Einstellung.",
+    "The multiplier you picked applies the next time you start the game. Until then it's %dx.": "Der gewählte Multiplikator gilt ab dem nächsten Spielstart. Bis dahin sind es %dx."
   }
 }

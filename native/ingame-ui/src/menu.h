@@ -10,6 +10,7 @@
 #include "settings.h"
 #include "splash.h"
 #include "toast.h"
+#include "update_check.h"
 #include <string>
 #include <vector>
 
@@ -52,6 +53,9 @@ namespace optishade
 		// A look switch waiting on the unsaved-changes question.
 		std::filesystem::path pendingLook;
 		std::string pendingNotice;
+
+		// A newer OptiShade, or older OptiShade files in this game (Home names it).
+		updates::State updateFound;
 
 		// Shortcut being set in Settings: the key it will change, or null.
 		MenuKey *capturingKey = nullptr;
@@ -146,6 +150,7 @@ namespace optishade
 	// Frame generation made by Fusion Engine from the upscaler (XeSS): switched through its link.
 	bool xess_route(const FusionLink *link);
 	const char *mfg_summary(const MfgStatus &status, const FusionLink *link, int &tone);           // page_performance.cpp
+	unsigned int compat_multiplier(const MfgStatus &status, const FusionLink *link);                 // page_performance.cpp: RTX 20/30, 0: as the game
 	const char *headset_summary(Menu &menu, int &tone); // while VR runs, the headset's frames; else nullptr (page_performance.cpp)
 	void neural_look_picker(const FusionLink &link);                        // page_neural.cpp
 	std::string neural_summary(const FusionLink &link);                     // page_neural.cpp

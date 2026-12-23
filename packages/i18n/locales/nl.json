@@ -627,7 +627,6 @@
     "Each icon is a page. Point at one to see its name. The logo at the top always takes you back to {home}.": "Elk icoon is een pagina. Wijs er een aan om de naam te zien. Het logo bovenaan brengt je altijd terug naar {home}.",
     "Each pass runs on one frame in %d": "Elke pass draait op één op de %d frames",
     "Each step ticks off as it finishes. Keep the game closed until it's done. If a part can't be installed, you'll be told which one, and the rest still goes in.": "Elke stap wordt afgevinkt als hij klaar is. Houd de game dicht tot alles klaar is. Lukt een deel niet, dan hoor je welk, en de rest wordt toch geïnstalleerd.",
-    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. Never in the background, never from a game.": "Elke keer dat de launcher opent, zoekt hij één keer naar een nieuwe OptiShade, updates voor add-ons en het nieuwste bericht van het OptiShade-team, te zien op Home. Nooit op de achtergrond, nooit vanuit een game.",
     "Earlier versions": "Eerdere versies",
     "Earlier versions…": "Eerdere versies…",
     "Edit": "Bewerken",
@@ -3399,6 +3398,14 @@
     "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.": "Een andere effectenmod (%s) startte vóór Beeldeffecten, en er kan er maar één draaien, dus je looks staan uit. Sluit de game, open hem in de Bibliotheek van de launcher en druk op apart zetten.",
     "Off: {file} starts first": "Uit: {file} start eerst",
     "Another effects mod replaced {file}, the file OptiShade starts with. OptiShade stays off in this game until you set that mod aside.": "Een andere effectenmod heeft {file} vervangen, het bestand waarmee OptiShade start. OptiShade blijft uit in deze game tot je die mod apart zet.",
-    "OptiShade is off in this game": "OptiShade staat uit in deze game"
+    "OptiShade is off in this game": "OptiShade staat uit in deze game",
+    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. The in-game menu also checks once, a minute after a game starts, and only tells you: nothing is downloaded or changed while you play.": "Elke keer dat de launcher opent, zoekt hij één keer naar een nieuwe OptiShade, updates voor add-ons en het nieuwste bericht van het OptiShade-team, te zien op Home. Het menu in de game zoekt ook één keer, een minuut nadat een game start, en laat het je alleen weten: er wordt niets gedownload of gewijzigd terwijl je speelt.",
+    "OptiShade %s is available": "OptiShade %s is beschikbaar",
+    "Open OptiShade after you play to update.": "Open OptiShade na het spelen om bij te werken.",
+    "This game still has older OptiShade files": "Deze game heeft nog oudere OptiShade-bestanden",
+    "After you play, press Update for this game in OptiShade's Library.": "Druk na het spelen in de Bibliotheek van OptiShade bij deze game op Bijwerken.",
+    "OptiMFG follows the game (RTX 20/30)": "OptiMFG volgt de game (RTX 20/30)",
+    "The game didn't take this multiplier, so its own setting is in use.": "De game nam deze vermenigvuldiger niet over, dus de eigen instelling van de game geldt.",
+    "The multiplier you picked applies the next time you start the game. Until then it's %dx.": "De gekozen vermenigvuldiger geldt vanaf de volgende start van de game. Tot dan is het %dx."
   }
 }

@@ -41,8 +41,8 @@
     "%d FPS": {
       "where": [
         "native/ingame-ui/src/page_neural.cpp:637",
-        "native/ingame-ui/src/page_performance.cpp:795",
-        "native/ingame-ui/src/page_performance.cpp:809",
+        "native/ingame-ui/src/page_performance.cpp:884",
+        "native/ingame-ui/src/page_performance.cpp:898",
         "native/ingame-ui/src/perf_test.cpp:792"
       ],
       "inGame": true
@@ -73,13 +73,13 @@
     },
     "%d frames a second, screen at %d Hz": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:824"
+        "native/ingame-ui/src/page_performance.cpp:913"
       ],
       "inGame": true
     },
     "%d frames shown a second (%d from the game), screen at %d Hz": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:823"
+        "native/ingame-ui/src/page_performance.cpp:912"
       ],
       "inGame": true
     },
@@ -130,7 +130,7 @@
     "%s  to  %s": {
       "where": [
         "native/ingame-ui/src/page_neural.cpp:148",
-        "native/ingame-ui/src/page_performance.cpp:638"
+        "native/ingame-ui/src/page_performance.cpp:726"
       ],
       "inGame": true
     },
@@ -174,7 +174,7 @@
     },
     "%s wasn't written. Check that the Looks folder isn't read-only, then press Save look again.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1210"
+        "native/ingame-ui/src/menu.cpp:1252"
       ],
       "inGame": true
     },
@@ -198,7 +198,7 @@
     },
     "%ux (from the next game start)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:335"
+        "native/ingame-ui/src/page_performance.cpp:367"
       ],
       "inGame": true
     },
@@ -231,19 +231,19 @@
     },
     "1 is normal V-Sync. 2 and 3 hold the frame rate at a half or a third of your screen's refresh rate.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:858"
+        "native/ingame-ui/src/page_performance.cpp:947"
       ],
       "inGame": true
     },
     "1: every refresh": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:856"
+        "native/ingame-ui/src/page_performance.cpp:945"
       ],
       "inGame": true
     },
     "2: every second refresh": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:856"
+        "native/ingame-ui/src/page_performance.cpp:945"
       ],
       "inGame": true
     },
@@ -255,7 +255,7 @@
     },
     "3: every third refresh": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:856"
+        "native/ingame-ui/src/page_performance.cpp:945"
       ],
       "inGame": true
     },
@@ -594,7 +594,7 @@
     },
     "Add effect files to your library (for every game)": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1266"
+        "apps/launcher/src/main/install-ipc.cjs:1268"
       ],
       "app": true
     },
@@ -630,13 +630,13 @@
     },
     "Add looks to {game}": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1247"
+        "apps/launcher/src/main/install-ipc.cjs:1249"
       ],
       "app": true
     },
     "Add the neural rendering model in the launcher, under Components.": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:99"
+        "native/ingame-ui/src/page_home.cpp:109"
       ],
       "inGame": true
     },
@@ -700,7 +700,7 @@
     },
     "Add-ons": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:855",
+        "apps/launcher/src/main/install-ipc.cjs:857",
         "apps/launcher/src/renderer/demo-model.js:21",
         "apps/launcher/src/renderer/renderer.js:1283",
         "apps/launcher/src/renderer/renderer.js:1286"
@@ -802,7 +802,7 @@
     },
     "Adjust OptiMFG automatically": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:265"
+        "native/ingame-ui/src/page_performance.cpp:268"
       ],
       "inGame": true
     },
@@ -818,6 +818,13 @@
         "packages/troubleshooter-report/src/index.cjs:492"
       ],
       "app": true
+    },
+    "After you play, press Update for this game in OptiShade's Library.": {
+      "where": [
+        "native/ingame-ui/src/menu.cpp:740",
+        "native/ingame-ui/src/page_home.cpp:98"
+      ],
+      "inGame": true
     },
     "All": {
       "where": [
@@ -883,7 +890,7 @@
     },
     "Already compiled for this sim version": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:510"
+        "apps/launcher/src/main/install-ipc.cjs:512"
       ],
       "app": true
     },
@@ -1142,7 +1149,8 @@
     },
     "Applies the next time you start the game.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:329"
+        "native/ingame-ui/src/page_performance.cpp:361",
+        "native/ingame-ui/src/page_performance.cpp:405"
       ],
       "inGame": true
     },
@@ -1209,7 +1217,7 @@
     },
     "AtmosphereMod was chosen but isn't set up yet.": {
       "where": [
-        "packages/game-installer/src/file-set.cjs:467"
+        "packages/game-installer/src/file-set.cjs:469"
       ],
       "app": true
     },
@@ -1246,7 +1254,7 @@
     },
     "AutoFPS is running and limits the frame rate as well. Use one limit: turn this one off, or AutoFPS's Cap FPS. AutoFPS reads the frame rate best with RTSS running.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:832"
+        "native/ingame-ui/src/page_performance.cpp:921"
       ],
       "inGame": true
     },
@@ -1275,7 +1283,7 @@
     },
     "Available once frame generation has started.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:293"
+        "native/ingame-ui/src/page_performance.cpp:296"
       ],
       "inGame": true
     },
@@ -1557,7 +1565,7 @@
     },
     "Camera": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:875"
+        "native/ingame-ui/src/page_performance.cpp:964"
       ],
       "inGame": true
     },
@@ -1718,7 +1726,7 @@
     "Check": {
       "where": [
         "apps/launcher/src/renderer/overview-view.js:124",
-        "native/ingame-ui/src/page_performance.cpp:877"
+        "native/ingame-ui/src/page_performance.cpp:966"
       ],
       "app": true,
       "inGame": true
@@ -1771,7 +1779,7 @@
     },
     "Check for updates first.": {
       "where": [
-        "apps/launcher/src/main/updates-ipc.cjs:147"
+        "apps/launcher/src/main/updates-ipc.cjs:150"
       ],
       "app": true
     },
@@ -1789,7 +1797,7 @@
     },
     "Checked": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:834"
+        "apps/launcher/src/main/install-ipc.cjs:836"
       ],
       "app": true
     },
@@ -1857,7 +1865,7 @@
     },
     "Checking your effects library": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:548"
+        "apps/launcher/src/main/install-ipc.cjs:550"
       ],
       "app": true
     },
@@ -1963,7 +1971,7 @@
     },
     "Choose an OptiShade Setup or update file": {
       "where": [
-        "apps/launcher/src/main/updates-ipc.cjs:162"
+        "apps/launcher/src/main/updates-ipc.cjs:165"
       ],
       "app": true
     },
@@ -2055,26 +2063,26 @@
     },
     "Choose your DLSS 5 file ({file})": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1174"
+        "apps/launcher/src/main/install-ipc.cjs:1176"
       ],
       "app": true
     },
     "Choose your add-on files": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:854"
+        "apps/launcher/src/main/install-ipc.cjs:856"
       ],
       "app": true
     },
     "Choose your own DLSS files ({files})": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1159"
+        "apps/launcher/src/main/install-ipc.cjs:1161"
       ],
       "app": true
     },
     "Chosen": {
       "where": [
         "native/ingame-ui/src/page_neural.cpp:645",
-        "native/ingame-ui/src/page_performance.cpp:335"
+        "native/ingame-ui/src/page_performance.cpp:367"
       ],
       "inGame": true
     },
@@ -2224,7 +2232,7 @@
     },
     "Close OptiShade, right-click it and choose Run as administrator.": {
       "where": [
-        "apps/launcher/src/main/index.cjs:89"
+        "apps/launcher/src/main/index.cjs:90"
       ],
       "app": true
     },
@@ -2314,25 +2322,25 @@
     },
     "Close {game} before installing.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:527"
+        "apps/launcher/src/main/install-ipc.cjs:529"
       ],
       "app": true
     },
     "Close {game} before removing OptiShade.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:968"
+        "apps/launcher/src/main/install-ipc.cjs:970"
       ],
       "app": true
     },
     "Close {game} before repairing.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:948"
+        "apps/launcher/src/main/install-ipc.cjs:950"
       ],
       "app": true
     },
     "Close {game} first, then save your shortcuts.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1204"
+        "apps/launcher/src/main/install-ipc.cjs:1206"
       ],
       "app": true
     },
@@ -2498,7 +2506,8 @@
     },
     "Control": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:369"
+        "native/ingame-ui/src/page_performance.cpp:380",
+        "native/ingame-ui/src/page_performance.cpp:457"
       ],
       "inGame": true
     },
@@ -2522,7 +2531,7 @@
     },
     "Copying files into the game": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:580"
+        "apps/launcher/src/main/install-ipc.cjs:582"
       ],
       "app": true
     },
@@ -2717,7 +2726,7 @@
     },
     "Couldn't get NVIDIA's list of DLSS versions right now. Try again later.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:818"
+        "apps/launcher/src/main/install-ipc.cjs:820"
       ],
       "app": true
     },
@@ -2889,14 +2898,15 @@
     },
     "Couldn't save the VR setting": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:539",
-        "native/ingame-ui/src/page_performance.cpp:571"
+        "native/ingame-ui/src/page_performance.cpp:627",
+        "native/ingame-ui/src/page_performance.cpp:659"
       ],
       "inGame": true
     },
     "Couldn't save the frame generation setting": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:333"
+        "native/ingame-ui/src/page_performance.cpp:365",
+        "native/ingame-ui/src/page_performance.cpp:408"
       ],
       "inGame": true
     },
@@ -2953,7 +2963,7 @@
     },
     "Couldn't tell which look is on.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1209"
+        "native/ingame-ui/src/menu.cpp:1251"
       ],
       "inGame": true
     },
@@ -3084,25 +3094,25 @@
     },
     "DLAA (experimental)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:889"
+        "native/ingame-ui/src/page_performance.cpp:978"
       ],
       "inGame": true
     },
     "DLSS 5 file": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1175"
+        "apps/launcher/src/main/install-ipc.cjs:1177"
       ],
       "app": true
     },
     "DLSS 5 is ready. Switch it on to see the difference.": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:99"
+        "native/ingame-ui/src/page_home.cpp:109"
       ],
       "inGame": true
     },
     "DLSS 5 is running. Pick a look below or fine-tune it.": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:99"
+        "native/ingame-ui/src/page_home.cpp:109"
       ],
       "inGame": true
     },
@@ -3127,7 +3137,7 @@
     },
     "DLSS Frame Generation on in the game's graphics settings (DirectX 12)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:735"
+        "native/ingame-ui/src/page_performance.cpp:824"
       ],
       "inGame": true
     },
@@ -3211,26 +3221,26 @@
     },
     "DLSS as anti-aliasing at full resolution: %s's scene is shifted by a fraction of a pixel each frame, and DLSS is told how far, so it rebuilds fine detail over several frames. Needs the switch above, and anti-aliasing (MSAA) off in %s's settings. Outside views only, for now. Save settings to keep it.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:893"
+        "native/ingame-ui/src/page_performance.cpp:982"
       ],
       "inGame": true
     },
     "DLSS files": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1160"
+        "apps/launcher/src/main/install-ipc.cjs:1162"
       ],
       "app": true
     },
     "DLSS frame generation": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:793"
+        "apps/launcher/src/main/install-ipc.cjs:795"
       ],
       "app": true
     },
     "DLSS frame generation for RTX 20 and 30": {
       "where": [
         "apps/launcher/src/renderer/install-view.js:78",
-        "native/ingame-ui/src/page_performance.cpp:690"
+        "native/ingame-ui/src/page_performance.cpp:778"
       ],
       "app": true,
       "inGame": true
@@ -3243,13 +3253,13 @@
     },
     "DLSS ray reconstruction": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:793"
+        "apps/launcher/src/main/install-ipc.cjs:795"
       ],
       "app": true
     },
     "DLSS upscaling": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:793"
+        "apps/launcher/src/main/install-ipc.cjs:795"
       ],
       "app": true
     },
@@ -3355,13 +3365,13 @@
     },
     "Depth": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:876"
+        "native/ingame-ui/src/page_performance.cpp:965"
       ],
       "inGame": true
     },
     "Depth and motion (experimental)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:874"
+        "native/ingame-ui/src/page_performance.cpp:963"
       ],
       "inGame": true
     },
@@ -3443,7 +3453,7 @@
     },
     "Displayed frame rate": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:777"
+        "native/ingame-ui/src/page_performance.cpp:866"
       ],
       "inGame": true
     },
@@ -3712,7 +3722,7 @@
     "Dynamic": {
       "where": [
         "native/ingame-ui/src/page_performance.cpp:46",
-        "native/ingame-ui/src/page_performance.cpp:756"
+        "native/ingame-ui/src/page_performance.cpp:845"
       ],
       "inGame": true
     },
@@ -3789,7 +3799,7 @@
       ],
       "app": true
     },
-    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. Never in the background, never from a game.": {
+    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. The in-game menu also checks once, a minute after a game starts, and only tells you: nothing is downloaded or changed while you play.": {
       "where": [
         "apps/launcher/src/renderer/renderer.js:1335"
       ],
@@ -3829,7 +3839,7 @@
     },
     "Effect files and packs": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1267"
+        "apps/launcher/src/main/install-ipc.cjs:1269"
       ],
       "app": true
     },
@@ -3847,10 +3857,10 @@
     },
     "Effect not found.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1045",
-        "apps/launcher/src/main/install-ipc.cjs:1048",
-        "apps/launcher/src/main/install-ipc.cjs:1052",
-        "apps/launcher/src/main/install-ipc.cjs:1091"
+        "apps/launcher/src/main/install-ipc.cjs:1047",
+        "apps/launcher/src/main/install-ipc.cjs:1050",
+        "apps/launcher/src/main/install-ipc.cjs:1054",
+        "apps/launcher/src/main/install-ipc.cjs:1093"
       ],
       "app": true
     },
@@ -3889,7 +3899,7 @@
     },
     "Effects by {author}": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1131",
+        "apps/launcher/src/main/install-ipc.cjs:1133",
         "packages/game-installer/src/effect-finder.cjs:209"
       ],
       "app": true
@@ -3902,13 +3912,13 @@
     },
     "Effects off": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:177"
+        "native/ingame-ui/src/page_home.cpp:187"
       ],
       "inGame": true
     },
     "Effects on": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:177"
+        "native/ingame-ui/src/page_home.cpp:187"
       ],
       "inGame": true
     },
@@ -4065,7 +4075,7 @@
     },
     "Experimental": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:557"
+        "native/ingame-ui/src/page_performance.cpp:645"
       ],
       "inGame": true
     },
@@ -4171,7 +4181,7 @@
     },
     "FS24 Native Tonemapper is installed without its EFB tablet app: your Community folder wasn't found. Start the sim once, then press Update for this game.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:613"
+        "apps/launcher/src/main/install-ipc.cjs:615"
       ],
       "app": true
     },
@@ -4219,7 +4229,7 @@
     },
     "FSR 4 is listed on AMD Radeon RX 9000 cards with a recent driver. The change is made straight away.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:655"
+        "native/ingame-ui/src/page_performance.cpp:743"
       ],
       "inGame": true
     },
@@ -4243,7 +4253,7 @@
     },
     "FSR version": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:655"
+        "native/ingame-ui/src/page_performance.cpp:743"
       ],
       "inGame": true
     },
@@ -4325,7 +4335,7 @@
     },
     "Files in the way: {files}": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:693"
+        "apps/launcher/src/main/install-ipc.cjs:695"
       ],
       "app": true
     },
@@ -4386,15 +4396,15 @@
     },
     "Find a setting": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:926",
-        "native/ingame-ui/src/menu.cpp:934",
+        "native/ingame-ui/src/menu.cpp:968",
+        "native/ingame-ui/src/menu.cpp:976",
         "native/ingame-ui/src/page_editor.cpp:531"
       ],
       "inGame": true
     },
     "Find an add-on": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1034"
+        "native/ingame-ui/src/menu.cpp:1076"
       ],
       "inGame": true
     },
@@ -4542,7 +4552,7 @@
     },
     "Fixed %ux": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:755"
+        "native/ingame-ui/src/page_performance.cpp:844"
       ],
       "inGame": true
     },
@@ -4585,26 +4595,27 @@
     "Follow game": {
       "where": [
         "native/ingame-ui/src/page_performance.cpp:46",
-        "native/ingame-ui/src/page_performance.cpp:756",
-        "native/ingame-ui/src/page_performance.cpp:841"
+        "native/ingame-ui/src/page_performance.cpp:845",
+        "native/ingame-ui/src/page_performance.cpp:930"
       ],
       "inGame": true
     },
     "Follow game keeps the game's own setting.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:369"
+        "native/ingame-ui/src/page_performance.cpp:457"
       ],
       "inGame": true
     },
     "Follow game keeps the game's own setting. Dynamic isn't available on this game and GPU.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:369"
+        "native/ingame-ui/src/page_performance.cpp:380",
+        "native/ingame-ui/src/page_performance.cpp:457"
       ],
       "inGame": true
     },
     "Following the game": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:196"
+        "native/ingame-ui/src/page_performance.cpp:199"
       ],
       "inGame": true
     },
@@ -4675,7 +4686,7 @@
     },
     "Found for your looks": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:996",
+        "apps/launcher/src/main/install-ipc.cjs:998",
         "apps/launcher/src/renderer/effects-view.js:195"
       ],
       "app": true
@@ -4704,7 +4715,8 @@
     },
     "Frame generation %ux": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:329"
+        "native/ingame-ui/src/page_performance.cpp:361",
+        "native/ingame-ui/src/page_performance.cpp:405"
       ],
       "inGame": true
     },
@@ -4735,7 +4747,8 @@
     },
     "Frame generation is off in the game. Turn on DLSS Frame Generation in the game's graphics settings first, then OptiMFG will use the multiplier you pick here.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:398"
+        "native/ingame-ui/src/page_performance.cpp:391",
+        "native/ingame-ui/src/page_performance.cpp:486"
       ],
       "inGame": true
     },
@@ -4747,8 +4760,8 @@
     },
     "Frame generation off in game": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:184",
-        "native/ingame-ui/src/page_performance.cpp:193"
+        "native/ingame-ui/src/page_performance.cpp:187",
+        "native/ingame-ui/src/page_performance.cpp:196"
       ],
       "inGame": true
     },
@@ -4779,7 +4792,7 @@
     "Frame rate limit": {
       "where": [
         "apps/launcher/src/renderer/nvidia-view.js:22",
-        "native/ingame-ui/src/page_performance.cpp:791"
+        "native/ingame-ui/src/page_performance.cpp:880"
       ],
       "app": true,
       "inGame": true
@@ -4787,13 +4800,13 @@
     "Frame rate lock": {
       "where": [
         "native/ingame-ui/src/menu.cpp:84",
-        "native/ingame-ui/src/page_performance.cpp:794"
+        "native/ingame-ui/src/page_performance.cpp:883"
       ],
       "inGame": true
     },
     "Frame rates show up once you're in game and OptiMFG is running.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:779"
+        "native/ingame-ui/src/page_performance.cpp:868"
       ],
       "inGame": true
     },
@@ -4805,7 +4818,7 @@
     },
     "Frames are made from the upscaler's picture and motion. The HUD is part of that picture and may shimmer when it moves.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:750"
+        "native/ingame-ui/src/page_performance.cpp:839"
       ],
       "inGame": true
     },
@@ -4872,8 +4885,8 @@
     },
     "Fusion Engine uses the upscaler you pick in the game's graphics settings (DLSS, FSR or XeSS).": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:666",
-        "native/ingame-ui/src/page_performance.cpp:702"
+        "native/ingame-ui/src/page_performance.cpp:754",
+        "native/ingame-ui/src/page_performance.cpp:791"
       ],
       "inGame": true
     },
@@ -4945,7 +4958,7 @@
     },
     "Game frame rate": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:775"
+        "native/ingame-ui/src/page_performance.cpp:864"
       ],
       "inGame": true
     },
@@ -4966,7 +4979,7 @@
         "apps/launcher/src/main/gallery-ipc.cjs:58",
         "apps/launcher/src/main/gallery-ipc.cjs:88",
         "apps/launcher/src/main/gallery-ipc.cjs:127",
-        "apps/launcher/src/main/install-ipc.cjs:940"
+        "apps/launcher/src/main/install-ipc.cjs:942"
       ],
       "app": true
     },
@@ -4979,7 +4992,7 @@
     "Game not found. Rescan the library and try again.": {
       "where": [
         "apps/launcher/src/main/install-ipc.cjs:107",
-        "apps/launcher/src/main/install-ipc.cjs:1034",
+        "apps/launcher/src/main/install-ipc.cjs:1036",
         "apps/launcher/src/main/library-ipc.cjs:211",
         "apps/launcher/src/main/older-ipc.cjs:34"
       ],
@@ -5075,7 +5088,7 @@
     },
     "Getting the files from NVIDIA": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:827"
+        "apps/launcher/src/main/install-ipc.cjs:829"
       ],
       "app": true
     },
@@ -5127,13 +5140,13 @@
     },
     "Give frame generation %s's camera (experimental)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:884"
+        "native/ingame-ui/src/page_performance.cpp:973"
       ],
       "inGame": true
     },
     "Gives neural rendering and frame generation %s's real depth and motion instead of estimates. Move the camera for a few seconds so the check can pass. In the cockpit the windscreen hides the depth outside, so there frame generation only follows your head's turn. Turn it off to go back to how it was.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:882"
+        "native/ingame-ui/src/page_performance.cpp:971"
       ],
       "inGame": true
     },
@@ -5197,7 +5210,7 @@
     },
     "GlassFix was chosen but isn't downloaded yet.": {
       "where": [
-        "packages/game-installer/src/file-set.cjs:477"
+        "packages/game-installer/src/file-set.cjs:479"
       ],
       "app": true
     },
@@ -5474,13 +5487,13 @@
     },
     "Headset frame generation follows OptiMFG. Once VR starts, you'll find the headset's multiplier on the OptiMFG card above.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:594"
+        "native/ingame-ui/src/page_performance.cpp:682"
       ],
       "inGame": true
     },
     "Headset multiplier": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:532"
+        "native/ingame-ui/src/page_performance.cpp:620"
       ],
       "inGame": true
     },
@@ -5716,7 +5729,7 @@
     },
     "If the game doesn't list DLSS Frame Generation, send logs from the launcher's Help page: they include what stopped it.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:696"
+        "native/ingame-ui/src/page_performance.cpp:785"
       ],
       "inGame": true
     },
@@ -5747,7 +5760,7 @@
     "If this game uses OptiMFG, turn off AMD Fluid Motion Frames for it in AMD Software: two at once stutter.": {
       "where": [
         "apps/launcher/src/renderer/card-view.js:43",
-        "native/ingame-ui/src/page_performance.cpp:752"
+        "native/ingame-ui/src/page_performance.cpp:841"
       ],
       "app": true,
       "inGame": true
@@ -5858,7 +5871,7 @@
         "native/ingame-ui/src/menu.cpp:34",
         "native/ingame-ui/src/page_editor.cpp:632",
         "native/ingame-ui/src/page_effects.cpp:211",
-        "native/ingame-ui/src/page_home.cpp:135"
+        "native/ingame-ui/src/page_home.cpp:145"
       ],
       "inGame": true
     },
@@ -5876,7 +5889,7 @@
     },
     "Image look": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:132"
+        "native/ingame-ui/src/page_home.cpp:142"
       ],
       "inGame": true
     },
@@ -5952,7 +5965,7 @@
     },
     "In this game: it makes the headset's frames": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:587"
+        "native/ingame-ui/src/page_performance.cpp:675"
       ],
       "inGame": true
     },
@@ -6086,7 +6099,7 @@
     },
     "Install OptiShade in this game first.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:823"
+        "apps/launcher/src/main/install-ipc.cjs:825"
       ],
       "app": true
     },
@@ -6175,7 +6188,7 @@
     },
     "Installed (RTX 20/30 package)": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:777",
+        "native/ingame-ui/src/menu.cpp:819",
         "native/ingame-ui/src/page_settings.cpp:115"
       ],
       "inGame": true
@@ -6379,7 +6392,7 @@
     },
     "It makes the headset's frames": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:522"
+        "native/ingame-ui/src/page_performance.cpp:610"
       ],
       "inGame": true
     },
@@ -6536,7 +6549,7 @@
     },
     "It's in {games}. Remove it there first.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:867"
+        "apps/launcher/src/main/install-ipc.cjs:869"
       ],
       "app": true
     },
@@ -6548,27 +6561,27 @@
     },
     "It's running. Close it and try again.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:888"
+        "apps/launcher/src/main/install-ipc.cjs:890"
       ],
       "app": true
     },
     "It's running. Close it first.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:693",
+        "apps/launcher/src/main/install-ipc.cjs:695",
         "apps/launcher/src/renderer/install-view.js:330"
       ],
       "app": true
     },
     "It's running. Close it, then use Updates.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:775",
+        "apps/launcher/src/main/install-ipc.cjs:777",
         "apps/launcher/src/renderer/renderer.js:1122"
       ],
       "app": true
     },
     "It's still used by {users}.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1026"
+        "apps/launcher/src/main/install-ipc.cjs:1028"
       ],
       "app": true
     },
@@ -7011,7 +7024,7 @@
     },
     "Less power and heat, with the same picture": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:791"
+        "native/ingame-ui/src/page_performance.cpp:880"
       ],
       "inGame": true
     },
@@ -7076,7 +7089,7 @@
     },
     "Link not found.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1339"
+        "apps/launcher/src/main/install-ipc.cjs:1341"
       ],
       "app": true
     },
@@ -7095,13 +7108,13 @@
     },
     "Loaded, its menu link didn't start": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1286"
+        "native/ingame-ui/src/menu.cpp:1328"
       ],
       "inGame": true
     },
     "Loaded, starting": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1284"
+        "native/ingame-ui/src/menu.cpp:1326"
       ],
       "inGame": true
     },
@@ -7219,13 +7232,13 @@
     },
     "Look and neural rendering in the headset": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:573"
+        "native/ingame-ui/src/page_performance.cpp:661"
       ],
       "inGame": true
     },
     "Look and settings not saved": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1087"
+        "native/ingame-ui/src/menu.cpp:1129"
       ],
       "inGame": true
     },
@@ -7254,7 +7267,7 @@
     },
     "Look hidden in the headset": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:576"
+        "native/ingame-ui/src/page_performance.cpp:664"
       ],
       "inGame": true
     },
@@ -7276,8 +7289,8 @@
     },
     "Look not saved": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1087",
-        "native/ingame-ui/src/menu.cpp:1214"
+        "native/ingame-ui/src/menu.cpp:1129",
+        "native/ingame-ui/src/menu.cpp:1256"
       ],
       "inGame": true
     },
@@ -7295,14 +7308,14 @@
     },
     "Look saved": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1087",
-        "native/ingame-ui/src/menu.cpp:1201"
+        "native/ingame-ui/src/menu.cpp:1129",
+        "native/ingame-ui/src/menu.cpp:1243"
       ],
       "inGame": true
     },
     "Look shown in the headset": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:576"
+        "native/ingame-ui/src/page_performance.cpp:664"
       ],
       "inGame": true
     },
@@ -7388,7 +7401,7 @@
     },
     "Looks (presets)": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1248"
+        "apps/launcher/src/main/install-ipc.cjs:1250"
       ],
       "app": true
     },
@@ -7438,7 +7451,7 @@
     },
     "Looks in {games} still use it.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1020"
+        "apps/launcher/src/main/install-ipc.cjs:1022"
       ],
       "app": true
     },
@@ -7480,8 +7493,8 @@
     },
     "Looks, effects and the Look editor.": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:152",
-        "native/ingame-ui/src/page_home.cpp:161"
+        "native/ingame-ui/src/page_home.cpp:162",
+        "native/ingame-ui/src/page_home.cpp:171"
       ],
       "inGame": true
     },
@@ -7493,7 +7506,7 @@
     },
     "Lowers the multiplier if it makes more frames than your screen can show, or if your game has too few real frames for it and feels slow. It changes once at most each time you play, and never goes up. Off: the multiplier stays on what you pick.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:265"
+        "native/ingame-ui/src/page_performance.cpp:268"
       ],
       "inGame": true
     },
@@ -7525,8 +7538,8 @@
     },
     "Match my screen": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:795",
-        "native/ingame-ui/src/page_performance.cpp:803",
+        "native/ingame-ui/src/page_performance.cpp:884",
+        "native/ingame-ui/src/page_performance.cpp:892",
         "native/ingame-ui/src/perf_test.cpp:792"
       ],
       "inGame": true
@@ -7597,13 +7610,13 @@
     },
     "Menu and readout hidden in the headset": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:582"
+        "native/ingame-ui/src/page_performance.cpp:670"
       ],
       "inGame": true
     },
     "Menu and readout shown in the headset": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:582"
+        "native/ingame-ui/src/page_performance.cpp:670"
       ],
       "inGame": true
     },
@@ -7917,7 +7930,7 @@
     },
     "Multi frame generation": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:715"
+        "native/ingame-ui/src/page_performance.cpp:804"
       ],
       "inGame": true
     },
@@ -8005,7 +8018,7 @@
     "NVIDIA's DLSS files": {
       "where": [
         "apps/launcher/src/main/install-ipc.cjs:345",
-        "apps/launcher/src/main/install-ipc.cjs:573",
+        "apps/launcher/src/main/install-ipc.cjs:575",
         "apps/launcher/src/renderer/renderer.js:575",
         "packages/game-installer/src/game-updates.cjs:56"
       ],
@@ -8044,7 +8057,7 @@
     "NVIDIA's frame generation, and OptiMFG with it, only runs in DirectX 12. The game's own Frame Generation switch stays on in DirectX 11 but makes no frames.": {
       "where": [
         "packages/troubleshooter-report/src/index.cjs:614",
-        "native/ingame-ui/src/page_performance.cpp:382"
+        "native/ingame-ui/src/page_performance.cpp:470"
       ],
       "app": true,
       "inGame": true
@@ -8081,7 +8094,7 @@
     },
     "NVIDIA's newer frame generation couldn't be loaded when the game started, so OptiMFG isn't running. Press Update for this game in the OptiShade launcher and restart the PC. If this stays, send logs from the Troubleshooter.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:354"
+        "native/ingame-ui/src/page_performance.cpp:442"
       ],
       "inGame": true
     },
@@ -8093,7 +8106,7 @@
     },
     "NVIDIA's newer version, from OptiShade (experimental)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:732"
+        "native/ingame-ui/src/page_performance.cpp:821"
       ],
       "inGame": true
     },
@@ -8197,8 +8210,8 @@
     },
     "Needs": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:735",
-        "native/ingame-ui/src/page_performance.cpp:745"
+        "native/ingame-ui/src/page_performance.cpp:824",
+        "native/ingame-ui/src/page_performance.cpp:834"
       ],
       "inGame": true
     },
@@ -8292,7 +8305,7 @@
     },
     "Neural look": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:127"
+        "native/ingame-ui/src/page_home.cpp:137"
       ],
       "inGame": true
     },
@@ -8326,7 +8339,7 @@
     },
     "Neural rendering doesn't work in this game yet.": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:99"
+        "native/ingame-ui/src/page_home.cpp:109"
       ],
       "inGame": true
     },
@@ -8390,7 +8403,7 @@
     "Neural rendering off": {
       "where": [
         "native/ingame-ui/src/menu.cpp:323",
-        "native/ingame-ui/src/page_home.cpp:174"
+        "native/ingame-ui/src/page_home.cpp:184"
       ],
       "inGame": true
     },
@@ -8398,7 +8411,7 @@
       "where": [
         "native/ingame-ui/src/menu.cpp:323",
         "native/ingame-ui/src/menu.cpp:527",
-        "native/ingame-ui/src/page_home.cpp:174"
+        "native/ingame-ui/src/page_home.cpp:184"
       ],
       "inGame": true
     },
@@ -8672,13 +8685,13 @@
     },
     "No image effects": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:177"
+        "native/ingame-ui/src/page_home.cpp:187"
       ],
       "inGame": true
     },
     "No limit, screen at %d Hz": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:822"
+        "native/ingame-ui/src/page_performance.cpp:911"
       ],
       "inGame": true
     },
@@ -8717,7 +8730,7 @@
     "No look yet": {
       "where": [
         "apps/launcher/src/renderer/install-view.js:200",
-        "native/ingame-ui/src/page_home.cpp:112"
+        "native/ingame-ui/src/page_home.cpp:122"
       ],
       "app": true,
       "inGame": true
@@ -8784,7 +8797,7 @@
     },
     "No settings match. Try another word, like \"look\", \"mfg\" or \"colour\".": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:955"
+        "native/ingame-ui/src/menu.cpp:997"
       ],
       "inGame": true
     },
@@ -8803,7 +8816,7 @@
     },
     "No snapshots yet. Take one in game and the folder appears.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1323"
+        "apps/launcher/src/main/install-ipc.cjs:1325"
       ],
       "app": true
     },
@@ -8821,7 +8834,7 @@
     },
     "No update is ready yet.": {
       "where": [
-        "apps/launcher/src/main/updates-ipc.cjs:231"
+        "apps/launcher/src/main/updates-ipc.cjs:234"
       ],
       "app": true
     },
@@ -9019,7 +9032,7 @@
     },
     "Not installed in this game": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1273"
+        "native/ingame-ui/src/menu.cpp:1315"
       ],
       "inGame": true
     },
@@ -9037,7 +9050,7 @@
     },
     "Not loaded in this game": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:567"
+        "native/ingame-ui/src/page_performance.cpp:655"
       ],
       "inGame": true
     },
@@ -9247,7 +9260,7 @@
     },
     "Nothing was changed.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:593",
+        "apps/launcher/src/main/install-ipc.cjs:595",
         "packages/game-installer/src/transaction.cjs:451",
         "packages/previous-release/src/old-game.cjs:325"
       ],
@@ -9288,7 +9301,7 @@
     },
     "OFXR's is on too: turn one off": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:590"
+        "native/ingame-ui/src/page_performance.cpp:678"
       ],
       "inGame": true
     },
@@ -9307,7 +9320,7 @@
         "apps/launcher/src/renderer/card-view.js:55",
         "native/ingame-ui/src/page_monitoring.cpp:15",
         "native/ingame-ui/src/page_neural.cpp:712",
-        "native/ingame-ui/src/page_performance.cpp:478"
+        "native/ingame-ui/src/page_performance.cpp:566"
       ],
       "app": true,
       "inGame": true
@@ -9339,7 +9352,7 @@
     },
     "Off while NVIDIA Smooth Motion, RTX HDR or Dynamic Vibrance runs": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1275"
+        "native/ingame-ui/src/menu.cpp:1317"
       ],
       "inGame": true
     },
@@ -9452,7 +9465,7 @@
         "apps/launcher/src/renderer/card-view.js:55",
         "native/ingame-ui/src/page_editor.cpp:289",
         "native/ingame-ui/src/page_neural.cpp:714",
-        "native/ingame-ui/src/page_performance.cpp:841"
+        "native/ingame-ui/src/page_performance.cpp:930"
       ],
       "app": true,
       "inGame": true
@@ -9483,7 +9496,7 @@
     },
     "On shows each frame only when your screen is ready for it, so the picture doesn't tear. It can add a little delay. With G-SYNC or FreeSync, also pick Match my screen above. Off shows frames straight away, and they can tear.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:840"
+        "native/ingame-ui/src/page_performance.cpp:929"
       ],
       "inGame": true
     },
@@ -9501,7 +9514,7 @@
     },
     "On: the game sees an NVIDIA card, so it offers DLSS and OptiShade can run its upscaling and frame generation. Off: the game sees your %s card and offers its own options, such as FSR 4 in games that have it, but some OptiShade features may not work. Save settings and start the game again to change it.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:676"
+        "native/ingame-ui/src/page_performance.cpp:764"
       ],
       "inGame": true
     },
@@ -9591,7 +9604,7 @@
     },
     "Only looks, and changes nothing: it notes where %s upscales its picture with FSR, so DLSS Quality, Balanced and Performance can take its place in a later version. Turn FSR on in %s (Rendering resolution below full), fly for a minute, then send logs. Save settings and start %s again to use it.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:899"
+        "native/ingame-ui/src/page_performance.cpp:988"
       ],
       "inGame": true
     },
@@ -9673,13 +9686,13 @@
     "Open Look editor": {
       "where": [
         "native/ingame-ui/src/page_effects.cpp:237",
-        "native/ingame-ui/src/page_home.cpp:113"
+        "native/ingame-ui/src/page_home.cpp:123"
       ],
       "inGame": true
     },
     "Open NR settings": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:100"
+        "native/ingame-ui/src/page_home.cpp:110"
       ],
       "inGame": true
     },
@@ -9688,6 +9701,13 @@
         "apps/setup/src/renderer/setup.js:161"
       ],
       "app": true
+    },
+    "Open OptiShade after you play to update.": {
+      "where": [
+        "native/ingame-ui/src/menu.cpp:738",
+        "native/ingame-ui/src/page_home.cpp:95"
+      ],
+      "inGame": true
     },
     "Open OptiShade, pick a game and press Install. Then start the game and press {key} to open the OptiShade menu.": {
       "where": [
@@ -9784,7 +9804,7 @@
     "OptiMFG %ux (RTX 20/30)": {
       "where": [
         "native/ingame-ui/src/menu.cpp:295",
-        "native/ingame-ui/src/page_performance.cpp:178"
+        "native/ingame-ui/src/page_performance.cpp:181"
       ],
       "inGame": true
     },
@@ -9814,7 +9834,7 @@
     },
     "OptiMFG didn't start": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:190"
+        "native/ingame-ui/src/page_performance.cpp:193"
       ],
       "inGame": true
     },
@@ -9826,27 +9846,34 @@
     },
     "OptiMFG dynamic": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:197"
+        "native/ingame-ui/src/page_performance.cpp:200"
       ],
       "inGame": true
     },
     "OptiMFG following the game": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:203"
+        "native/ingame-ui/src/page_performance.cpp:206"
+      ],
+      "inGame": true
+    },
+    "OptiMFG follows the game (RTX 20/30)": {
+      "where": [
+        "native/ingame-ui/src/menu.cpp:295",
+        "native/ingame-ui/src/page_performance.cpp:180"
       ],
       "inGame": true
     },
     "OptiMFG for RTX 20 and 30": {
       "where": [
         "apps/launcher/src/main/install-ipc.cjs:32",
-        "apps/launcher/src/main/install-ipc.cjs:563",
+        "apps/launcher/src/main/install-ipc.cjs:565",
         "apps/launcher/src/renderer/renderer.js:569"
       ],
       "app": true
     },
     "OptiMFG for RTX 20 and 30 needs its download folder.": {
       "where": [
-        "packages/game-installer/src/file-set.cjs:440"
+        "packages/game-installer/src/file-set.cjs:442"
       ],
       "app": true
     },
@@ -9867,8 +9894,8 @@
     },
     "OptiMFG frame generation and upscaling.": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:152",
-        "native/ingame-ui/src/page_home.cpp:164"
+        "native/ingame-ui/src/page_home.cpp:162",
+        "native/ingame-ui/src/page_home.cpp:174"
       ],
       "inGame": true
     },
@@ -9886,7 +9913,7 @@
     },
     "OptiMFG isn't installed in this game, so the game's own frame generation works as normal. To control it from here, add OptiMFG in the launcher: Library, pick the game, then Components.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:720"
+        "native/ingame-ui/src/page_performance.cpp:809"
       ],
       "inGame": true
     },
@@ -9910,7 +9937,7 @@
     },
     "OptiMFG not active yet": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:194"
+        "native/ingame-ui/src/page_performance.cpp:197"
       ],
       "inGame": true
     },
@@ -9922,14 +9949,14 @@
     },
     "OptiMFG not responding": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:192"
+        "native/ingame-ui/src/page_performance.cpp:195"
       ],
       "inGame": true
     },
     "OptiMFG off": {
       "where": [
         "native/ingame-ui/src/menu.cpp:300",
-        "native/ingame-ui/src/page_performance.cpp:183"
+        "native/ingame-ui/src/page_performance.cpp:186"
       ],
       "inGame": true
     },
@@ -9941,7 +9968,7 @@
     },
     "OptiMFG on, not running yet": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:185"
+        "native/ingame-ui/src/page_performance.cpp:188"
       ],
       "inGame": true
     },
@@ -9953,7 +9980,7 @@
     },
     "OptiMFG waiting to start": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:191"
+        "native/ingame-ui/src/page_performance.cpp:194"
       ],
       "inGame": true
     },
@@ -9989,7 +10016,7 @@
     },
     "OptiMFG: DLSS Frame Generation on your RTX 20 or 30 series card, through a community package (experimental).": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:689"
+        "native/ingame-ui/src/page_performance.cpp:777"
       ],
       "inGame": true
     },
@@ -10034,9 +10061,16 @@
         "apps/launcher/src/splash/index.html",
         "native/ingame-ui/src/menu.cpp:49",
         "native/ingame-ui/src/menu.cpp:147",
-        "native/ingame-ui/src/menu.cpp:863"
+        "native/ingame-ui/src/menu.cpp:905"
       ],
       "app": true,
+      "inGame": true
+    },
+    "OptiShade %s is available": {
+      "where": [
+        "native/ingame-ui/src/menu.cpp:738",
+        "native/ingame-ui/src/page_home.cpp:94"
+      ],
       "inGame": true
     },
     "OptiShade (this install)": {
@@ -10066,7 +10100,7 @@
     },
     "OptiShade Setup or update": {
       "where": [
-        "apps/launcher/src/main/updates-ipc.cjs:163"
+        "apps/launcher/src/main/updates-ipc.cjs:166"
       ],
       "app": true
     },
@@ -10147,7 +10181,7 @@
     },
     "OptiShade didn't restart as administrator. The prompt was declined or closed.": {
       "where": [
-        "apps/launcher/src/main/index.cjs:93"
+        "apps/launcher/src/main/index.cjs:94"
       ],
       "app": true
     },
@@ -10249,8 +10283,8 @@
     },
     "OptiShade is changing a game's files. Wait for it to finish.": {
       "where": [
-        "apps/launcher/src/main/index.cjs:78",
-        "apps/launcher/src/main/index.cjs:87"
+        "apps/launcher/src/main/index.cjs:79",
+        "apps/launcher/src/main/index.cjs:88"
       ],
       "app": true
     },
@@ -10286,13 +10320,13 @@
     },
     "OptiShade is open": {
       "where": [
-        "apps/launcher/src/main/index.cjs:346"
+        "apps/launcher/src/main/index.cjs:349"
       ],
       "app": true
     },
     "OptiShade is open and busy with a game. Let it finish, close it and try again.": {
       "where": [
-        "apps/launcher/src/main/index.cjs:346"
+        "apps/launcher/src/main/index.cjs:349"
       ],
       "app": true
     },
@@ -10316,13 +10350,13 @@
     },
     "OptiShade is running from source, so it can't update itself here.": {
       "where": [
-        "apps/launcher/src/main/updates-ipc.cjs:44"
+        "apps/launcher/src/main/updates-ipc.cjs:45"
       ],
       "app": true
     },
     "OptiShade is running from source, so there is nothing to uninstall.": {
       "where": [
-        "apps/launcher/src/main/index.cjs:79"
+        "apps/launcher/src/main/index.cjs:80"
       ],
       "app": true
     },
@@ -10404,9 +10438,9 @@
     },
     "OptiShade isn't installed in {game}.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1036",
-        "apps/launcher/src/main/install-ipc.cjs:1192",
-        "apps/launcher/src/main/install-ipc.cjs:1320"
+        "apps/launcher/src/main/install-ipc.cjs:1038",
+        "apps/launcher/src/main/install-ipc.cjs:1194",
+        "apps/launcher/src/main/install-ipc.cjs:1322"
       ],
       "app": true
     },
@@ -10582,7 +10616,7 @@
     },
     "OptiShade's headset frames stay off while OFXR makes them. Your look and neural rendering still work.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:523"
+        "native/ingame-ui/src/page_performance.cpp:611"
       ],
       "inGame": true
     },
@@ -10606,7 +10640,7 @@
     },
     "OptiShadePrefs.ini couldn't be written: %s. Check that the game's OptiShade folder isn't read-only.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1166"
+        "native/ingame-ui/src/menu.cpp:1208"
       ],
       "inGame": true
     },
@@ -10709,8 +10743,9 @@
     },
     "Output multiplier": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:291",
-        "native/ingame-ui/src/page_performance.cpp:372"
+        "native/ingame-ui/src/page_performance.cpp:294",
+        "native/ingame-ui/src/page_performance.cpp:385",
+        "native/ingame-ui/src/page_performance.cpp:460"
       ],
       "inGame": true
     },
@@ -10753,8 +10788,8 @@
     },
     "Pack not found.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1011",
-        "apps/launcher/src/main/install-ipc.cjs:1024"
+        "apps/launcher/src/main/install-ipc.cjs:1013",
+        "apps/launcher/src/main/install-ipc.cjs:1026"
       ],
       "app": true
     },
@@ -10862,7 +10897,7 @@
     },
     "Pick a result to go straight to it.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:934"
+        "native/ingame-ui/src/menu.cpp:976"
       ],
       "inGame": true
     },
@@ -10922,19 +10957,20 @@
     },
     "Pick one to use it straight away.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:533"
+        "native/ingame-ui/src/page_performance.cpp:621"
       ],
       "inGame": true
     },
     "Pick one to use it straight away. Up to %dx in this game.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:293"
+        "native/ingame-ui/src/page_performance.cpp:296",
+        "native/ingame-ui/src/page_performance.cpp:387"
       ],
       "inGame": true
     },
     "Pick one to use it straight away. Up to %ux on this game and GPU.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:373"
+        "native/ingame-ui/src/page_performance.cpp:461"
       ],
       "inGame": true
     },
@@ -11154,7 +11190,7 @@
     },
     "Press %s to open the OptiShade menu": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:780"
+        "native/ingame-ui/src/menu.cpp:822"
       ],
       "inGame": true
     },
@@ -11421,7 +11457,7 @@
     },
     "Quick controls": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:121"
+        "native/ingame-ui/src/page_home.cpp:131"
       ],
       "inGame": true
     },
@@ -11536,7 +11572,7 @@
     "Ready": {
       "where": [
         "apps/launcher/src/renderer/library-view.js:123",
-        "native/ingame-ui/src/menu.cpp:779",
+        "native/ingame-ui/src/menu.cpp:821",
         "native/ingame-ui/src/page_settings.cpp:117"
       ],
       "app": true,
@@ -12033,7 +12069,7 @@
     },
     "Requested": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:757"
+        "native/ingame-ui/src/page_performance.cpp:846"
       ],
       "inGame": true
     },
@@ -12099,7 +12135,7 @@
     "Resolution": {
       "where": [
         "native/ingame-ui/src/page_neural.cpp:149",
-        "native/ingame-ui/src/page_performance.cpp:638",
+        "native/ingame-ui/src/page_performance.cpp:726",
         "native/ingame-ui/src/page_settings.cpp:111"
       ],
       "inGame": true
@@ -12139,14 +12175,14 @@
     },
     "Results": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:937"
+        "native/ingame-ui/src/menu.cpp:979"
       ],
       "inGame": true
     },
     "Revert": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1105",
-        "native/ingame-ui/src/menu.cpp:1122"
+        "native/ingame-ui/src/menu.cpp:1147",
+        "native/ingame-ui/src/menu.cpp:1164"
       ],
       "inGame": true
     },
@@ -12188,7 +12224,7 @@
     },
     "Run OptiShade as administrator to update this game.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:693"
+        "apps/launcher/src/main/install-ipc.cjs:695"
       ],
       "app": true
     },
@@ -12213,15 +12249,15 @@
     "Running": {
       "where": [
         "native/ingame-ui/src/page_neural.cpp:117",
-        "native/ingame-ui/src/page_performance.cpp:544",
-        "native/ingame-ui/src/page_performance.cpp:733",
-        "native/ingame-ui/src/page_performance.cpp:741"
+        "native/ingame-ui/src/page_performance.cpp:632",
+        "native/ingame-ui/src/page_performance.cpp:822",
+        "native/ingame-ui/src/page_performance.cpp:830"
       ],
       "inGame": true
     },
     "Running both costs twice as much and they work against each other. Turn off Neural Rendering in OFXR's settings, or turn off OptiShade's on the Neural rendering page.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:591"
+        "native/ingame-ui/src/page_performance.cpp:679"
       ],
       "inGame": true
     },
@@ -12245,7 +12281,7 @@
     },
     "Running, making frames for the headset": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:519"
+        "native/ingame-ui/src/page_performance.cpp:607"
       ],
       "inGame": true
     },
@@ -12329,23 +12365,23 @@
     },
     "Save look": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1107",
-        "native/ingame-ui/src/menu.cpp:1142"
+        "native/ingame-ui/src/menu.cpp:1149",
+        "native/ingame-ui/src/menu.cpp:1184"
       ],
       "inGame": true
     },
     "Save settings": {
       "where": [
         "native/ingame-ui/src/menu.cpp:99",
-        "native/ingame-ui/src/menu.cpp:1106",
-        "native/ingame-ui/src/menu.cpp:1136"
+        "native/ingame-ui/src/menu.cpp:1148",
+        "native/ingame-ui/src/menu.cpp:1178"
       ],
       "inGame": true
     },
     "Save settings to keep it for the next start.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:833",
-        "native/ingame-ui/src/page_performance.cpp:870"
+        "native/ingame-ui/src/page_performance.cpp:922",
+        "native/ingame-ui/src/page_performance.cpp:959"
       ],
       "inGame": true
     },
@@ -12381,13 +12417,13 @@
     },
     "Saved. Switch looks or fine-tune it below.": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:113"
+        "native/ingame-ui/src/page_home.cpp:123"
       ],
       "inGame": true
     },
     "Saving": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:415"
+        "native/ingame-ui/src/page_performance.cpp:503"
       ],
       "inGame": true
     },
@@ -12475,7 +12511,7 @@
     },
     "Seen": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:898"
+        "native/ingame-ui/src/page_performance.cpp:987"
       ],
       "inGame": true
     },
@@ -12629,7 +12665,7 @@
     },
     "Set from your OptiMFG multiplier. Pick one to change it.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:533"
+        "native/ingame-ui/src/page_performance.cpp:621"
       ],
       "inGame": true
     },
@@ -12695,8 +12731,8 @@
       "where": [
         "apps/launcher/src/renderer/renderer.js:2797",
         "apps/launcher/src/renderer/renderer.js:2805",
-        "native/ingame-ui/src/menu.cpp:1087",
-        "native/ingame-ui/src/menu.cpp:1169"
+        "native/ingame-ui/src/menu.cpp:1129",
+        "native/ingame-ui/src/menu.cpp:1211"
       ],
       "app": true,
       "inGame": true
@@ -12709,8 +12745,8 @@
     },
     "Settings saved": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1087",
-        "native/ingame-ui/src/menu.cpp:1176"
+        "native/ingame-ui/src/menu.cpp:1129",
+        "native/ingame-ui/src/menu.cpp:1218"
       ],
       "inGame": true
     },
@@ -12848,7 +12884,7 @@
     "Show the game an NVIDIA graphics card": {
       "where": [
         "apps/launcher/src/renderer/card-view.js:55",
-        "native/ingame-ui/src/page_performance.cpp:674"
+        "native/ingame-ui/src/page_performance.cpp:762"
       ],
       "app": true,
       "inGame": true
@@ -12960,7 +12996,7 @@
     },
     "Smoother motion with OptiMFG multi frame generation. Changes apply straight away.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:710"
+        "native/ingame-ui/src/page_performance.cpp:799"
       ],
       "inGame": true
     },
@@ -13066,7 +13102,7 @@
     },
     "Some games, Microsoft Flight Simulator among them, turn frame generation off in their menus, world map and loading screens. It comes back once you're flying or playing.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:402"
+        "native/ingame-ui/src/page_performance.cpp:490"
       ],
       "inGame": true
     },
@@ -13096,7 +13132,7 @@
     },
     "Something in the game folder or OptiShade’s downloads changed since you checked. Look over the list and press Install again.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:526"
+        "apps/launcher/src/main/install-ipc.cjs:528"
       ],
       "app": true
     },
@@ -13342,7 +13378,7 @@
     },
     "Stops the picture tearing": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:838"
+        "native/ingame-ui/src/page_performance.cpp:927"
       ],
       "inGame": true
     },
@@ -13453,7 +13489,7 @@
     "Switch the game to DirectX 12 in its graphics settings, then restart it.": {
       "where": [
         "packages/troubleshooter-report/src/index.cjs:614",
-        "native/ingame-ui/src/page_performance.cpp:383"
+        "native/ingame-ui/src/page_performance.cpp:471"
       ],
       "app": true,
       "inGame": true
@@ -13466,7 +13502,7 @@
     },
     "Switched on for VR games: it makes the headset's frames": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:587"
+        "native/ingame-ui/src/page_performance.cpp:675"
       ],
       "inGame": true
     },
@@ -13490,7 +13526,7 @@
     },
     "Sync interval": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:858"
+        "native/ingame-ui/src/page_performance.cpp:947"
       ],
       "inGame": true
     },
@@ -13547,8 +13583,8 @@
     },
     "Takes effect next time VR starts.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:576",
-        "native/ingame-ui/src/page_performance.cpp:582"
+        "native/ingame-ui/src/page_performance.cpp:664",
+        "native/ingame-ui/src/page_performance.cpp:670"
       ],
       "inGame": true
     },
@@ -13656,7 +13692,7 @@
     },
     "That folder can't be opened.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1316"
+        "apps/launcher/src/main/install-ipc.cjs:1318"
       ],
       "app": true
     },
@@ -13692,13 +13728,13 @@
     },
     "That link is no longer there.": {
       "where": [
-        "apps/launcher/src/main/updates-ipc.cjs:86"
+        "apps/launcher/src/main/updates-ipc.cjs:87"
       ],
       "app": true
     },
     "That link isn't allowed.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1341"
+        "apps/launcher/src/main/install-ipc.cjs:1343"
       ],
       "app": true
     },
@@ -13740,7 +13776,7 @@
     },
     "That version is no longer on the list. Look again.": {
       "where": [
-        "apps/launcher/src/main/updates-ipc.cjs:184"
+        "apps/launcher/src/main/updates-ipc.cjs:187"
       ],
       "app": true
     },
@@ -13831,7 +13867,7 @@
     },
     "The XeSS and FSR files": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:566"
+        "apps/launcher/src/main/install-ipc.cjs:568"
       ],
       "app": true
     },
@@ -14130,6 +14166,12 @@
       ],
       "app": true
     },
+    "The game didn't take this multiplier, so its own setting is in use.": {
+      "where": [
+        "native/ingame-ui/src/page_performance.cpp:415"
+      ],
+      "inGame": true
+    },
     "The game folder can't be found. It may have been moved or deleted.": {
       "where": [
         "packages/game-installer/src/transaction.cjs:464"
@@ -14162,7 +14204,7 @@
     },
     "The game is running in DirectX 11, but DLSS Frame Generation needs DirectX 12. Switch the game to DirectX 12 in its graphics settings and restart it. OptiMFG will then use the multiplier you pick here.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:397"
+        "native/ingame-ui/src/page_performance.cpp:485"
       ],
       "inGame": true
     },
@@ -14204,13 +14246,13 @@
     },
     "The game makes a quarter of the frames your headset shows, and OptiShade fills in the other three. The game needs to reach about a quarter of the headset's refresh rate. This uses more GPU power and memory than 2x, and drops to 2x if memory runs short. Turn off the headset's own smoothing (SSW, motion smoothing or reprojection).": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:546"
+        "native/ingame-ui/src/page_performance.cpp:634"
       ],
       "inGame": true
     },
     "The game makes half the frames your headset shows, and OptiShade fills in the rest. The game needs to reach about half the headset's refresh rate. Turn off the headset's own smoothing (SSW, motion smoothing or reprojection).": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:547"
+        "native/ingame-ui/src/page_performance.cpp:635"
       ],
       "inGame": true
     },
@@ -14271,7 +14313,7 @@
     },
     "The game's frame generation is on at 2x. This game has NVIDIA's older version, which can't go higher than 2x.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:390"
+        "native/ingame-ui/src/page_performance.cpp:478"
       ],
       "inGame": true
     },
@@ -14302,7 +14344,7 @@
     },
     "The game's own frame generation is on as well. Two at once stutter and lose frames: turn frame generation off in the game's graphics settings, or turn it off here.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:287"
+        "native/ingame-ui/src/page_performance.cpp:290"
       ],
       "inGame": true
     },
@@ -14568,10 +14610,16 @@
       ],
       "inGame": true
     },
+    "The multiplier you picked applies the next time you start the game. Until then it's %dx.": {
+      "where": [
+        "native/ingame-ui/src/page_performance.cpp:417"
+      ],
+      "inGame": true
+    },
     "The neural rendering model": {
       "where": [
         "apps/launcher/src/main/install-ipc.cjs:32",
-        "apps/launcher/src/main/install-ipc.cjs:570"
+        "apps/launcher/src/main/install-ipc.cjs:572"
       ],
       "app": true
     },
@@ -14821,13 +14869,13 @@
     },
     "The {folder} folder is missing. Use Check files in the Library.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1323"
+        "apps/launcher/src/main/install-ipc.cjs:1325"
       ],
       "app": true
     },
     "The {pack} effects": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:550"
+        "apps/launcher/src/main/install-ipc.cjs:552"
       ],
       "app": true
     },
@@ -14839,7 +14887,7 @@
     },
     "The {pack} effects haven't been downloaded yet. Open the install again to download them.": {
       "where": [
-        "packages/game-installer/src/file-set.cjs:320"
+        "packages/game-installer/src/file-set.cjs:322"
       ],
       "app": true
     },
@@ -14965,7 +15013,7 @@
     },
     "These files aren't OptiShade's and are in the way: {files}": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:528"
+        "apps/launcher/src/main/install-ipc.cjs:530"
       ],
       "app": true
     },
@@ -15025,13 +15073,13 @@
     },
     "They'll be lost when the game closes. Open the menu and press Save settings to keep them.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1262"
+        "native/ingame-ui/src/menu.cpp:1304"
       ],
       "inGame": true
     },
     "They'll load every time you start this game.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1176"
+        "native/ingame-ui/src/menu.cpp:1218"
       ],
       "inGame": true
     },
@@ -15103,7 +15151,7 @@
     },
     "This copy of OptiShade wasn't installed with Setup, so it can't update itself. Run OptiShade Setup once to fix that.": {
       "where": [
-        "apps/launcher/src/main/updates-ipc.cjs:45"
+        "apps/launcher/src/main/updates-ipc.cjs:46"
       ],
       "app": true
     },
@@ -15145,7 +15193,7 @@
     },
     "This game comes with NVIDIA's older frame generation, which tops out at 2x. OptiShade uses NVIDIA's newer version instead, without changing the game's files. The game's DLSS Frame Generation setting still turns it on and off.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:736"
+        "native/ingame-ui/src/page_performance.cpp:825"
       ],
       "inGame": true
     },
@@ -15169,13 +15217,13 @@
     },
     "This game doesn't share motion or depth, so frames are made from the finished picture alone. Instruments, propellers and the HUD may smear or shimmer. Turn off NVIDIA Smooth Motion for this game.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:747"
+        "native/ingame-ui/src/page_performance.cpp:836"
       ],
       "inGame": true
     },
     "This game has NVIDIA's older frame generation, which tops out at 2x. Turn on DLSS Frame Generation in the game's graphics settings to use it.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:391"
+        "native/ingame-ui/src/page_performance.cpp:479"
       ],
       "inGame": true
     },
@@ -15193,7 +15241,7 @@
     },
     "This game has no DLSS Frame Generation, so frames are made from the upscaler's picture and motion. The HUD is part of that picture and may shimmer when it moves.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:749"
+        "native/ingame-ui/src/page_performance.cpp:838"
       ],
       "inGame": true
     },
@@ -15241,15 +15289,22 @@
     },
     "This game isn't in your library.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:796"
+        "apps/launcher/src/main/install-ipc.cjs:798"
       ],
       "app": true
     },
     "This game isn't ready to install yet.": {
       "where": [
-        "packages/game-installer/src/file-set.cjs:358"
+        "packages/game-installer/src/file-set.cjs:360"
       ],
       "app": true
+    },
+    "This game still has older OptiShade files": {
+      "where": [
+        "native/ingame-ui/src/menu.cpp:740",
+        "native/ingame-ui/src/page_home.cpp:98"
+      ],
+      "inGame": true
     },
     "This game takes {extension} files.": {
       "where": [
@@ -15337,7 +15392,7 @@
     },
     "This menu and the FPS readout in the headset": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:579"
+        "native/ingame-ui/src/page_performance.cpp:667"
       ],
       "inGame": true
     },
@@ -15439,7 +15494,7 @@
     },
     "Too many files called {file}.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1227",
+        "apps/launcher/src/main/install-ipc.cjs:1229",
         "packages/previous-release/src/old-game.cjs:217"
       ],
       "app": true
@@ -15572,7 +15627,7 @@
     "Turn off Smooth Motion, RTX HDR and RTX Dynamic Vibrance for this game in the NVIDIA App (any of them stops OptiShade's frame generation and neural rendering here), then start the game again.": {
       "where": [
         "native/ingame-ui/src/page_neural.cpp:727",
-        "native/ingame-ui/src/page_performance.cpp:629"
+        "native/ingame-ui/src/page_performance.cpp:717"
       ],
       "inGame": true
     },
@@ -15590,14 +15645,14 @@
     },
     "Turn on DLSS 5, pick a look, fine-tune.": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:152",
-        "native/ingame-ui/src/page_home.cpp:157"
+        "native/ingame-ui/src/page_home.cpp:162",
+        "native/ingame-ui/src/page_home.cpp:167"
       ],
       "inGame": true
     },
     "Turn on DLSS Frame Generation in the game's graphics settings. It uses the multiplier you pick here from the next time the game starts.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:695"
+        "native/ingame-ui/src/page_performance.cpp:784"
       ],
       "inGame": true
     },
@@ -15695,8 +15750,8 @@
     },
     "Type": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:732",
-        "native/ingame-ui/src/page_performance.cpp:740"
+        "native/ingame-ui/src/page_performance.cpp:821",
+        "native/ingame-ui/src/page_performance.cpp:829"
       ],
       "inGame": true
     },
@@ -15799,8 +15854,8 @@
     },
     "Unknown component.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:764",
-        "apps/launcher/src/main/install-ipc.cjs:768"
+        "apps/launcher/src/main/install-ipc.cjs:766",
+        "apps/launcher/src/main/install-ipc.cjs:770"
       ],
       "app": true
     },
@@ -16054,8 +16109,8 @@
       "where": [
         "apps/launcher/src/renderer/card-view.js:54",
         "native/ingame-ui/src/page_neural.cpp:145",
-        "native/ingame-ui/src/page_performance.cpp:636",
-        "native/ingame-ui/src/page_performance.cpp:701"
+        "native/ingame-ui/src/page_performance.cpp:724",
+        "native/ingame-ui/src/page_performance.cpp:790"
       ],
       "app": true,
       "inGame": true
@@ -16085,8 +16140,8 @@
     "Upscaling and DLSS": {
       "where": [
         "native/ingame-ui/src/menu.cpp:86",
-        "native/ingame-ui/src/page_performance.cpp:623",
-        "native/ingame-ui/src/page_performance.cpp:698"
+        "native/ingame-ui/src/page_performance.cpp:711",
+        "native/ingame-ui/src/page_performance.cpp:787"
       ],
       "inGame": true
     },
@@ -16098,7 +16153,7 @@
     },
     "Upscaling for your %s card": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:623"
+        "native/ingame-ui/src/page_performance.cpp:711"
       ],
       "inGame": true
     },
@@ -16110,19 +16165,19 @@
     },
     "Use %s's depth and motion": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:879"
+        "native/ingame-ui/src/page_performance.cpp:968"
       ],
       "inGame": true
     },
     "Use %ux": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:224"
+        "native/ingame-ui/src/page_performance.cpp:227"
       ],
       "inGame": true
     },
     "Use 1 while frame generation is on. Higher values are for playing without it.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:868"
+        "native/ingame-ui/src/page_performance.cpp:957"
       ],
       "inGame": true
     },
@@ -16228,8 +16283,8 @@
     "V-Sync": {
       "where": [
         "native/ingame-ui/src/menu.cpp:85",
-        "native/ingame-ui/src/page_performance.cpp:838",
-        "native/ingame-ui/src/page_performance.cpp:840"
+        "native/ingame-ui/src/page_performance.cpp:927",
+        "native/ingame-ui/src/page_performance.cpp:929"
       ],
       "inGame": true
     },
@@ -16241,37 +16296,37 @@
     },
     "VR frames off": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:617"
+        "native/ingame-ui/src/page_performance.cpp:705"
       ],
       "inGame": true
     },
     "VR frames on": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:610"
+        "native/ingame-ui/src/page_performance.cpp:698"
       ],
       "inGame": true
     },
     "VR frames starting": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:617"
+        "native/ingame-ui/src/page_performance.cpp:705"
       ],
       "inGame": true
     },
     "VR frames: see Performance": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:615"
+        "native/ingame-ui/src/page_performance.cpp:703"
       ],
       "inGame": true
     },
     "VR headset": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:557"
+        "native/ingame-ui/src/page_performance.cpp:645"
       ],
       "inGame": true
     },
     "VR: OFXR makes the frames": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:605"
+        "native/ingame-ui/src/page_performance.cpp:693"
       ],
       "inGame": true
     },
@@ -16290,7 +16345,7 @@
     "Version": {
       "where": [
         "native/ingame-ui/src/page_neural.cpp:137",
-        "native/ingame-ui/src/page_performance.cpp:640"
+        "native/ingame-ui/src/page_performance.cpp:728"
       ],
       "inGame": true
     },
@@ -16392,8 +16447,8 @@
     },
     "Version {version}, official release from the author, checked": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:555",
-        "apps/launcher/src/main/install-ipc.cjs:559"
+        "apps/launcher/src/main/install-ipc.cjs:557",
+        "apps/launcher/src/main/install-ipc.cjs:561"
       ],
       "app": true
     },
@@ -16455,8 +16510,8 @@
       "where": [
         "native/ingame-ui/src/host_fusion.cpp:607",
         "native/ingame-ui/src/page_neural.cpp:145",
-        "native/ingame-ui/src/page_performance.cpp:636",
-        "native/ingame-ui/src/page_performance.cpp:701"
+        "native/ingame-ui/src/page_performance.cpp:724",
+        "native/ingame-ui/src/page_performance.cpp:790"
       ],
       "inGame": true
     },
@@ -16492,7 +16547,7 @@
     },
     "Watch %s's FSR step (experimental)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:896"
+        "native/ingame-ui/src/page_performance.cpp:985"
       ],
       "inGame": true
     },
@@ -16848,7 +16903,7 @@
     },
     "With the switch above on, frame generation is also told where %s's camera is and how wide it sees, instead of a stand-in.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:886"
+        "native/ingame-ui/src/page_performance.cpp:975"
       ],
       "inGame": true
     },
@@ -16964,13 +17019,13 @@
     },
     "XeSS, from the finished picture (experimental)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:740"
+        "native/ingame-ui/src/page_performance.cpp:829"
       ],
       "inGame": true
     },
     "XeSS, from this game's upscaler": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:740"
+        "native/ingame-ui/src/page_performance.cpp:829"
       ],
       "inGame": true
     },
@@ -17066,7 +17121,7 @@
     },
     "You have unsaved changes.": {
       "where": [
-        "native/ingame-ui/src/page_home.cpp:113"
+        "native/ingame-ui/src/page_home.cpp:123"
       ],
       "inGame": true
     },
@@ -17263,14 +17318,14 @@
       "where": [
         "apps/launcher/src/renderer/install-view.js:51",
         "native/ingame-ui/src/menu.cpp:157",
-        "native/ingame-ui/src/menu.cpp:1029"
+        "native/ingame-ui/src/menu.cpp:1071"
       ],
       "app": true,
       "inGame": true
     },
     "Your add-ons (%zu)": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1029"
+        "native/ingame-ui/src/menu.cpp:1071"
       ],
       "inGame": true
     },
@@ -17288,13 +17343,13 @@
     },
     "Your antivirus removed the new file. Allow it in your antivirus quarantine (with Microsoft Defender: Windows Security > Protection history).": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:782"
+        "apps/launcher/src/main/install-ipc.cjs:784"
       ],
       "app": true
     },
     "Your antivirus removed {files}. Allow it in your antivirus quarantine (with Microsoft Defender: Windows Security > Protection history), then press Update for this game.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:603"
+        "apps/launcher/src/main/install-ipc.cjs:605"
       ],
       "app": true
     },
@@ -17404,7 +17459,7 @@
     },
     "Your game, your way": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:919"
+        "native/ingame-ui/src/menu.cpp:961"
       ],
       "inGame": true
     },
@@ -17463,7 +17518,7 @@
     "Your look": {
       "where": [
         "apps/launcher/src/renderer/effects-view.js:222",
-        "native/ingame-ui/src/page_home.cpp:112"
+        "native/ingame-ui/src/page_home.cpp:122"
       ],
       "app": true,
       "inGame": true
@@ -17488,7 +17543,7 @@
     },
     "Your looks from the old OptiShade couldn't be moved over: {error}": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:578"
+        "apps/launcher/src/main/install-ipc.cjs:580"
       ],
       "app": true
     },
@@ -17577,7 +17632,7 @@
     },
     "Your own lower limit in Fusion Engine's settings stays in use.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:828"
+        "native/ingame-ui/src/page_performance.cpp:917"
       ],
       "inGame": true
     },
@@ -17640,13 +17695,13 @@
     },
     "Your screen can only show so many frames a second. Above that, the graphics card makes frames nobody sees. Match my screen holds frames just under your screen's refresh rate. A fixed number holds the game's own frame rate there (frame generation adds its frames on top), for steadier frames and less power.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:794"
+        "native/ingame-ui/src/page_performance.cpp:883"
       ],
       "inGame": true
     },
     "Your screen shows %d frames a second, but %ux makes about %.0f, so some are never seen. %ux fills your screen with less heat.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:223"
+        "native/ingame-ui/src/page_performance.cpp:226"
       ],
       "inGame": true
     },
@@ -17790,13 +17845,13 @@
     },
     "couldn't finish": {
       "where": [
-        "apps/launcher/src/main/index.cjs:296"
+        "apps/launcher/src/main/index.cjs:299"
       ],
       "app": true
     },
     "couldn't read it": {
       "where": [
-        "apps/launcher/src/main/index.cjs:287"
+        "apps/launcher/src/main/index.cjs:290"
       ],
       "app": true
     },
@@ -17820,13 +17875,13 @@
     },
     "driver {version}": {
       "where": [
-        "apps/launcher/src/main/index.cjs:285"
+        "apps/launcher/src/main/index.cjs:288"
       ],
       "app": true
     },
     "driver {version} (update it for DLSS 4)": {
       "where": [
-        "apps/launcher/src/main/index.cjs:285"
+        "apps/launcher/src/main/index.cjs:288"
       ],
       "app": true
     },
@@ -18046,7 +18101,7 @@
     },
     "no file list": {
       "where": [
-        "apps/launcher/src/main/index.cjs:195"
+        "apps/launcher/src/main/index.cjs:196"
       ],
       "app": true
     },
@@ -18058,7 +18113,7 @@
     },
     "no graphics card found": {
       "where": [
-        "apps/launcher/src/main/index.cjs:285"
+        "apps/launcher/src/main/index.cjs:288"
       ],
       "app": true
     },
@@ -18118,7 +18173,7 @@
     },
     "official release from the author, checked": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:559"
+        "apps/launcher/src/main/install-ipc.cjs:561"
       ],
       "app": true
     },
@@ -18130,7 +18185,7 @@
     },
     "open / close": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1078"
+        "native/ingame-ui/src/menu.cpp:1120"
       ],
       "inGame": true
     },
@@ -18162,7 +18217,7 @@
     },
     "running from source": {
       "where": [
-        "apps/launcher/src/main/index.cjs:191"
+        "apps/launcher/src/main/index.cjs:192"
       ],
       "app": true
     },
@@ -18198,7 +18253,7 @@
     },
     "still scanning": {
       "where": [
-        "apps/launcher/src/main/index.cjs:295"
+        "apps/launcher/src/main/index.cjs:298"
       ],
       "app": true
     },
@@ -18480,8 +18535,8 @@
     },
     "{count} files": {
       "where": [
-        "apps/launcher/src/main/index.cjs:201",
-        "apps/launcher/src/main/install-ipc.cjs:626",
+        "apps/launcher/src/main/index.cjs:202",
+        "apps/launcher/src/main/install-ipc.cjs:628",
         "apps/uninstaller/src/renderer/uninstall.js:23"
       ],
       "one": "{count} files",
@@ -18525,7 +18580,7 @@
     },
     "{count} files missing, run Setup again": {
       "where": [
-        "apps/launcher/src/main/index.cjs:201"
+        "apps/launcher/src/main/index.cjs:202"
       ],
       "one": "{count} file missing, run Setup again",
       "app": true
@@ -18560,7 +18615,7 @@
     },
     "{count} games": {
       "where": [
-        "apps/launcher/src/main/index.cjs:297"
+        "apps/launcher/src/main/index.cjs:300"
       ],
       "one": "{count} game",
       "app": true
@@ -18694,7 +18749,7 @@
     },
     "{count} packs checked and ready in your effects library": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:552"
+        "apps/launcher/src/main/install-ipc.cjs:554"
       ],
       "one": "{count} pack checked and ready in your effects library",
       "app": true
@@ -18780,9 +18835,9 @@
     },
     "{done} of {total}": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:717",
-        "apps/launcher/src/main/install-ipc.cjs:787",
-        "apps/launcher/src/main/install-ipc.cjs:893",
+        "apps/launcher/src/main/install-ipc.cjs:719",
+        "apps/launcher/src/main/install-ipc.cjs:789",
+        "apps/launcher/src/main/install-ipc.cjs:895",
         "packages/game-installer/src/nvidia-runtime.cjs:131"
       ],
       "app": true
@@ -19301,7 +19356,7 @@
     },
     "{game} uses your own effects mod, so its effects come from that mod.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:1117"
+        "apps/launcher/src/main/install-ipc.cjs:1119"
       ],
       "app": true
     },
@@ -19313,8 +19368,8 @@
     },
     "{got} MB of {total} MB from NVIDIA": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:832",
-        "apps/launcher/src/main/install-ipc.cjs:1152"
+        "apps/launcher/src/main/install-ipc.cjs:834",
+        "apps/launcher/src/main/install-ipc.cjs:1154"
       ],
       "app": true
     },
@@ -19363,7 +19418,7 @@
     },
     "{look} in {game}": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:988"
+        "apps/launcher/src/main/install-ipc.cjs:990"
       ],
       "app": true
     },
@@ -19466,33 +19521,33 @@
     },
     "{part} couldn't be installed: {error}": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:621"
+        "apps/launcher/src/main/install-ipc.cjs:623"
       ],
       "app": true
     },
     "{part} couldn't be installed: {error} Everything else is installed. If your antivirus removed it, OptiShade uses another version next time you update.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:595"
+        "apps/launcher/src/main/install-ipc.cjs:597"
       ],
       "app": true
     },
     "{part} couldn't be removed: {error}": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:624",
-        "apps/launcher/src/main/install-ipc.cjs:902",
+        "apps/launcher/src/main/install-ipc.cjs:626",
+        "apps/launcher/src/main/install-ipc.cjs:904",
         "apps/uninstaller/src/main.cjs:84"
       ],
       "app": true
     },
     "{part} is installed, but its shaders couldn't be prepared yet: {error} Press Play in OptiShade and they are prepared before the sim starts.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:617"
+        "apps/launcher/src/main/install-ipc.cjs:619"
       ],
       "app": true
     },
     "{part} wasn't installed: {error} Press Update for this game to try again.": {
       "where": [
-        "apps/launcher/src/main/install-ipc.cjs:540"
+        "apps/launcher/src/main/install-ipc.cjs:542"
       ],
       "app": true
     },

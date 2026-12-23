@@ -13,7 +13,11 @@ target_compile_definitions(HookTest PRIVATE NOMINMAX)
 target_compile_options(HookTest PRIVATE /W4 /utf-8 /EHsc)
 target_link_options(HookTest PRIVATE /INCREMENTAL:NO)
 
-# When frame generation follows the pilot's head in X-Plane's cockpit.
+# The multiplier picked for the game on RTX 20 and 30 (GameFramesTest), and when frame generation follows the pilot's head in X-Plane's cockpit.
+add_executable(GameFramesTest game_frames_test.cpp)
+target_include_directories(GameFramesTest PRIVATE "${OPTISHADE_FUSION_SOURCE}/OptiScaler")
+target_compile_options(GameFramesTest PRIVATE /W4 /utf-8 /EHsc)
+
 add_executable(TurnTest turn_test.cpp)
 target_include_directories(TurnTest PRIVATE "${OPTISHADE_FUSION_SOURCE}/OptiScaler")
 target_compile_options(TurnTest PRIVATE /W4 /utf-8 /EHsc)

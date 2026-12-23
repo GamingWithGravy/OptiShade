@@ -292,7 +292,7 @@ namespace optishade
 			if (!s.installed)
 				toast::show(toast::Kind::problem, tr("OptiMFG isn't installed in this game"));
 			else if (s.compat)
-				toast::show(toast::Kind::info, format(tr("OptiMFG %ux (RTX 20/30)"), s.compatFrames + 1), tr("Turn it on or off in the game's graphics settings. Change the multiplier on the Performance page."));
+				toast::show(toast::Kind::info, compat_multiplier(s, host.fusion()) ? format(tr("OptiMFG %ux (RTX 20/30)"), compat_multiplier(s, host.fusion())) : std::string(tr("OptiMFG follows the game (RTX 20/30)")), tr("Turn it on or off in the game's graphics settings. Change the multiplier on the Performance page."));
 			else if (const FusionLink *link = host.fusion(); xess_route(link))
 			{
 				const bool on = !link->get_bool("fg.enabled");
@@ -699,6 +699,47 @@ namespace optishade
 			: format(tr("%dx made more frames than your screen can show. %dx fills it with less heat. You can pick another on the Performance page."), frames.multiplier, target).c_str());
 	}
 
+	// Once each time the game starts, a minute in: is there a newer OptiShade, or are this game's files older than the
+	// launcher's? Told once for each version; Home keeps saying it until it's done.
+	static void watch_updates(Menu &menu)
+	{
+		static const ULONGLONG first = GetTickCount64();
+		static bool asked = false;
+		if (!asked && GetTickCount64() - first >= updates::WAIT_MS)
+		{
+			asked = true;
+			wchar_t game[40] = {};
+			GetPrivateProfileStringW(L"Install", L"Game", L"", game, static_cast<DWORD>(std::size(game)), menu.settings.ini.c_str());
+			updates::start(game);
+		}
+		if (!updates::finished(menu.updateFound))
+			return;
+		const updates::State &found = menu.updateFound;
+		if (!found.latest.empty())
+			menu_log(("OptiShade " + found.latest + " is available (this one is " + found.launcher + ")").c_str());
+		if (found.behind)
+			menu_log(("This game has older OptiShade files than the launcher (" + found.launcher + ")").c_str());
+		const std::wstring prefs = menu.settings.prefs.wstring();
+		const auto told = [&](const wchar_t *key) {
+			wchar_t text[32] = {};
+			GetPrivateProfileStringW(L"Updates", key, L"", text, static_cast<DWORD>(std::size(text)), prefs.c_str());
+			std::string out;
+			for (const wchar_t *c = text; *c; ++c)
+				out += *c < 128 ? static_cast<char>(*c) : '?';
+			return out;
+		};
+		const updates::Notice due = updates::due(found, told(L"Told"), told(L"ToldFiles"));
+		// With notices off it isn't told, so it isn't counted as told either.
+		if (due == updates::Notice::none || !menu.settings.ownNotices)
+			return;
+		const std::string &version = due == updates::Notice::update ? found.latest : found.launcher;
+		WritePrivateProfileStringW(L"Updates", due == updates::Notice::update ? L"Told" : L"ToldFiles", std::wstring(version.begin(), version.end()).c_str(), prefs.c_str());
+		if (due == updates::Notice::update)
+			menu.notice(toast::Kind::info, format(tr("OptiShade %s is available"), found.latest.c_str()), tr("Open OptiShade after you play to update."));
+		else
+			menu.notice(toast::Kind::info, tr("This game still has older OptiShade files"), tr("After you play, press Update for this game in OptiShade's Library."));
+	}
+
 	bool Menu::update(Host &host)
 	{
 		const bool wasOpen = open;
@@ -712,6 +753,7 @@ namespace optishade
 		keep_neural_feed(*this, host);
 		keep_hdr10_steps(host);
 		watch_memory(*this, host);
+		watch_updates(*this);
 		{
 			// Other programs that change how the game runs (AutoFPS, GlassOut...), for the log when they change.
 			static std::string said = "-";

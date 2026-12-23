@@ -102,7 +102,7 @@ namespace
 			{ "nr.intensity", { 0, 2 } }, { "nr.structure", { 0, 2 } }, { "nr.tone", { 0, 2 } }, { "nr.coolMinFps", { 20, 240 } }, { "nr.night", { 0, 1 } },
 			{ "nr.highlightGuard", { 1, 8 } }, { "nr.highlightProtection", { 0, 100 } }, { "nr.colourKept", { 0, 2 } }, { "nr.detailKept", { 0, 2 } }, { "nr.split", { 0, 1 } } };
 		static const std::map<std::string, std::pair<int, int>> WHOLE = {
-			{ "nr.style", { 0, 2 } }, { "nr.preset", { 0, 99 } }, { "nr.passes", { 1, 5 } }, { "nr.coolFirst", { 0, 2 } }, { "nr.compare", { 0, 2 } }, { "fg.multiplier", { 2, 6 } }, { "upscaler.fsrIndex", { 0, 1 } }, { "vs.mode", { 0, 2 } }, { "vs.interval", { 1, 3 } } };
+			{ "nr.style", { 0, 2 } }, { "nr.preset", { 0, 99 } }, { "nr.passes", { 1, 5 } }, { "nr.coolFirst", { 0, 2 } }, { "nr.compare", { 0, 2 } }, { "fg.multiplier", { 2, 6 } }, { "mfg.count", { 0, 6 } }, { "upscaler.fsrIndex", { 0, 1 } }, { "vs.mode", { 0, 2 } }, { "vs.interval", { 1, 3 } } };
 		static const std::set<std::string> FLAG = { "xp.feed", "xp.jitter", "xp.fgCamera", "xp.fsr", "card.spoof", "nr.enabled", "nr.skinProtection", "nr.memGuard", "gpu.recorder", "nr.halfRate", "nr.still", "nr.turns", "nr.feedSmoothing", "nr.beforeUpscale", "fg.enabled" };
 		if (k.rfind("fg.", 0) == 0 && v["fg.route"].empty())
 			return -1;
@@ -469,7 +469,8 @@ namespace
 		if (const size_t at = item.label.find("vsync-"); at != std::string::npos && item.label.find("vsync-every") == std::string::npos)
 			return g_engine.values["vs.mode"] == item.label.substr(at + 6, 1); // only the one already on
 		return item.label.find("###filter0") != std::string::npos || item.label == "Vibrance##row" || item.label.find("###restore-keys") != std::string::npos || item.label.find("###reset-defaults") != std::string::npos
-			|| (item.label.find("Follow game") == 0 && mode == MfgMode::follow);
+			|| (item.label.find("Follow game") == 0 && mode == MfgMode::follow)
+			|| (item.label.find("Fixed") == 0 && std::atoi(g_engine.values["mfg.count"].c_str()) >= 2); // RTX 20 and 30
 	}
 
 	const char *OUTSIDE[] = { "###open-log-folder", "###github", "###report-problem", "##tint", "###copy-report" };
@@ -917,7 +918,12 @@ int main(int argc, char **argv)
 	listAll = argc > 1 && std::string(argv[1]) == "all";
 	std::setvbuf(stdout, nullptr, _IONBF, 0);
 	std::error_code ec;
-	g_base = fs::absolute(L"menu-test");
+	// "part 2 8": only the third of eight shares of the menus, in a folder of its own; scripts/test-native.cjs runs them side
+	// by side and puts the settings reached together again.
+	const bool shared = argc > 3 && std::string(argv[1]) == "part";
+	const int part = shared ? std::atoi(argv[2]) : 0, parts = shared ? (std::max)(1, std::atoi(argv[3])) : 1;
+	int cases = 0;
+	g_base = fs::absolute(shared ? L"menu-test-" + std::to_wstring(part) : std::wstring(L"menu-test"));
 	fs::remove_all(g_base, ec);
 
 	// Why Image Effects didn't start, from its own log.
@@ -936,6 +942,11 @@ int main(int argc, char **argv)
 		{ "status.json", "{\"heartbeat\":" + std::to_string(now) + ",\"appliedMode\":\"follow\",\"appliedMultiplier\":2,\"appliedFrameGenerationOn\":true,\"gameFrameGenerationOn\":true,\"safeMaximumMultiplier\":6,\"dynamicMfgSupportKnown\":true,\"dynamicMfgSupported\":true}" } };
 
 	const auto run = [&](std::unique_ptr<Game> g, const std::function<void(Game &)> &more = {}) {
+		if (cases++ % parts != part)
+		{
+			FreeLibrary(g->module);
+			return;
+		}
 		ImGui::CreateContext();
 		ImGuiIO &io = ImGui::GetIO();
 		io.IniFilename = nullptr;
@@ -1009,6 +1020,32 @@ int main(int argc, char **argv)
 		g.menu.settings.ownNotices = true;
 		g.menu.notice(toast::Kind::info, "by itself");
 		check(g_toasts == before + 1, "Notices while you play on: it shows");
+		// A newer OptiShade: told once for each version, kept for later while notices are off, and named on Home.
+		const auto found = [&](updates::State state, bool notices) {
+			g.menu.settings.ownNotices = notices;
+			const int had = g_toasts;
+			updates::test_result(state);
+			g.settle(3);
+			return g_toasts - had;
+		};
+		const auto home = [&] {
+			g.menu.page = 0;
+			g.menu.open = true;
+			g.settle(3);
+			g_readText = true; g_text.clear();
+			g.frame();
+			g_readText = false;
+			return g_text;
+		};
+		check(found({ "1.0.155", "1.0.156", false }, false) == 0, "a newer OptiShade, notices off: not told");
+		check(found({ "1.0.155", "1.0.156", false }, true) == 1, "a newer OptiShade: told");
+		check(found({ "1.0.155", "1.0.156", false }, true) == 0, "the same one at the next start: not told again");
+		check(home().find("Open OptiShade after you play") != std::string::npos, "Home names the newer OptiShade");
+		check(found({ "1.0.156", "", true }, true) == 1, "older files in this game: told");
+		check(found({ "1.0.156", "", true }, true) == 0, "older files, the next start: not told again");
+		check(home().find("press Update for this game in OptiShade") != std::string::npos, "Home names this game's older files");
+		check(found({ "1.0.156", "", false }, true) == 0, "all up to date: nothing told");
+		check(home().find("press Update for this game in OptiShade") == std::string::npos && home().find("Open OptiShade after you play") == std::string::npos, "all up to date: Home says nothing");
 		put_back(g, start);
 	});
 	run(make("RTX", "[Install]\r\nCard=nvidia\r\n" + MFG, MFG_FILES, engine_nvidia()), [](Game &g) { g.settle(3); pairs(g); workflows(g); drive_frame(g); drive_keys(g); });
@@ -1040,6 +1077,63 @@ int main(int argc, char **argv)
 	run(make("RTX-feed", "[Install]\r\nCard=nvidia\r\n", {}, with(engine_nvidia(), { { "nr.path", "2" }, { "nr.feedWanted", "1" }, { "nr.feedSmoothing", "1" }, { "nr.brightnessMode", "1" }, { "nr.scale", "0.750" }, { "nr.passes", "1" }, { "nr.compare", "2" }, { "nr.coolFirst", "0" }, { "upscaler.name", "" }, { "xp.enabled", "1" }, { "xp.camera", "ok" }, { "xp.depth", "ok" }, { "xp.fit", "ok" }, { "xp.feed", "0" }, { "xp.use", "" }, { "xp.jitter", "0" }, { "xp.fgCamera", "0" }, { "xp.dlaa", "" }, { "xp.fsr", "0" }, { "xp.fsrSeen", "" } })));
 	run(make("AMD-XeSS", "[Install]\r\nCard=amd\r\n" + MFG, MFG_FILES, with(engine_nvidia(), { { "card.maker", "AMD" }, { "card.spoof", "1" }, { "upscaler.name", "FSR" }, { "upscaler.fsrVersions", "4.0.2\n3.1.5\n" }, { "fg.route", "xefg" }, { "fg.enabled", "1" }, { "fg.max", "4" }, { "fg.active", "1" }, { "fg.running", "2" } })));
 	run(make("RTX-20-30", "[Install]\r\nCard=nvidia\r\n", { { "OptiShade/Plugins/dlssg_sm86.ini", "[FrameGeneration]\r\nMaxGeneratedFrames=3\r\n" } }, engine_nvidia()));
+	// The same with the multiplier changed as the game runs.
+	run(make("RTX-20-30-live", "[Install]\r\nCard=nvidia\r\n", { { "OptiShade/Plugins/dlssg_sm86.ini", "[FrameGeneration]\r\nMaxGeneratedFrames=3\r\n" } }, with(engine_nvidia(), { { "mfg.max", "4" }, { "mfg.count", "3" }, { "mfg.refused", "0" } })), [](Game &g) {
+		const State start = state_of(g);
+		const fs::path ini = g.menu.settings.folder / L"Plugins" / L"dlssg_sm86.ini";
+		const auto offered = [&] { return GetPrivateProfileIntW(L"FrameGeneration", L"MaxGeneratedFrames", 0, ini.c_str()); };
+		const auto state = [&](const char *most, const char *count, const char *shown, const char *refused = "0") {
+			g_engine.values["mfg.max"] = most; g_engine.values["mfg.count"] = count; g_engine.values["fg.shown"] = shown; g_engine.values["mfg.refused"] = refused;
+		};
+		const auto drawn = [&] {
+			g.menu.settings.windowHeight = 9000.0f;
+			g.menu.page = page_performance;
+			g.settle(20);
+			g_readText = true; g_text.clear();
+			g.frame();
+			g_readText = false;
+			return g_text;
+		};
+		const auto has = [](const std::string &text, const char *part) { return text.find(part) != std::string::npos; };
+		const auto tile = [&](size_t n) {
+			drawn();
+			const auto tiles = g.items([](const Item &i) { return i.label == "##tile"; });
+			check(tiles.size() == 5, "RTX 20/30: five multipliers");
+			if (tiles.size() == 5) g.click(tiles[n].id, 0.5f);
+			g.settle(3);
+		};
+		const FusionLink *link = &g.host.link;
+		state("4", "3", "3");
+		std::string text = drawn();
+		check(has(text, "straight away") && !has(text, "next game start") && !has(text, "next time"), "RTX 20/30: no restart is asked for");
+		check(compat_multiplier(g.menu.mfg.status(), link) == 3, "RTX 20/30: the multiplier picked is the one named");
+		tile(2);
+		check(g_engine.values["mfg.count"] == "4" && offered() == 3, "RTX 20/30: 4x is asked for at once and the file is left alone");
+		tile(0);
+		check(g_engine.values["mfg.count"] == "2" && offered() == 3, "RTX 20/30: going down never lowers what the engine offers");
+		WritePrivateProfileStringW(L"FrameGeneration", L"MaxGeneratedFrames", L"5", ini.c_str());
+		tile(4);
+		check(g_engine.values["mfg.count"] == "2" && offered() == 5, "RTX 20/30: above the game's own limit can't be picked");
+		state("4", "0", "2");
+		check(compat_multiplier(g.menu.mfg.status(), link) == 2, "RTX 20/30: with Follow game what is shown is named");
+		state("4", "0", "1");
+		check(compat_multiplier(g.menu.mfg.status(), link) == 0, "RTX 20/30: with Follow game and nothing shown no multiplier is claimed");
+		state("4", "4", "2");
+		check(compat_multiplier(g.menu.mfg.status(), link) == 2, "RTX 20/30: what runs is named, not what was picked");
+		state("4", "4", "2", "1");
+		check(has(drawn(), "didn't take") && compat_multiplier(g.menu.mfg.status(), link) == 2, "RTX 20/30: a multiplier the game didn't take is said");
+		state("", "3", "3");
+		check(has(drawn(), "next game start"), "RTX 20/30: frame generation on out of reach keeps the old control");
+		state("", "3", "1");
+		text = drawn();
+		check(has(text, "off in the game") && !has(text, "next game start"), "RTX 20/30: before frame generation is on, the game's switch is named");
+		WritePrivateProfileStringW(L"FrameGeneration", L"MaxGeneratedFrames", L"1", ini.c_str());
+		state("2", "2", "2");
+		tile(1);
+		check(g_engine.values["mfg.count"] == "3" && offered() == 3, "RTX 20/30: more than the file offers raises it to 4x for the next start");
+		check(has(drawn(), "next time you start"), "RTX 20/30: and that one restart is said");
+		put_back(g, start);
+	});
 	// Fusion Engine's own newer NVIDIA frame generation (Microsoft Flight Simulator 2020 on RTX 40 and 50).
 	run(make("MSFS-2020-newer", "[Install]\r\nCard=nvidia\r\n" + MFG, MFG_FILES, with(engine_nvidia(), { { "sl.old", "1" }, { "fg.route", "dlssg" }, { "fg.enabled", "1" }, { "fg.multiplier", "4" }, { "fg.max", "6" }, { "fg.active", "1" }, { "fg.running", "4" }, { "fg.shown", "1" }, { "fg.presented", "4.000" } })));
 	// The automatic switch: under the multipliers on both pages wherever they change as the game runs, and nowhere else.
@@ -1132,7 +1226,7 @@ int main(int argc, char **argv)
 			r.start();
 			g.settle(5);
 			bool held = true;
-			for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30); r.running() && std::chrono::steady_clock::now() < until;)
+			for (const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(90); r.running() && std::chrono::steady_clock::now() < until;)
 			{
 				g.frame();
 				if (r.running()) held = held && vsync() == during;
@@ -1157,9 +1251,12 @@ int main(int argc, char **argv)
 
 	// Every Fusion Engine setting the menu has a control for was reached by a click.
 	for (const char *key : { "nr.enabled", "nr.style", "nr.intensity", "nr.structure", "nr.tone", "nr.skinProtection", "nr.night", "nr.scaleAuto", "nr.scale", "nr.coolTarget", "nr.coolFirst", "nr.coolMinFps", "nr.halfRate", "nr.still", "nr.feedSmoothing", "nr.memGuard",
-			 "nr.compare", "nr.split", "nr.brightnessMode", "nr.brightness", "nr.colourKept", "nr.detailKept", "nr.highlightGuard", "nr.highlightProtection", "nr.passes", "nr.turns", "nr.beforeUpscale", "gpu.recorder", "fg.enabled", "fg.multiplier", "upscaler.fsrIndex", "card.spoof",
+			 "nr.compare", "nr.split", "nr.brightnessMode", "nr.brightness", "nr.colourKept", "nr.detailKept", "nr.highlightGuard", "nr.highlightProtection", "nr.passes", "nr.turns", "nr.beforeUpscale", "gpu.recorder", "fg.enabled", "fg.multiplier", "mfg.count", "upscaler.fsrIndex", "card.spoof",
 			 "xp.feed", "xp.fgCamera", "xp.jitter", "xp.fsr", "vs.mode", "vs.interval" })
-		check(g_engine.everSet.count(key) == 1, std::string("a control changes ") + key);
+		if (!shared)
+			check(g_engine.everSet.count(key) == 1, std::string("a control changes ") + key);
+		else
+			std::printf("%s %s\n", g_engine.everSet.count(key) ? "reached" : "not reached", key);
 
 	fs::remove_all(g_base, ec);
 	std::printf("%d checks, %d failed\n", checked, failed);

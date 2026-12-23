@@ -18,13 +18,13 @@
       "OptiShadeFusion.dll"
     ],
     "number": 1,
-    "builtAt": "2026-12-23T14:53:27.075Z",
+    "builtAt": "2026-12-23T17:42:26.363Z",
     "artifacts": [
       {
         "file": "OptiShadeFusion.dll",
         "bits": 64,
-        "sha256": "ec58a1bfa0187e18323b3406636accb34d63ea9736a1aa309de691a02fe7a93e",
-        "bytes": 27089920
+        "sha256": "9b4c0839b12ffe3e943dace3b79d1f01150f4945321dc9dbd8ae3e3c82b01fcd",
+        "bytes": 27094528
       }
     ]
   },
@@ -733,6 +733,16 @@
       "id": "patch:0140-optishade-vsync-control.patch",
       "kind": "source",
       "summary": "Source patch components/upscaling-runtime/patches/0140-optishade-vsync-control.patch: V-Sync (as the game has it, on or off) and its sync interval can be read and changed from the in-game menu, and also apply in DirectX 11 games whose frames are shown through DirectX 12."
+    },
+    {
+      "id": "rtx20-30-live-multiplier",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0141-optishade-rtx20-30-live-multiplier.patch: on RTX 20 and 30 cards, the frame generation multiplier picked in the in-game menu takes the place of the number the game asks for as it runs, up to the most the engine offers, and goes back to the game's own if it isn't taken. The log says what was picked, asked, sent and answered."
+    },
+    {
+      "id": "patch:0141-optishade-rtx20-30-live-multiplier.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0141-optishade-rtx20-30-live-multiplier.patch"
     }
   ],
   "vulkanPresentingSource": {

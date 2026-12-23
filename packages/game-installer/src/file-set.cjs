@@ -269,7 +269,7 @@ function effectsConfig(menuKey, extraSections = '', library = null, neuralFeed =
 }
 
 // OptiShade in-game menu settings, read by the OptiShade add-on.
-function menuConfig(plan) {
+function menuConfig(plan, gameMark = '') {
   return [
     '; OptiShade in-game menu. Managed by OptiShade.',
     '[Menu]',
@@ -283,6 +283,8 @@ function menuConfig(plan) {
     `Neural=${plan.components?.neural?.state === 'unavailable' ? 0 : 1}`,
     // The PC's dedicated card: the menu shows that maker's options.
     `Card=${plan.gpuVendor || ''}`,
+    // Which game this is in the launcher's note for the menu (older files, see the launcher's in-game-info.cjs).
+    `Game=${gameMark}`,
     '',
     '[OptiMFG]',
     `ControlFile=${OPTIMFG_FILES.controlFile}`,
@@ -352,7 +354,7 @@ function optimfgMenuSettings() {
  *   includedLooks: ids of the looks included with OptiShade that the user chose to add
  *   framegenPath: OptiMFG as fetched by ensureFramegenRuntime (framegen-runtime.cjs)
  */
-function buildFileSet(plan, { runtimesDir, fetchedPacksDir, framegenPath, cockpitAddonPath, atmosphere = null, atmosphereBeside = null, dlss5Path = null, neural = null, upscalerFiles = null, fetchedRuntimesDir = null, effectsLibraryDir = null, ownAddons = [], nvidiaDir = null, nvidiaOwn = {}, components = {} } = {}) {
+function buildFileSet(plan, { gameMark = '', runtimesDir, fetchedPacksDir, framegenPath, cockpitAddonPath, atmosphere = null, atmosphereBeside = null, dlss5Path = null, neural = null, upscalerFiles = null, fetchedRuntimesDir = null, effectsLibraryDir = null, ownAddons = [], nvidiaDir = null, nvidiaOwn = {}, components = {} } = {}) {
   const library = effectsLibraryDir ? librarySearchPaths(effectsLibraryDir) : null;
   if (!plan || !['ready', 'installed'].includes(plan.status) || !plan.loader) {
     throw new Error(plan?.headline || t("This game isn't ready to install yet."));
@@ -505,7 +507,7 @@ function buildFileSet(plan, { runtimesDir, fetchedPacksDir, framegenPath, cockpi
   const menuBits = plan.mode === 'full' ? 64 : bits;
   const addonName = `OptiShade.addon${menuBits}`;
   if (withEffects || plan.sharedEffects) files.push(runtimeFile(plan.sharedEffects ? addonName : `${OPTISHADE_DIR}/${addonName}`, path.join(runtimesDir, 'ingame-ui', String(menuBits), addonName), 'menu-addon'));
-  files.push(configFile(`${OPTISHADE_DIR}/OptiShade.ini`, menuConfig(plan), 'menu-settings', { managed: true }));
+  files.push(configFile(`${OPTISHADE_DIR}/OptiShade.ini`, menuConfig(plan, gameMark), 'menu-settings', { managed: true }));
   files.push(configFile(`${OPTISHADE_DIR}/OptiShadePrefs.ini`, `; Your OptiShade menu choices: colours, size, keys and look hot-swap.\n[Keys]\nSnapshot=${SNAPSHOT_KEY}\n`, 'menu-preferences', { utf16: true }));
   return files;
 }

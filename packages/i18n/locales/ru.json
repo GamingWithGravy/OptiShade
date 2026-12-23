@@ -645,7 +645,6 @@
     "Each icon is a page. Point at one to see its name. The logo at the top always takes you back to {home}.": "Каждый значок — это страница. Наведите на него, чтобы увидеть название. Логотип вверху всегда возвращает на страницу «{home}».",
     "Each pass runs on one frame in %d": "Каждый проход работает на одном кадре из %d",
     "Each step ticks off as it finishes. Keep the game closed until it's done. If a part can't be installed, you'll be told which one, and the rest still goes in.": "Каждый шаг отмечается, когда завершается. Не запускайте игру, пока всё не закончится. Если какую-то часть не удастся установить, вы узнаете, какую, а остальное всё равно установится.",
-    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. Never in the background, never from a game.": "При каждом открытии лаунчер один раз проверяет новую версию OptiShade, обновления дополнений и свежее сообщение от команды OptiShade — оно появится на странице «Главная». Никогда в фоне и никогда из игры.",
     "Earlier versions": "Предыдущие версии",
     "Earlier versions…": "Предыдущие версии…",
     "Edit": "Изменить",
@@ -3579,6 +3578,14 @@
     "Another effects mod (%s) started before Image Effects, and only one can run, so your looks are off. Close the game, open it in the launcher's Library and press Set aside.": "Другой мод эффектов (%s) запустился раньше «Эффектов изображения», а работать может только один, поэтому ваши стили выключены. Закройте игру, откройте её в Библиотеке лаунчера и нажмите «Отложить».",
     "Off: {file} starts first": "Выключено: {file} запускается первым",
     "Another effects mod replaced {file}, the file OptiShade starts with. OptiShade stays off in this game until you set that mod aside.": "Другой мод эффектов заменил {file} — файл, с которого запускается OptiShade. OptiShade будет выключен в этой игре, пока вы не отложите этот мод.",
-    "OptiShade is off in this game": "OptiShade выключен в этой игре"
+    "OptiShade is off in this game": "OptiShade выключен в этой игре",
+    "Each time the launcher opens, it checks once for a new OptiShade, add-on updates and the latest message from the OptiShade team, shown on Home. The in-game menu also checks once, a minute after a game starts, and only tells you: nothing is downloaded or changed while you play.": "При каждом открытии лаунчер один раз проверяет новую версию OptiShade, обновления дополнений и свежее сообщение от команды OptiShade — оно появится на странице «Главная». Меню в игре тоже проверяет один раз, через минуту после запуска игры, и только сообщает: пока вы играете, ничего не скачивается и не меняется.",
+    "OptiShade %s is available": "Доступна версия OptiShade %s",
+    "Open OptiShade after you play to update.": "Чтобы обновить, откройте OptiShade после игры.",
+    "This game still has older OptiShade files": "В этой игре ещё старые файлы OptiShade",
+    "After you play, press Update for this game in OptiShade's Library.": "После игры нажмите «Обновить» для этой игры на странице «Библиотека» в OptiShade.",
+    "OptiMFG follows the game (RTX 20/30)": "OptiMFG работает как в игре (RTX 20/30)",
+    "The game didn't take this multiplier, so its own setting is in use.": "Игра не приняла этот множитель, поэтому действует её собственная настройка.",
+    "The multiplier you picked applies the next time you start the game. Until then it's %dx.": "Выбранный множитель начнёт действовать при следующем запуске игры. До этого — %dx."
   }
 }

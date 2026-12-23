@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.156 (2026-12-23)
+
+- The in-game menu tells you when a new OptiShade is out: a minute after a game starts it checks once, shows a short notice once for each version, and Home keeps a reminder until you update. It only reads the newest version's number from OptiShade's GitHub page: nothing about you or your PC is sent, and nothing is downloaded or changed while you play. It follows the launcher's Look for updates setting, and Notices while you play turns the pop-up off.
+- It also tells you when OptiShade was updated but this game still has the older files, so you know to press Update for it in the Library.
+- RTX 20 and 30 cards: the OptiMFG multiplier you pick in the in-game menu should now apply straight away, as it does on RTX 40 and 50, instead of at the next game start. Follow game leaves it to the game's own setting. Only going above 4x for the first time needs one restart. Press Update for the game once to get this.
+
 ## 1.0.155 (2026-12-23)
 
 - OptiMFG no longer changes the multiplier by itself. A new switch under the multipliers, Adjust OptiMFG automatically (on the Home and Performance pages, off by default), lets it: with it on, OptiShade lowers the multiplier when it makes more frames than your screen can show, or when the game has too few real frames for it. Follow game is always left alone.
