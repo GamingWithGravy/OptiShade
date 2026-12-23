@@ -24,7 +24,7 @@ OptiShade uses these projects. Each one's licence is in its folder under `compon
 
 Other makers' mods, not part of OptiShade: FS24 Native Tonemapper by Lupo. A player can add them through OptiShade; none of their files are in this repository or in OptiShade's downloads.
 
-Fusion Engine is GPL-3.0. The source of the version in each release, every OptiShade change included, with the scripts that fetch the pinned upstream commit and build it, is the file OptiShade-Fusion-Engine-Source-1.0.151.zip beside Setup in [that release](https://github.com/GamingWithGravy/OptiShade/releases).
+Fusion Engine is GPL-3.0. The source of the version in each release, every OptiShade change included, with the scripts that fetch the pinned upstream commit and build it, is the file OptiShade-Fusion-Engine-Source-1.0.154.zip beside Setup in [that release](https://github.com/GamingWithGravy/OptiShade/releases).
 
 OptiShade's own changes to the effects runtime and the neural rendering feed are covered by the OptiShade Licence from version 1.0.157; the projects themselves keep their own licences.
 

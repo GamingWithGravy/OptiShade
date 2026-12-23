@@ -1,5 +1,13 @@
 # Changes
 
+## 1.0.154 (2026-12-23)
+
+- Neural rendering should no longer be held back in daylight from a dark cockpit: the dark scene protection could take it for night.
+- The FPS counter should now count generated frames where OptiMFG uses NVIDIA's newer version, such as in Microsoft Flight Simulator 2020. It showed the same number at 2x, 3x and up.
+- Added Number only for the FPS counter: just the number, with no "FPS" text or frame time. It's in the in-game menu under Monitoring.
+- Image Effects should now start in Microsoft Flight Simulator 2020 with OptiMFG on (RTX 40 and 50 cards in DirectX 12), so your looks, and neural rendering in the menus, run together with 3x to 6x. Press Update for the game once. If frame generation gives trouble after this, remove Image Effects from the game on the Components page.
+- The Troubleshooter says more about why Image Effects couldn't start in a game.
+
 ## 1.0.151 (2026-12-22)
 
 A few things slipped past when releasing, here is a quick hotfix with the rest, merry Christmas, see you after the holidays.
