@@ -2,18 +2,11 @@
   "note": "Shown on the OptiShade launcher's Home page, under the greeting. Edit this file on GitHub (main branch) and everyone sees the change the next time they open OptiShade, with no update needed. Keep the copy in the OptiShade source the same, as each release replaces this file. Up to 3 messages show. level: info, warning or good. Optional: from (the small heading above the title, e.g. From the OptiShade developer; From the OptiShade team when left out), link (label and an https address on github.com, discord.gg, discord.com or buymeacoffee.com), fromVersion and untilVersion (shown from that version, and before that one), expires (a date, e.g. 2027-01-31). Plain text only. An empty list shows nothing.",
   "messages": [
     {
-      "id": "nvidia-driver-2026-12",
+      "id": "nvidia-driver-and-vr-2026-12",
       "level": "warning",
       "from": "From the OptiShade developer",
-      "title": "Latest NVIDIA driver",
-      "text": "Some users are reporting the latest NVIDIA driver is causing issues, I am investigating. If you find any issues please send me a report from the Help tab using the Troubleshooter, thank you."
-    },
-    {
-      "id": "vr-not-yet",
-      "level": "warning",
-      "from": "From the OptiShade developer",
-      "title": "VR IS NOT RECOMMENDED AT THE MOMENT",
-      "text": "OptiShade is made for playing on a monitor and VR support is minimal at the moment. While VR may work for you on your system, it may cause problems. For now, I recommend waiting for the VR beta for better support. Thanks for your patience and understanding."
+      "title": "Latest NVIDIA driver and VR",
+      "text": "Some users are reporting the latest NVIDIA driver is causing issues, I am investigating. If you find any issues please send me a report from the Help tab using the Troubleshooter.\n\nVR is not recommended at the moment: OptiShade is made for playing on a monitor and VR support is minimal, so it may cause problems. For now, I recommend waiting for the VR beta. Thanks for your patience and understanding."
     }
   ]
 }
