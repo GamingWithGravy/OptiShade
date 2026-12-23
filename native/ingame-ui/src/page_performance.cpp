@@ -726,7 +726,8 @@ namespace optishade
 				if (measured > 1.0)
 				{
 					gameFps = measured;
-					shownFps = measured * perFrame;
+					const float presented = link->get_float("fg.presented");
+					shownFps = measured * (presented > 0.0f ? presented : static_cast<float>(perFrame));
 				}
 			}
 			reading("##gamefps", tr("Game frame rate"), gameFps, half);

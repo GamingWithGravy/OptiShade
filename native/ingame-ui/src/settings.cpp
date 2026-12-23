@@ -147,6 +147,7 @@ namespace optishade
 			favouriteEffects.push_back(std::filesystem::path(item).u8string());
 		fpsCounter = GetPrivateProfileIntW(L"Monitor", L"Fps", 0, prefs.c_str()) != 0;
 		fpsOnly = GetPrivateProfileIntW(L"Monitor", L"FpsOnly", 0, prefs.c_str()) != 0;
+		fpsNumber = GetPrivateProfileIntW(L"Monitor", L"FpsNumber", 0, prefs.c_str()) != 0;
 		overlayBackground = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"Monitor", L"Background", 0, prefs.c_str())), 0, 2);
 		hardwareMonitor = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"Monitor", L"Hardware", 0, prefs.c_str())), 0, 3);
 		overlayCorner = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"Monitor", L"Corner", 0, prefs.c_str())), 0, 4);
@@ -190,6 +191,7 @@ namespace optishade
 		WritePrivateProfileStringW(L"Appearance", L"Scale", std::to_wstring(uiScale).c_str(), prefs.c_str());
 		WritePrivateProfileStringW(L"Monitor", L"Fps", fpsCounter ? L"1" : L"0", prefs.c_str());
 		WritePrivateProfileStringW(L"Monitor", L"FpsOnly", fpsOnly ? L"1" : L"0", prefs.c_str());
+		WritePrivateProfileStringW(L"Monitor", L"FpsNumber", fpsNumber ? L"1" : L"0", prefs.c_str());
 		WritePrivateProfileStringW(L"Monitor", L"Background", std::to_wstring(overlayBackground).c_str(), prefs.c_str());
 		WritePrivateProfileStringW(L"Monitor", L"Hardware", std::to_wstring(hardwareMonitor).c_str(), prefs.c_str());
 		WritePrivateProfileStringW(L"Monitor", L"Corner", std::to_wstring(overlayCorner).c_str(), prefs.c_str());
@@ -247,7 +249,7 @@ namespace optishade
 			&& key_same(fpsKey, o.fpsKey) && key_same(fpsCycleKey, o.fpsCycleKey) && key_same(frameGenKey, o.frameGenKey) && key_same(neuralKey, o.neuralKey) && key_same(navigationKey, o.navigationKey)
 			&& keyboardNavigation == o.keyboardNavigation && startupNotice == o.startupNotice && ownNotices == o.ownNotices && neuralAtStart == o.neuralAtStart && screenCap == o.screenCap && fpsLock == o.fpsLock && swapLook1 == o.swapLook1 && swapLook2 == o.swapLook2
 			&& accent == o.accent && near_to(opacity, o.opacity, 0.005f) && uiScale == o.uiScale && near_to(windowWidth, o.windowWidth, 0.1f) && near_to(windowHeight, o.windowHeight, 0.1f)
-			&& fpsCounter == o.fpsCounter && fpsOnly == o.fpsOnly && overlayBackground == o.overlayBackground && hardwareMonitor == o.hardwareMonitor && overlayCorner == o.overlayCorner && near_to(overlayX, o.overlayX, 0.001f) && near_to(overlayY, o.overlayY, 0.001f) && overlayScale == o.overlayScale;
+			&& fpsCounter == o.fpsCounter && fpsOnly == o.fpsOnly && fpsNumber == o.fpsNumber && overlayBackground == o.overlayBackground && hardwareMonitor == o.hardwareMonitor && overlayCorner == o.overlayCorner && near_to(overlayX, o.overlayX, 0.001f) && near_to(overlayY, o.overlayY, 0.001f) && overlayScale == o.overlayScale;
 	}
 
 	void Settings::take_choices(const Settings &other)

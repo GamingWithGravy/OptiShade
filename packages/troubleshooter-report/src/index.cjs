@@ -261,8 +261,9 @@ async function effectsStart(exeDir) {
     await handle.read(buffer, 0, buffer.length, 0);
     const text = buffer.toString('utf8');
     return {
+      queue: /The swap chain's Direct3D 12 queue has no proxy: ([^\r\n]{1,80}?)\.?\r?$/m.exec(text)?.[1] || null,
       skipped: /Skipping swap chain because it was created without a proxy/.test(text),
-      viaOriginal: /Swap chain made with the original Direct3D 12 queue/.test(text),
+      viaOriginal: /Swap chain made with (?:the original Direct3D 12 queue|a Direct3D 12 queue from outside)/.test(text),
       attached: /Recreated runtime environment on runtime/.test(text),
     };
   } finally {
@@ -581,6 +582,7 @@ async function collectReport({ appVersion, library, tools, now = new Date(), tra
         ...(entry.framesByFusion ? [t('frame generation made by Fusion Engine')] : []),
         ...(await gameStreamlineGotPlainQueue(receipt.exeDir).catch(() => false) ? [t("the game's NVIDIA Streamline")] : []),
         ...others.map((item) => `${item.file} (${t(item.from.text, item.from)})`),
+        ...(effects.queue ? [`Direct3D 12 queue (${effects.queue})`] : []),
       ];
       findings.push({ level: 'problem', game: game.name, title: t("Image Effects didn't take the game's picture"), detail: [t('At the last start the game made its picture through another layer, and Image Effects stepped aside, so looks and neural rendering on the finished picture couldn\'t run.'), ...(between.length ? [t('In between: {list}.', { list: between.join(', ') })] : [])].join(' '), fix: t('Update OptiShade, then press Update for this game in the Library. If it stays like this, send logs from the Help page.') });
     } else if (effects?.viaOriginal && effects.attached) {

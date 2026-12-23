@@ -2,16 +2,15 @@
   "note": "Made by scripts/make-patch-notes.cjs from docs/public-changelog.md. Edit the changelog, not this file.",
   "versions": [
     {
-      "version": "1.0.151",
-      "date": "2026-12-22",
+      "version": "1.0.154",
+      "date": "2026-12-23",
       "items": [
-        "Fixed in-game notices going away before you could read them: the longer the text, the longer it stays.",
-        "Fixed notices that couldn't be turned off: Settings > When the game starts > Notices while you play. Messages about something you just did, such as a saved snapshot, still show.",
-        "Fixed the graphics memory notice showing in games that run fine: it's shorter, shows at most once a session, and only when the game is clearly over its limit.",
-        "Fixed hidden games having no way back: open Hidden games at the bottom of the Library, or add the game again.",
-        "Fixed the Troubleshooter saying a game shows HDR when it runs in SDR, as in Microsoft Flight Simulator."
-      ],
-      "message": "A few things slipped past when releasing, here is a quick hotfix with the rest, merry Christmas, see you after the holidays."
+        "Neural rendering should no longer be held back in daylight from a dark cockpit: the dark scene protection could take it for night.",
+        "The FPS counter should now count generated frames where OptiMFG uses NVIDIA's newer version, such as in Microsoft Flight Simulator 2020. It showed the same number at 2x, 3x and up.",
+        "Added Number only for the FPS counter: just the number, with no \"FPS\" text or frame time. It's in the in-game menu under Monitoring.",
+        "Image Effects should now start in Microsoft Flight Simulator 2020 with OptiMFG on (RTX 40 and 50 cards in DirectX 12), so your looks, and neural rendering in the menus, run together with 3x to 6x. Press Update for the game once. If frame generation gives trouble after this, remove Image Effects from the game on the Components page.",
+        "The Troubleshooter says more about why Image Effects couldn't start in a game."
+      ]
     }
   ]
 }

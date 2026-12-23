@@ -1,0 +1,158 @@
+diff --git a/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp b/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp
+index b6d5561..2682af1 100644
+--- a/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp
++++ b/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp
+@@ -17,6 +17,8 @@
+ #include <hooks/DxgiFactory_Hooks.h>
+ 
+ #include <misc/optishade_effects_host.h>
++#include <misc/optishade_shown.h>
++#include <misc/optishade_shown_count.h>
+ 
+ #include <magic_enum.hpp>
+ 
+@@ -346,6 +348,30 @@ bool DLSSG_Dx12::Shutdown()
+     return true;
+ }
+ 
++// OptiShade: how many frames really reach the screen for each the game makes, as NVIDIA's frame generation reports it.
++// Asked about once a second, on the thread that presents, and only while the frame rate is on screen.
++void DLSSG_Dx12::CountPresented()
++{
++    constexpr int FRAMES = 40;
++    if (!IsActive() || IsPaused() || !OptiShadeShown::PresentedWanted())
++    {
++        _countedFrames = -1;
++        OptiShadeShown::Presented(0.0f, 0);
++        return;
++    }
++    if (_countedFrames >= 0 && ++_countedFrames < FRAMES)
++        return;
++    sl::DLSSGState dlssgState {};
++    sl::DLSSGOptions dlssgOptions {};
++    const bool told = StreamlineProxy::DLSSGGetState()(viewport, dlssgState, &dlssgOptions) == sl::Result::eOk;
++    // The first answer after a start also covers what came before it.
++    if (_countedFrames > 0)
++        OptiShadeShown::Presented(told ? OptiShadeShown::Presented(dlssgState.numFramesActuallyPresented, _countedFrames)
++                                       : 0.0f,
++                                  _framesToInterpolate + 1);
++    _countedFrames = 0;
++}
++
+ bool DLSSG_Dx12::Dispatch()
+ {
+     LOG_FUNC();
+@@ -932,6 +958,7 @@ bool DLSSG_Dx12::Present()
+ 
+     _fgFramePresentId++;
+ 
++    CountPresented(); // OptiShade
+     return Dispatch();
+ }
+ 
+diff --git a/OptiScaler/framegen/dlssg/DLSSG_Dx12.h b/OptiScaler/framegen/dlssg/DLSSG_Dx12.h
+index e3b2129..221ebf5 100644
+--- a/OptiScaler/framegen/dlssg/DLSSG_Dx12.h
++++ b/OptiScaler/framegen/dlssg/DLSSG_Dx12.h
+@@ -18,6 +18,8 @@ class DLSSG_Dx12 : public virtual IFGFeature_Dx12
+     UINT64 lastOptionFrame = 0;
+ 
+     bool Dispatch();
++    void CountPresented(); // OptiShade
++    int _countedFrames = -1;
+ 
+   protected:
+     void ReleaseObjects() override final;
+diff --git a/OptiScaler/menu/optishade_menu_host.cpp b/OptiScaler/menu/optishade_menu_host.cpp
+index 7974187..5198b87 100644
+--- a/OptiScaler/menu/optishade_menu_host.cpp
++++ b/OptiScaler/menu/optishade_menu_host.cpp
+@@ -358,6 +358,9 @@ int __cdecl controlGet(const char* key, char* out, int capacity)
+     // makes them; and whether the game's Streamline is an older one that keeps its own frame generation (2x at most).
+     if (k == "fg.shown")
+         return put(out, capacity, std::to_string(OptiShadeShown::PerGameFrame()));
++    // The same as NVIDIA's frame generation counts it itself, where Fusion Engine makes the frames (0: not known).
++    if (k == "fg.presented")
++        return put(out, capacity, fmt(ownDlssgRoute() ? OptiShadeShown::Presented() : 0.0f));
+     if (k == "fg.failed")
+         return put(out, capacity, StreamlineProxy::LoadFailed() ? "1" : "0");
+     if (k == "sl.old")
+diff --git a/OptiScaler/misc/optishade_shown.cpp b/OptiScaler/misc/optishade_shown.cpp
+index c5ae1bd..f3e071d 100644
+--- a/OptiScaler/misc/optishade_shown.cpp
++++ b/OptiScaler/misc/optishade_shown.cpp
+@@ -39,4 +39,38 @@ void OptiShadeShown::Shown()
+         LOG_WARN("The game shows {} frame(s) for each it makes", found);
+ }
+ 
++namespace
++{
++std::atomic<float> presented { 0.0f };
++}
++
++void OptiShadeShown::Presented(float each, unsigned int asked)
++{
++    presented.store(each, std::memory_order_relaxed);
++    if (each <= 0.0f)
++        return;
++    static int said = -1, lines = 0;
++    const int now = int(each * 2.0f + 0.5f); // half a frame's difference is news
++    if (now != said && lines++ < 40)
++        LOG_WARN("NVIDIA's frame generation shows {:.1f} frame(s) for each the game makes, {} asked for", each, asked);
++    said = now;
++}
++
++namespace
++{
++std::atomic<uint64_t> lookedAt { 0 };
++}
++
++float OptiShadeShown::Presented()
++{
++    lookedAt.store(GetTickCount64(), std::memory_order_relaxed);
++    return presented.load(std::memory_order_relaxed);
++}
++
++bool OptiShadeShown::PresentedWanted()
++{
++    const auto at = lookedAt.load(std::memory_order_relaxed);
++    return at != 0 && GetTickCount64() - at < 2000;
++}
++
+ unsigned int OptiShadeShown::PerGameFrame() { return per.load(std::memory_order_relaxed); }
+diff --git a/OptiScaler/misc/optishade_shown.h b/OptiScaler/misc/optishade_shown.h
+index 53f7dcb..7e0fba6 100644
+--- a/OptiScaler/misc/optishade_shown.h
++++ b/OptiScaler/misc/optishade_shown.h
+@@ -10,4 +10,9 @@ namespace OptiShadeShown
+ void GameFrame(uint64_t id);  // the game is about to show the frame it made (its latency marker)
+ void Shown();                 // once for every frame on its way to the screen
+ unsigned int PerGameFrame();  // 1 without frame generation, or where it isn't known
++
++// NVIDIA's frame generation, made by Fusion Engine: its own count of frames shown for each game frame (0: not known).
++void Presented(float each, unsigned int asked);
++float Presented();         // also says that someone is looking
++bool PresentedWanted();    // someone looked in the last two seconds
+ } // namespace OptiShadeShown
+diff --git a/OptiScaler/misc/optishade_shown_count.h b/OptiScaler/misc/optishade_shown_count.h
+index 03457fb..d882d7b 100644
+--- a/OptiScaler/misc/optishade_shown_count.h
++++ b/OptiScaler/misc/optishade_shown_count.h
+@@ -15,6 +15,17 @@ inline unsigned long long FrameTime(float limit, unsigned int shownPerFrame)
+     return frame > 100'000'000'000.0 ? 100'000'000'000ull : static_cast<unsigned long long>(frame);
+ }
+ 
++// What the maker of the frames says it showed, for each game frame; 0 when that isn't clear. It reports either everything
++// since it was last asked or only what the last game frame gave, so it is asked after eight game frames or more, when the
++// two can't be mistaken.
++inline float Presented(unsigned int reported, unsigned int gameFrames)
++{
++    if (reported == 0 || gameFrames < 8)
++        return 0.0f;
++    const float each = reported <= 6 ? float(reported) : float(reported) / float(gameFrames);
++    return each < 0.9f || each > 6.5f ? 0.0f : each;
++}
++
+ class Count
+ {
+   public:

@@ -74,12 +74,16 @@ namespace optishade
 				ui::switch_pill("##fpsonly", &s.fpsOnly);
 			});
 			ImGui::Separator();
+			ui::setting_row(tr("Number only"), tr("Show just the frame rate as a number, with no text."), [&] {
+				ui::switch_pill("##fpsnumber", &s.fpsNumber);
+			});
+			ImGui::Separator();
 			ui::setting_row(tr("Background"), tr("Behind the readout. None shows just the numbers."), [&] {
 				combo("##overlaybg", &s.overlayBackground, BACKGROUNDS, 3);
 			});
 			ImGui::Separator();
 			char fps[64];
-			std::snprintf(fps, sizeof(fps), "%.0f FPS  \xC2\xB7  %.1f ms", r.fps, r.frameMs);
+			std::snprintf(fps, sizeof(fps), "%.0f FPS  \xC2\xB7  %.1f ms", r.shownFps, r.shownMs);
 			ui::status_row(ui::Icon::performance, tr("Right now"), fps, ui::Tone::accent);
 			char worst[48];
 			std::snprintf(worst, sizeof(worst), "%.1f ms", r.worstMs);

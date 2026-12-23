@@ -123,6 +123,9 @@ namespace optishade::monitor
 		}
 	}
 
+	static float g_shownEach = 1.0f;
+	void frames_shown(float each) { g_shownEach = each > 1.0f && each < 7.0f ? each : 1.0f; }
+
 	void tick(const Settings &settings)
 	{
 		const auto now = clock::now();
@@ -135,6 +138,8 @@ namespace optishade::monitor
 		{
 			g_readings.fps = g_frames / window;
 			g_readings.frameMs = window * 1000.0f / static_cast<float>(g_frames);
+			g_readings.shownFps = g_readings.fps * g_shownEach;
+			g_readings.shownMs = g_readings.frameMs / g_shownEach;
 			g_readings.worstMs = g_worst;
 			g_frames = 0;
 			g_worst = 0.0f;
@@ -196,6 +201,18 @@ namespace optishade::monitor
 		return tr("Graphics card readings need an NVIDIA card. CPU and memory still show.");
 	}
 
+	std::string fps_line(const Settings &settings, double fps, double frameMs)
+	{
+		char line[96];
+		if (settings.fpsNumber)
+			std::snprintf(line, sizeof(line), "%.0f", fps);
+		else if (settings.fpsOnly)
+			std::snprintf(line, sizeof(line), tr("%.0f FPS"), fps);
+		else
+			std::snprintf(line, sizeof(line), tr("%.0f FPS   %.1f ms"), fps, frameMs);
+		return line;
+	}
+
 	bool overlay_wanted(const Settings &settings) { return settings.fpsCounter || settings.hardwareMonitor > 0; }
 
 	void draw_overlay(Settings &settings, bool movable)
@@ -220,11 +237,7 @@ namespace optishade::monitor
 					std::snprintf(line, sizeof(line), tr("Headset %.0f FPS"), headset);
 				add(line);
 			}
-			if (settings.fpsOnly)
-				std::snprintf(line, sizeof(line), tr("%.0f FPS"), r.fps);
-			else
-				std::snprintf(line, sizeof(line), tr("%.0f FPS   %.1f ms"), r.fps, r.frameMs);
-			add(line);
+			add(fps_line(settings, r.shownFps, r.shownMs).c_str());
 		}
 		const int level = settings.hardwareMonitor;
 		if (level >= 1)

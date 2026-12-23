@@ -1,0 +1,66 @@
+diff --git a/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp b/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp
+index 6aae15e..b6d5561 100644
+--- a/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp
++++ b/OptiScaler/framegen/dlssg/DLSSG_Dx12.cpp
+@@ -16,6 +16,8 @@
+ #include <hooks/Streamline_Hooks.h>
+ #include <hooks/DxgiFactory_Hooks.h>
+ 
++#include <misc/optishade_effects_host.h>
++
+ #include <magic_enum.hpp>
+ 
+ #include <DirectXMath.h>
+@@ -119,6 +121,7 @@ bool DLSSG_Dx12::CreateSwapchain(IDXGIFactory* factory, ID3D12CommandQueue* cmdQ
+ 
+     {
+         ScopedSkipSpoofingGlobal skipSpoofingGlobal {};
++        OptiShadeEffectsHost::JoinFrameQueue joinFrameQueue {};
+         result = factory->CreateSwapChain(cmdQueue, desc, swapChain);
+     }
+ 
+@@ -235,7 +238,11 @@ bool DLSSG_Dx12::CreateSwapchain1(IDXGIFactory* factory, ID3D12CommandQueue* cmd
+             desc->Flags |= DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+             LOG_INFO("KCD2: requesting application-owned frame-latency waitable");
+         }
+-        auto result = factory2->CreateSwapChainForHwnd(cmdQueue, hwnd, desc, pFullscreenDesc, nullptr, swapChain);
++        HRESULT result;
++        {
++            OptiShadeEffectsHost::JoinFrameQueue joinFrameQueue {};
++            result = factory2->CreateSwapChainForHwnd(cmdQueue, hwnd, desc, pFullscreenDesc, nullptr, swapChain);
++        }
+ 
+         factory2->Release();
+         factory2 = nullptr;
+diff --git a/OptiScaler/misc/optishade_effects_host.h b/OptiScaler/misc/optishade_effects_host.h
+index 58967a5..7b5eef4 100644
+--- a/OptiScaler/misc/optishade_effects_host.h
++++ b/OptiScaler/misc/optishade_effects_host.h
+@@ -50,6 +50,27 @@ inline void Present(IDXGISwapChain* swapChain, ID3D12CommandQueue* queue)
+     }
+ }
+ 
++// While NVIDIA's frame generation makes its swap chain: it may show it with a queue the effects runtime never saw (its own
++// device is the one under the effects runtime's wrapper in Microsoft Flight Simulator 2020). The effects runtime then
++// takes that queue as it is. Other frame generation displays get their effects through Present above instead.
++struct JoinFrameQueue
++{
++    JoinFrameQueue() { Set(true); }
++    ~JoinFrameQueue() { Set(false); }
++    JoinFrameQueue(const JoinFrameQueue&) = delete;
++    JoinFrameQueue& operator=(const JoinFrameQueue&) = delete;
++
++  private:
++    static void Set(bool join)
++    {
++        using Fn = void(__cdecl*)(bool);
++        if (HMODULE module = Module(); module != nullptr)
++            if (auto fn = reinterpret_cast<Fn>(KernelBaseProxy::GetProcAddress_()(module, "OptiShadeJoinFrameQueue"));
++                fn != nullptr)
++                fn(join);
++    }
++};
++
+ // Before the swap chain's buffers are resized or released.
+ inline void Release()
+ {

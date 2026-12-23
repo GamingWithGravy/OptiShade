@@ -292,6 +292,12 @@ int main(int argc, char **argv)
 				const double shown = 1e9 / OptiShadeShown::FrameTime(116.0f, each) * each;
 				check(shown > 115.5 && shown < 116.5, "limit: what is shown stays under the screen's rate", none);
 			}
+			for (unsigned int each = 1; each <= 6; ++each)
+			{
+				using OptiShadeShown::Presented;
+				check(Presented(each * 40, 40) == float(each) && Presented(each, 40) == float(each), "presented: both ways it can be told", none);
+			}
+			check(OptiShadeShown::Presented(0, 40) == 0.0f && OptiShadeShown::Presented(3, 4) == 0.0f && OptiShadeShown::Presented(20, 40) == 0.0f && OptiShadeShown::Presented(400, 40) == 0.0f, "presented: nothing said when it isn't clear", none);
 			check(OptiShadeShown::FrameTime(0.0f, 3) == 0 && OptiShadeShown::FrameTime(60.0f, 0) == OptiShadeShown::FrameTime(60.0f, 1), "limit: none, and no frame generation", none);
 			{ Count c; run(c, 3, 30, 3, true); run(c, 3, 60, 1, true); check(c.Per() == 1, "shown: frame generation off again", none); }
 			{ Count c; run(c, 3, 90, 1, false); check(c.Per() == 1, "shown: no markers, every frame is the game's", none); }

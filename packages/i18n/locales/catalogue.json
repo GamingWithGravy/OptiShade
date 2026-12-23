@@ -3,13 +3,13 @@
   "strings": {
     "%.0f FPS": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:224"
+        "native/ingame-ui/src/monitor.cpp:210"
       ],
       "inGame": true
     },
     "%.0f FPS   %.1f ms": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:226"
+        "native/ingame-ui/src/monitor.cpp:212"
       ],
       "inGame": true
     },
@@ -41,8 +41,8 @@
     "%d FPS": {
       "where": [
         "native/ingame-ui/src/page_neural.cpp:637",
-        "native/ingame-ui/src/page_performance.cpp:752",
-        "native/ingame-ui/src/page_performance.cpp:766",
+        "native/ingame-ui/src/page_performance.cpp:753",
+        "native/ingame-ui/src/page_performance.cpp:767",
         "native/ingame-ui/src/perf_test.cpp:763"
       ],
       "inGame": true
@@ -73,13 +73,13 @@
     },
     "%d frames a second, screen at %d Hz": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:781"
+        "native/ingame-ui/src/page_performance.cpp:782"
       ],
       "inGame": true
     },
     "%d frames shown a second (%d from the game), screen at %d Hz": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:780"
+        "native/ingame-ui/src/page_performance.cpp:781"
       ],
       "inGame": true
     },
@@ -168,7 +168,7 @@
     },
     "%s wasn't written. Check that the Looks folder isn't read-only, then press Save look again.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1226"
+        "native/ingame-ui/src/menu.cpp:1229"
       ],
       "inGame": true
     },
@@ -249,7 +249,7 @@
     },
     "A crash OptiShade {version} fixes": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:566"
+        "packages/troubleshooter-report/src/index.cjs:567"
       ],
       "app": true
     },
@@ -273,7 +273,7 @@
     },
     "A frame generation mod": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:357"
+        "packages/troubleshooter-report/src/index.cjs:358"
       ],
       "app": true
     },
@@ -291,7 +291,7 @@
     },
     "A graphics translation layer": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:359"
+        "packages/troubleshooter-report/src/index.cjs:360"
       ],
       "app": true
     },
@@ -305,7 +305,7 @@
     },
     "A layer between the game and Image Effects passed the picture on without Image Effects' wrapper. OptiShade recognised it, so looks and neural rendering ran.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:587"
+        "packages/troubleshooter-report/src/index.cjs:589"
       ],
       "app": true
     },
@@ -347,7 +347,7 @@
     },
     "A plugin loader": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:360"
+        "packages/troubleshooter-report/src/index.cjs:361"
       ],
       "app": true
     },
@@ -371,7 +371,7 @@
     },
     "A second game window stopped frame generation": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:593"
+        "packages/troubleshooter-report/src/index.cjs:595"
       ],
       "app": true
     },
@@ -414,13 +414,13 @@
     },
     "API: {api}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:662"
+        "packages/troubleshooter-report/src/index.cjs:664"
       ],
       "app": true
     },
     "API: {api} {bits}-bit": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:662"
+        "packages/troubleshooter-report/src/index.cjs:664"
       ],
       "app": true
     },
@@ -779,7 +779,7 @@
     },
     "After each sim update its shaders need preparing again, or the sim loads very slowly.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:489"
+        "packages/troubleshooter-report/src/index.cjs:490"
       ],
       "app": true
     },
@@ -823,7 +823,7 @@
     },
     "All three work through NVIDIA's present layer, which can't run together with Fusion Engine, so Fusion Engine stepped aside: the menu it hosts, its frame generation and neural rendering on the finished picture were off.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:609"
+        "packages/troubleshooter-report/src/index.cjs:611"
       ],
       "app": true
     },
@@ -897,7 +897,7 @@
     },
     "An older OptiShade release": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:375"
+        "packages/troubleshooter-report/src/index.cjs:376"
       ],
       "app": true
     },
@@ -915,20 +915,20 @@
     },
     "An overlay mod": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:358"
+        "packages/troubleshooter-report/src/index.cjs:359"
       ],
       "app": true
     },
     "Another colour grading mod": {
       "where": [
         "apps/launcher/src/renderer/game-view.js:25",
-        "packages/troubleshooter-report/src/index.cjs:361"
+        "packages/troubleshooter-report/src/index.cjs:362"
       ],
       "app": true
     },
     "Another effects injector": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:355"
+        "packages/troubleshooter-report/src/index.cjs:356"
       ],
       "app": true
     },
@@ -964,7 +964,7 @@
     },
     "Another mod in the game folder": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:503"
+        "packages/troubleshooter-report/src/index.cjs:504"
       ],
       "app": true
     },
@@ -988,7 +988,7 @@
     },
     "Another neural rendering model is beside the game": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:479"
+        "packages/troubleshooter-report/src/index.cjs:480"
       ],
       "app": true
     },
@@ -1042,7 +1042,7 @@
     },
     "Another upscaling mod": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:356"
+        "packages/troubleshooter-report/src/index.cjs:357"
       ],
       "app": true
     },
@@ -1118,7 +1118,7 @@
     },
     "At the last start the game made its picture through another layer, and Image Effects stepped aside, so looks and neural rendering on the finished picture couldn't run.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:585"
+        "packages/troubleshooter-report/src/index.cjs:587"
       ],
       "app": true
     },
@@ -1167,19 +1167,19 @@
     },
     "AtmosphereMod's own installer has run since": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:501"
+        "packages/troubleshooter-report/src/index.cjs:502"
       ],
       "app": true
     },
     "AtmosphereMod's shaders are for an older sim version": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:500"
+        "packages/troubleshooter-report/src/index.cjs:501"
       ],
       "app": true
     },
     "AtmosphereMod's shaders aren't there": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:499"
+        "packages/troubleshooter-report/src/index.cjs:500"
       ],
       "app": true
     },
@@ -1192,7 +1192,7 @@
     },
     "AutoFPS is running and limits the frame rate as well. Use one limit: turn this one off, or AutoFPS's Cap FPS. AutoFPS reads the frame rate best with RTSS running.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:789"
+        "native/ingame-ui/src/page_performance.cpp:790"
       ],
       "inGame": true
     },
@@ -1286,7 +1286,7 @@
     },
     "Background": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:77"
+        "native/ingame-ui/src/page_monitoring.cpp:81"
       ],
       "inGame": true
     },
@@ -1350,7 +1350,7 @@
     },
     "Behind the readout. None shows just the numbers.": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:77"
+        "native/ingame-ui/src/page_monitoring.cpp:81"
       ],
       "inGame": true
     },
@@ -1485,25 +1485,25 @@
     },
     "CPU  %d%%": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:237"
+        "native/ingame-ui/src/monitor.cpp:250"
       ],
       "inGame": true
     },
     "CPU temperature": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:116"
+        "native/ingame-ui/src/page_monitoring.cpp:120"
       ],
       "inGame": true
     },
     "CPU usage": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:115"
+        "native/ingame-ui/src/page_monitoring.cpp:119"
       ],
       "inGame": true
     },
     "Camera": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:795"
+        "native/ingame-ui/src/page_performance.cpp:796"
       ],
       "inGame": true
     },
@@ -1664,20 +1664,20 @@
     "Check": {
       "where": [
         "apps/launcher/src/renderer/overview-view.js:124",
-        "native/ingame-ui/src/page_performance.cpp:797"
+        "native/ingame-ui/src/page_performance.cpp:798"
       ],
       "app": true,
       "inGame": true
     },
     "Check Windows Security > Protection history (or your antivirus quarantine), allow {file}, then press Update in the Library with OptiMFG ticked.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:460"
+        "packages/troubleshooter-report/src/index.cjs:461"
       ],
       "app": true
     },
     "Check Windows Security > Protection history and allow it, then press Update in the Library.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:457"
+        "packages/troubleshooter-report/src/index.cjs:458"
       ],
       "app": true
     },
@@ -2135,7 +2135,7 @@
     },
     "Clock %d MHz   Memory %d MHz": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:257"
+        "native/ingame-ui/src/monitor.cpp:270"
       ],
       "inGame": true
     },
@@ -2151,7 +2151,7 @@
     },
     "Close Nahimic, or turn off its service, then start the game again. Uninstall it if crashes go on.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:523"
+        "packages/troubleshooter-report/src/index.cjs:524"
       ],
       "app": true
     },
@@ -2187,7 +2187,7 @@
     },
     "Close the game before Update or Uninstall.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:616"
+        "packages/troubleshooter-report/src/index.cjs:618"
       ],
       "app": true
     },
@@ -2205,7 +2205,7 @@
     },
     "Close the game, then press Update for this game in the Library.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:542"
+        "packages/troubleshooter-report/src/index.cjs:543"
       ],
       "app": true
     },
@@ -2286,7 +2286,7 @@
     },
     "Close {program}, or turn off its on-screen display, then start the game again.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:539"
+        "packages/troubleshooter-report/src/index.cjs:540"
       ],
       "app": true
     },
@@ -2570,7 +2570,7 @@
     },
     "Couldn't check the files.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:453"
+        "packages/troubleshooter-report/src/index.cjs:454"
       ],
       "app": true
     },
@@ -2680,7 +2680,7 @@
     },
     "Couldn't identify your graphics card": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:621"
+        "packages/troubleshooter-report/src/index.cjs:623"
       ],
       "app": true
     },
@@ -2886,7 +2886,7 @@
     },
     "Couldn't tell which look is on.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1225"
+        "native/ingame-ui/src/menu.cpp:1228"
       ],
       "inGame": true
     },
@@ -2977,7 +2977,7 @@
     },
     "Created: {date}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:647"
+        "packages/troubleshooter-report/src/index.cjs:649"
       ],
       "app": true
     },
@@ -3017,7 +3017,7 @@
     },
     "DLAA (experimental)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:809"
+        "native/ingame-ui/src/page_performance.cpp:810"
       ],
       "inGame": true
     },
@@ -3114,7 +3114,7 @@
     },
     "DLSS Swapper changed DLSS files in this game": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:471"
+        "packages/troubleshooter-report/src/index.cjs:472"
       ],
       "app": true
     },
@@ -3144,7 +3144,7 @@
     },
     "DLSS as anti-aliasing at full resolution: %s's scene is shifted by a fraction of a pixel each frame, and DLSS is told how far, so it rebuilds fine detail over several frames. Needs the switch above, and anti-aliasing (MSAA) off in %s's settings. Outside views only, for now. Save settings to keep it.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:813"
+        "native/ingame-ui/src/page_performance.cpp:814"
       ],
       "inGame": true
     },
@@ -3288,13 +3288,13 @@
     },
     "Depth": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:796"
+        "native/ingame-ui/src/page_performance.cpp:797"
       ],
       "inGame": true
     },
     "Depth and motion (experimental)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:794"
+        "native/ingame-ui/src/page_performance.cpp:795"
       ],
       "inGame": true
     },
@@ -3306,7 +3306,7 @@
     },
     "Detail": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:90",
+        "native/ingame-ui/src/page_monitoring.cpp:94",
         "native/ingame-ui/src/page_neural.cpp:218"
       ],
       "inGame": true
@@ -3376,7 +3376,7 @@
     },
     "Displayed frame rate": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:734"
+        "native/ingame-ui/src/page_performance.cpp:735"
       ],
       "inGame": true
     },
@@ -3774,7 +3774,7 @@
     },
     "Effect missing: {file}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:504"
+        "packages/troubleshooter-report/src/index.cjs:505"
       ],
       "app": true
     },
@@ -3853,7 +3853,7 @@
     },
     "Either you haven't started it since installing OptiShade, or it can't write to its OptiShade folder (then your settings and looks can't be saved either).": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:475"
+        "packages/troubleshooter-report/src/index.cjs:476"
       ],
       "app": true
     },
@@ -3871,7 +3871,7 @@
     },
     "Errors in {file}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:532"
+        "packages/troubleshooter-report/src/index.cjs:533"
       ],
       "app": true
     },
@@ -4116,13 +4116,13 @@
     },
     "FS24 Native Tonemapper is only half installed": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:484"
+        "packages/troubleshooter-report/src/index.cjs:485"
       ],
       "app": true
     },
     "FS24 Native Tonemapper was installed with its own installer": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:489"
+        "packages/troubleshooter-report/src/index.cjs:490"
       ],
       "app": true
     },
@@ -4134,7 +4134,7 @@
     },
     "FS24 Native Tonemapper's shaders are for an older sim version": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:488"
+        "packages/troubleshooter-report/src/index.cjs:489"
       ],
       "app": true
     },
@@ -4146,7 +4146,7 @@
     },
     "FS24 Native Tonemapper's tablet app isn't installed": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:487"
+        "packages/troubleshooter-report/src/index.cjs:488"
       ],
       "app": true
     },
@@ -4252,7 +4252,7 @@
     },
     "Files can't be repaired or removed while it runs.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:616"
+        "packages/troubleshooter-report/src/index.cjs:618"
       ],
       "app": true
     },
@@ -4271,7 +4271,7 @@
     },
     "Files: {count}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:666"
+        "packages/troubleshooter-report/src/index.cjs:668"
       ],
       "app": true
     },
@@ -4319,15 +4319,15 @@
     },
     "Find a setting": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:942",
-        "native/ingame-ui/src/menu.cpp:950",
+        "native/ingame-ui/src/menu.cpp:945",
+        "native/ingame-ui/src/menu.cpp:953",
         "native/ingame-ui/src/page_editor.cpp:531"
       ],
       "inGame": true
     },
     "Find an add-on": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1050"
+        "native/ingame-ui/src/menu.cpp:1053"
       ],
       "inGame": true
     },
@@ -4399,7 +4399,7 @@
     "Findings": {
       "where": [
         "apps/launcher/src/renderer/overview-view.js:144",
-        "packages/troubleshooter-report/src/index.cjs:654"
+        "packages/troubleshooter-report/src/index.cjs:656"
       ],
       "app": true
     },
@@ -4435,7 +4435,7 @@
     },
     "First seen {at}, {count} times in the log. Streamline saves a dump for any crash in the game, so frame generation didn't necessarily cause it. The log alone can't say what did.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:590"
+        "packages/troubleshooter-report/src/index.cjs:592"
       ],
       "one": "First seen {at}, {count} time in the log. Streamline saves a dump for any crash in the game, so frame generation didn't necessarily cause it. The log alone can't say what did.",
       "app": true
@@ -4511,7 +4511,7 @@
     },
     "Folder: {folder}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:663"
+        "packages/troubleshooter-report/src/index.cjs:665"
       ],
       "app": true
     },
@@ -4592,7 +4592,7 @@
     },
     "Forced VSync works against frame generation and can add stutter.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:520"
+        "packages/troubleshooter-report/src/index.cjs:521"
       ],
       "app": true
     },
@@ -4648,7 +4648,7 @@
     },
     "Frame generation can't use half rate, so it runs at full rate anyway.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:521"
+        "packages/troubleshooter-report/src/index.cjs:522"
       ],
       "app": true
     },
@@ -4711,7 +4711,7 @@
     "Frame rate limit": {
       "where": [
         "apps/launcher/src/renderer/nvidia-view.js:22",
-        "native/ingame-ui/src/page_performance.cpp:748"
+        "native/ingame-ui/src/page_performance.cpp:749"
       ],
       "app": true,
       "inGame": true
@@ -4719,13 +4719,13 @@
     "Frame rate lock": {
       "where": [
         "native/ingame-ui/src/menu.cpp:84",
-        "native/ingame-ui/src/page_performance.cpp:751"
+        "native/ingame-ui/src/page_performance.cpp:752"
       ],
       "inGame": true
     },
     "Frame rates show up once you're in game and OptiMFG is running.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:736"
+        "native/ingame-ui/src/page_performance.cpp:737"
       ],
       "inGame": true
     },
@@ -4774,7 +4774,7 @@
     },
     "Fusion Engine copies these into {file}. They come from the game, not OptiShade. Latest: {message}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:533"
+        "packages/troubleshooter-report/src/index.cjs:534"
       ],
       "app": true
     },
@@ -4786,7 +4786,7 @@
     },
     "Fusion Engine runs a DirectX 11 game's DLSS, FSR or XeSS through DirectX 12, and that failed on every frame. The result is a black world under the menus and cockpit screens. Version {version} and later recover from this.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:604"
+        "packages/troubleshooter-report/src/index.cjs:606"
       ],
       "app": true
     },
@@ -4798,7 +4798,7 @@
     },
     "Fusion Engine switched this session to XeSS so the game stays visible. ": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:530"
+        "packages/troubleshooter-report/src/index.cjs:531"
       ],
       "app": true
     },
@@ -4817,31 +4817,31 @@
     },
     "GPU  %d%%   %d°C": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:234"
+        "native/ingame-ui/src/monitor.cpp:247"
       ],
       "inGame": true
     },
     "GPU clock": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:112"
+        "native/ingame-ui/src/page_monitoring.cpp:116"
       ],
       "inGame": true
     },
     "GPU crash recorder": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:128"
+        "native/ingame-ui/src/page_monitoring.cpp:132"
       ],
       "inGame": true
     },
     "GPU temperature": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:109"
+        "native/ingame-ui/src/page_monitoring.cpp:113"
       ],
       "inGame": true
     },
     "GPU usage": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:108"
+        "native/ingame-ui/src/page_monitoring.cpp:112"
       ],
       "inGame": true
     },
@@ -4877,7 +4877,7 @@
     },
     "Game frame rate": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:732"
+        "native/ingame-ui/src/page_performance.cpp:733"
       ],
       "inGame": true
     },
@@ -4958,7 +4958,7 @@
     },
     "Games found: {count}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:652"
+        "packages/troubleshooter-report/src/index.cjs:654"
       ],
       "app": true
     },
@@ -5059,13 +5059,13 @@
     },
     "Give frame generation %s's camera (experimental)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:804"
+        "native/ingame-ui/src/page_performance.cpp:805"
       ],
       "inGame": true
     },
     "Gives neural rendering and frame generation %s's real depth and motion instead of estimates. Move the camera for a few seconds so the check can pass. In the cockpit the windscreen hides the depth outside, so there frame generation only follows your head's turn. Turn it off to go back to how it was.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:802"
+        "native/ingame-ui/src/page_performance.cpp:803"
       ],
       "inGame": true
     },
@@ -5141,7 +5141,7 @@
     },
     "GlassOut is installed": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:443"
+        "packages/troubleshooter-report/src/index.cjs:444"
       ],
       "app": true
     },
@@ -5240,19 +5240,19 @@
     },
     "Graphics card": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:107"
+        "native/ingame-ui/src/page_monitoring.cpp:111"
       ],
       "inGame": true
     },
     "Graphics card readings need an NVIDIA card. CPU and memory still show.": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:196"
+        "native/ingame-ui/src/monitor.cpp:201"
       ],
       "inGame": true
     },
     "Graphics driver: {version}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:651"
+        "packages/troubleshooter-report/src/index.cjs:653"
       ],
       "app": true
     },
@@ -5276,7 +5276,7 @@
     },
     "Graphics memory kept climbing during the session": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:518"
+        "packages/troubleshooter-report/src/index.cjs:519"
       ],
       "app": true
     },
@@ -5294,13 +5294,13 @@
     },
     "Graphics: not identified": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:650"
+        "packages/troubleshooter-report/src/index.cjs:652"
       ],
       "app": true
     },
     "Graphics: {cards}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:650"
+        "packages/troubleshooter-report/src/index.cjs:652"
       ],
       "app": true
     },
@@ -5344,7 +5344,7 @@
     "Hardware monitor": {
       "where": [
         "native/ingame-ui/src/menu.cpp:96",
-        "native/ingame-ui/src/page_monitoring.cpp:89"
+        "native/ingame-ui/src/page_monitoring.cpp:93"
       ],
       "inGame": true
     },
@@ -5394,13 +5394,13 @@
     },
     "Headset %.0f FPS": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:220"
+        "native/ingame-ui/src/monitor.cpp:237"
       ],
       "inGame": true
     },
     "Headset %.0f FPS   game %.0f": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:218"
+        "native/ingame-ui/src/monitor.cpp:235"
       ],
       "inGame": true
     },
@@ -5439,7 +5439,7 @@
     },
     "Helps track down graphics card crashes": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:128"
+        "native/ingame-ui/src/page_monitoring.cpp:132"
       ],
       "inGame": true
     },
@@ -5600,7 +5600,7 @@
     },
     "INFO": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:644"
+        "packages/troubleshooter-report/src/index.cjs:646"
       ],
       "app": true
     },
@@ -5630,19 +5630,19 @@
     },
     "If the game crashes because the graphics card stopped, OptiShade writes what it was doing to %s, for the Troubleshooter. It costs a little performance, so only turn it on while you're chasing a crash. DirectX 12 games only.": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:130"
+        "native/ingame-ui/src/page_monitoring.cpp:134"
       ],
       "inGame": true
     },
     "If the game crashes or goes black, press Update in the Library: OptiShade offers to set them aside (they come back when you remove OptiShade).": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:448"
+        "packages/troubleshooter-report/src/index.cjs:449"
       ],
       "app": true
     },
     "If the game crashes or stutters, try once with them closed.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:525"
+        "packages/troubleshooter-report/src/index.cjs:526"
       ],
       "app": true
     },
@@ -5666,13 +5666,13 @@
     },
     "If the look's colours or brightness look off, match Paper white and Peak brightness in the Look editor (OptiShade HDR10 in) to the game's HDR settings.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:513"
+        "packages/troubleshooter-report/src/index.cjs:514"
       ],
       "app": true
     },
     "If the sim freezes with GlassOut, set its capture method to Standard, or try one flight without it, and send this report. OptiShade leaves pop-out panels alone.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:443"
+        "packages/troubleshooter-report/src/index.cjs:444"
       ],
       "app": true
     },
@@ -5686,7 +5686,7 @@
     },
     "If you have started it, run OptiShade as administrator once and press Update for this game.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:475"
+        "packages/troubleshooter-report/src/index.cjs:476"
       ],
       "app": true
     },
@@ -5720,7 +5720,7 @@
     },
     "Image Effects didn't take the game's picture": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:585"
+        "packages/troubleshooter-report/src/index.cjs:587"
       ],
       "app": true
     },
@@ -5774,7 +5774,7 @@
     },
     "Image Effects took the game's picture through another layer": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:587"
+        "packages/troubleshooter-report/src/index.cjs:589"
       ],
       "app": true
     },
@@ -5825,7 +5825,7 @@
     },
     "In between: {list}.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:585"
+        "packages/troubleshooter-report/src/index.cjs:587"
       ],
       "app": true
     },
@@ -5850,7 +5850,7 @@
     },
     "In the NVIDIA App (Graphics, then the game) or the NVIDIA Control Panel, set Vertical sync to Use the 3D application setting.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:520"
+        "packages/troubleshooter-report/src/index.cjs:521"
       ],
       "app": true
     },
@@ -6054,7 +6054,7 @@
     },
     "Install it from the Library.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:620"
+        "packages/troubleshooter-report/src/index.cjs:622"
       ],
       "app": true
     },
@@ -6078,7 +6078,7 @@
     },
     "Install the newest driver from NVIDIA's website, with Clean installation ticked. If you use a tool that removes parts of the driver, keep NGX (DLSS). Then restart the PC.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:592"
+        "packages/troubleshooter-report/src/index.cjs:594"
       ],
       "app": true
     },
@@ -6106,7 +6106,7 @@
     },
     "Installed (RTX 20/30 package)": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:793",
+        "native/ingame-ui/src/menu.cpp:796",
         "native/ingame-ui/src/page_settings.cpp:115"
       ],
       "inGame": true
@@ -6138,7 +6138,7 @@
     },
     "Installed: {date}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:664"
+        "packages/troubleshooter-report/src/index.cjs:666"
       ],
       "app": true
     },
@@ -6244,7 +6244,7 @@
     },
     "It fell in {file}, a file that program puts into games to draw over them.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:539"
+        "packages/troubleshooter-report/src/index.cjs:540"
       ],
       "app": true
     },
@@ -6256,31 +6256,31 @@
     },
     "It happened in {place}, a Windows file (often where a problem elsewhere shows up).": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:550"
+        "packages/troubleshooter-report/src/index.cjs:551"
       ],
       "app": true
     },
     "It happened in {place}, one of NVIDIA's files.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:548"
+        "packages/troubleshooter-report/src/index.cjs:549"
       ],
       "app": true
     },
     "It happened in {place}, one of OptiShade's own files.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:547"
+        "packages/troubleshooter-report/src/index.cjs:548"
       ],
       "app": true
     },
     "It happened in {place}, the game itself.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:549"
+        "packages/troubleshooter-report/src/index.cjs:550"
       ],
       "app": true
     },
     "It happened in {place}.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:551"
+        "packages/troubleshooter-report/src/index.cjs:552"
       ],
       "app": true
     },
@@ -6334,7 +6334,7 @@
     },
     "It puts itself into games and is known to make games with graphics add-ons crash.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:523"
+        "packages/troubleshooter-report/src/index.cjs:524"
       ],
       "app": true
     },
@@ -6352,7 +6352,7 @@
     },
     "It shares AtmosphereMod's data folder with OptiShade, so the shaders there are now its version's and may not match OptiShade's add-on. Use one or the other.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:501"
+        "packages/troubleshooter-report/src/index.cjs:502"
       ],
       "app": true
     },
@@ -6371,7 +6371,7 @@
     },
     "It was added as a single add-on file, which leaves out its EFB tablet app, settings and shader tools.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:484"
+        "packages/troubleshooter-report/src/index.cjs:485"
       ],
       "app": true
     },
@@ -6473,7 +6473,7 @@
     },
     "It's off in Windows, so the game's DLSS Frame Generation stays off.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:613"
+        "packages/troubleshooter-report/src/index.cjs:615"
       ],
       "app": true
     },
@@ -6523,7 +6523,7 @@
     },
     "Its hook is in the Community folder. GlassOut shows a general warning for any game with an effects injector, OptiShade or AtmosphereMod.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:443"
+        "packages/troubleshooter-report/src/index.cjs:444"
       ],
       "app": true
     },
@@ -6541,13 +6541,13 @@
     },
     "Its settings are in an app on the EFB tablet, and that app isn't in the sim's Community folder.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:487"
+        "packages/troubleshooter-report/src/index.cjs:488"
       ],
       "app": true
     },
     "Its settings are there but {file} isn't. Your antivirus most likely removed it while it was being downloaded or copied. OptiMFG is the official MFG Unlocker release, and OptiShade checks it before installing it.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:460"
+        "packages/troubleshooter-report/src/index.cjs:461"
       ],
       "app": true
     },
@@ -6671,7 +6671,7 @@
     },
     "Keep pop-out windows closed while you use frame generation, or turn frame generation off when you need them.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:593"
+        "packages/troubleshooter-report/src/index.cjs:595"
       ],
       "app": true
     },
@@ -6755,7 +6755,7 @@
     },
     "Key %u": {
       "where": [
-        "native/ingame-ui/src/settings.cpp:299"
+        "native/ingame-ui/src/settings.cpp:301"
       ],
       "inGame": true
     },
@@ -6942,7 +6942,7 @@
     },
     "Less power and heat, with the same picture": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:748"
+        "native/ingame-ui/src/page_performance.cpp:749"
       ],
       "inGame": true
     },
@@ -7026,25 +7026,25 @@
     },
     "Loaded, its menu link didn't start": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1302"
+        "native/ingame-ui/src/menu.cpp:1305"
       ],
       "inGame": true
     },
     "Loaded, starting": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1300"
+        "native/ingame-ui/src/menu.cpp:1303"
       ],
       "inGame": true
     },
     "Loader files beside the game:": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:672"
+        "packages/troubleshooter-report/src/index.cjs:674"
       ],
       "app": true
     },
     "Loader: {file}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:662"
+        "packages/troubleshooter-report/src/index.cjs:664"
       ],
       "app": true
     },
@@ -7156,7 +7156,7 @@
     },
     "Look and settings not saved": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1103"
+        "native/ingame-ui/src/menu.cpp:1106"
       ],
       "inGame": true
     },
@@ -7207,8 +7207,8 @@
     },
     "Look not saved": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1103",
-        "native/ingame-ui/src/menu.cpp:1230"
+        "native/ingame-ui/src/menu.cpp:1106",
+        "native/ingame-ui/src/menu.cpp:1233"
       ],
       "inGame": true
     },
@@ -7226,8 +7226,8 @@
     },
     "Look saved": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1103",
-        "native/ingame-ui/src/menu.cpp:1217"
+        "native/ingame-ui/src/menu.cpp:1106",
+        "native/ingame-ui/src/menu.cpp:1220"
       ],
       "inGame": true
     },
@@ -7381,7 +7381,7 @@
     },
     "Looks made for SDR pictures shift colours and brightness on an HDR picture, and can flicker.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:512"
+        "packages/troubleshooter-report/src/index.cjs:513"
       ],
       "app": true
     },
@@ -7418,7 +7418,7 @@
     },
     "Lower the game's texture and terrain detail, and in VR the headset's resolution. Neural rendering and the look in the headset use memory too, so in VR turn them off first if the frame rate drops over time.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:602"
+        "packages/troubleshooter-report/src/index.cjs:604"
       ],
       "app": true
     },
@@ -7450,8 +7450,8 @@
     },
     "Match my screen": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:752",
-        "native/ingame-ui/src/page_performance.cpp:760",
+        "native/ingame-ui/src/page_performance.cpp:753",
+        "native/ingame-ui/src/page_performance.cpp:761",
         "native/ingame-ui/src/perf_test.cpp:763"
       ],
       "inGame": true
@@ -7503,7 +7503,7 @@
     "Memory": {
       "where": [
         "apps/launcher/src/renderer/overview-view.js:37",
-        "native/ingame-ui/src/page_monitoring.cpp:118"
+        "native/ingame-ui/src/page_monitoring.cpp:122"
       ],
       "app": true,
       "inGame": true
@@ -7653,7 +7653,7 @@
     },
     "Mode: {mode}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:662"
+        "packages/troubleshooter-report/src/index.cjs:664"
       ],
       "app": true
     },
@@ -7878,20 +7878,20 @@
     },
     "NVIDIA Smooth Motion, RTX HDR or RTX Dynamic Vibrance was on the last time the game ran": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:609"
+        "packages/troubleshooter-report/src/index.cjs:611"
       ],
       "app": true
     },
     "NVIDIA Streamline warned about it {count} times, at worst {used} MB against {budget} MB. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:600"
+        "packages/troubleshooter-report/src/index.cjs:602"
       ],
       "one": "NVIDIA Streamline warned about it {count} times, at worst {used} MB against {budget} MB. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.",
       "app": true
     },
     "NVIDIA Streamline warned about it {count} times. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:601"
+        "packages/troubleshooter-report/src/index.cjs:603"
       ],
       "one": "NVIDIA Streamline warned about it {count} times. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.",
       "app": true
@@ -7962,13 +7962,13 @@
     },
     "NVIDIA's frame generation works with one window only. When the game opened another (a pop-out instrument panel or a second screen view), frames from it were skipped.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:593"
+        "packages/troubleshooter-report/src/index.cjs:595"
       ],
       "app": true
     },
     "NVIDIA's frame generation, and OptiMFG with it, only runs in DirectX 12. The game's own Frame Generation switch stays on in DirectX 11 but makes no frames.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:605",
+        "packages/troubleshooter-report/src/index.cjs:607",
         "native/ingame-ui/src/page_performance.cpp:337"
       ],
       "app": true,
@@ -8012,7 +8012,7 @@
     },
     "NVIDIA's newer frame generation didn't start with the game": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:608"
+        "packages/troubleshooter-report/src/index.cjs:610"
       ],
       "app": true
     },
@@ -8066,7 +8066,7 @@
     },
     "Nahimic audio software is hooked into the game": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:523"
+        "packages/troubleshooter-report/src/index.cjs:524"
       ],
       "app": true
     },
@@ -8379,19 +8379,19 @@
     },
     "Neural rendering: chosen": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:659"
+        "packages/troubleshooter-report/src/index.cjs:661"
       ],
       "app": true
     },
     "Neural rendering: not chosen": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:659"
+        "packages/troubleshooter-report/src/index.cjs:661"
       ],
       "app": true
     },
     "Neural rendering: not recorded": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:659"
+        "packages/troubleshooter-report/src/index.cjs:661"
       ],
       "app": true
     },
@@ -8603,7 +8603,7 @@
     },
     "No limit, screen at %d Hz": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:779"
+        "native/ingame-ui/src/page_performance.cpp:780"
       ],
       "inGame": true
     },
@@ -8615,7 +8615,7 @@
     },
     "No log from this game": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:475"
+        "packages/troubleshooter-report/src/index.cjs:476"
       ],
       "app": true
     },
@@ -8697,7 +8697,7 @@
     },
     "No problems found": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:622"
+        "packages/troubleshooter-report/src/index.cjs:624"
       ],
       "app": true
     },
@@ -8709,7 +8709,7 @@
     },
     "No settings match. Try another word, like \"look\", \"mfg\" or \"colour\".": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:971"
+        "native/ingame-ui/src/menu.cpp:974"
       ],
       "inGame": true
     },
@@ -8944,7 +8944,7 @@
     },
     "Not installed in this game": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1289"
+        "native/ingame-ui/src/menu.cpp:1292"
       ],
       "inGame": true
     },
@@ -9005,7 +9005,7 @@
     "Not set": {
       "where": [
         "apps/launcher/src/renderer/keybinds-view.js:22",
-        "native/ingame-ui/src/settings.cpp:274"
+        "native/ingame-ui/src/settings.cpp:276"
       ],
       "app": true,
       "inGame": true
@@ -9098,7 +9098,7 @@
     },
     "Nothing to check.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:620"
+        "packages/troubleshooter-report/src/index.cjs:622"
       ],
       "app": true
     },
@@ -9122,13 +9122,13 @@
     },
     "Nothing to do, unless frame generation or Reflex acts up. Then send this report.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:533"
+        "packages/troubleshooter-report/src/index.cjs:534"
       ],
       "app": true
     },
     "Nothing to do: the next start tries DLSS again. Send this report so the cause can be found.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:530"
+        "packages/troubleshooter-report/src/index.cjs:531"
       ],
       "app": true
     },
@@ -9205,6 +9205,12 @@
       ],
       "app": true
     },
+    "Number only": {
+      "where": [
+        "native/ingame-ui/src/page_monitoring.cpp:77"
+      ],
+      "inGame": true
+    },
     "OFXR's is on too: turn one off": {
       "where": [
         "native/ingame-ui/src/page_performance.cpp:542"
@@ -9215,7 +9221,7 @@
       "where": [
         "apps/launcher/src/renderer/install-view.js:9",
         "apps/launcher/src/renderer/overview-view.js:126",
-        "packages/troubleshooter-report/src/index.cjs:644",
+        "packages/troubleshooter-report/src/index.cjs:646",
         "native/ingame-ui/src/page_cockpit.cpp:427"
       ],
       "app": true,
@@ -9258,7 +9264,7 @@
     },
     "Off while NVIDIA Smooth Motion, RTX HDR or Dynamic Vibrance runs": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1291"
+        "native/ingame-ui/src/menu.cpp:1294"
       ],
       "inGame": true
     },
@@ -9344,7 +9350,7 @@
     },
     "Older in it: {parts}. A new OptiShade reaches a game when you press Update for it.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:542"
+        "packages/troubleshooter-report/src/index.cjs:543"
       ],
       "app": true
     },
@@ -9498,7 +9504,7 @@
     },
     "Only looks, and changes nothing: it notes where %s upscales its picture with FSR, so DLSS Quality, Balanced and Performance can take its place in a later version. Turn FSR on in %s (Rendering resolution below full), fly for a minute, then send logs. Save settings and start %s again to use it.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:819"
+        "native/ingame-ui/src/page_performance.cpp:820"
       ],
       "inGame": true
     },
@@ -9561,13 +9567,13 @@
     },
     "Open Driver settings in OptiShade, pick this game and set NVIDIA Smooth Motion to Blocked (Windows will ask for permission), or turn it off in the NVIDIA App (Graphics > the game > Smooth Motion). Turn off RTX HDR and RTX Dynamic Vibrance for the game there too. Then start the game again. With OptiShade in the game, Smooth Motion is the most common cause of a black screen with the sound still playing.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:609"
+        "packages/troubleshooter-report/src/index.cjs:611"
       ],
       "app": true
     },
     "Open Image Effects > FX for this game and press Find missing effects to search the free collections OptiShade knows. You can also add the file yourself with Add effect files, or switch to another look.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:504"
+        "packages/troubleshooter-report/src/index.cjs:505"
       ],
       "app": true
     },
@@ -9623,7 +9629,7 @@
     },
     "Open the Library and press Update to put them back.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:453"
+        "packages/troubleshooter-report/src/index.cjs:454"
       ],
       "app": true
     },
@@ -9805,7 +9811,7 @@
     },
     "OptiMFG needs an NVIDIA RTX card it can confirm.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:621"
+        "packages/troubleshooter-report/src/index.cjs:623"
       ],
       "app": true
     },
@@ -9860,13 +9866,13 @@
     },
     "OptiMFG was chosen but isn't in the game": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:460"
+        "packages/troubleshooter-report/src/index.cjs:461"
       ],
       "app": true
     },
     "OptiMFG was removed or changed": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:457"
+        "packages/troubleshooter-report/src/index.cjs:458"
       ],
       "app": true
     },
@@ -9884,7 +9890,7 @@
     },
     "OptiMFG's RTX 20/30 engine left this game's frame generation as it was": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:614"
+        "packages/troubleshooter-report/src/index.cjs:616"
       ],
       "app": true
     },
@@ -9896,7 +9902,7 @@
     },
     "OptiMFG: RTX 20/30 package": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:658"
+        "packages/troubleshooter-report/src/index.cjs:660"
       ],
       "app": true
     },
@@ -9914,19 +9920,19 @@
     },
     "OptiMFG: frames made by Fusion Engine": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:658"
+        "packages/troubleshooter-report/src/index.cjs:660"
       ],
       "app": true
     },
     "OptiMFG: installed": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:658"
+        "packages/troubleshooter-report/src/index.cjs:660"
       ],
       "app": true
     },
     "OptiMFG: not installed": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:658"
+        "packages/troubleshooter-report/src/index.cjs:660"
       ],
       "app": true
     },
@@ -9935,14 +9941,14 @@
         "apps/launcher/src/splash/index.html",
         "native/ingame-ui/src/menu.cpp:49",
         "native/ingame-ui/src/menu.cpp:146",
-        "native/ingame-ui/src/menu.cpp:879"
+        "native/ingame-ui/src/menu.cpp:882"
       ],
       "app": true,
       "inGame": true
     },
     "OptiShade (this install)": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:374"
+        "packages/troubleshooter-report/src/index.cjs:375"
       ],
       "app": true
     },
@@ -9973,7 +9979,7 @@
     },
     "OptiShade Troubleshooter report": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:646"
+        "packages/troubleshooter-report/src/index.cjs:648"
       ],
       "app": true
     },
@@ -10066,7 +10072,7 @@
     },
     "OptiShade files are missing or changed": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:453"
+        "packages/troubleshooter-report/src/index.cjs:454"
       ],
       "app": true
     },
@@ -10126,7 +10132,7 @@
     },
     "OptiShade installed in: {count}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:652"
+        "packages/troubleshooter-report/src/index.cjs:654"
       ],
       "app": true
     },
@@ -10273,7 +10279,7 @@
     },
     "OptiShade isn't installed in any game yet": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:620"
+        "packages/troubleshooter-report/src/index.cjs:622"
       ],
       "app": true
     },
@@ -10374,13 +10380,13 @@
     },
     "OptiShade turned frame generation off for this game so it starts normally.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:595"
+        "packages/troubleshooter-report/src/index.cjs:597"
       ],
       "app": true
     },
     "OptiShade turned neural rendering off for this game so it starts normally.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:594"
+        "packages/troubleshooter-report/src/index.cjs:596"
       ],
       "app": true
     },
@@ -10483,7 +10489,7 @@
     },
     "OptiShade, but not this install's file": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:376"
+        "packages/troubleshooter-report/src/index.cjs:377"
       ],
       "app": true
     },
@@ -10501,7 +10507,7 @@
     },
     "OptiShadePrefs.ini couldn't be written: %s. Check that the game's OptiShade folder isn't read-only.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1182"
+        "native/ingame-ui/src/menu.cpp:1185"
       ],
       "inGame": true
     },
@@ -10543,13 +10549,13 @@
     },
     "Or drag the readout itself while this menu is open.": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:94"
+        "native/ingame-ui/src/page_monitoring.cpp:98"
       ],
       "inGame": true
     },
     "Or drag the readout's bottom-right corner while this menu is open.": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:98"
+        "native/ingame-ui/src/page_monitoring.cpp:102"
       ],
       "inGame": true
     },
@@ -10573,7 +10579,7 @@
     },
     "Other files load beside OptiShade": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:448"
+        "packages/troubleshooter-report/src/index.cjs:449"
       ],
       "app": true
     },
@@ -10591,13 +10597,13 @@
     },
     "Other programs are hooked into the game": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:525"
+        "packages/troubleshooter-report/src/index.cjs:526"
       ],
       "app": true
     },
     "Other tools in the Community folder: {tools}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:670"
+        "packages/troubleshooter-report/src/index.cjs:672"
       ],
       "app": true
     },
@@ -10617,13 +10623,13 @@
     },
     "Own effects mod kept: no": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:664"
+        "packages/troubleshooter-report/src/index.cjs:666"
       ],
       "app": true
     },
     "Own effects mod kept: yes": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:664"
+        "packages/troubleshooter-report/src/index.cjs:666"
       ],
       "app": true
     },
@@ -10635,7 +10641,7 @@
     },
     "PROBLEM": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:644"
+        "packages/troubleshooter-report/src/index.cjs:646"
       ],
       "app": true
     },
@@ -10660,7 +10666,7 @@
     },
     "Part of the NVIDIA driver is missing": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:592"
+        "packages/troubleshooter-report/src/index.cjs:594"
       ],
       "app": true
     },
@@ -10756,7 +10762,7 @@
     },
     "Pick a result to go straight to it.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:950"
+        "native/ingame-ui/src/menu.cpp:953"
       ],
       "inGame": true
     },
@@ -10918,21 +10924,21 @@
     },
     "Position": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:94"
+        "native/ingame-ui/src/page_monitoring.cpp:98"
       ],
       "inGame": true
     },
     "Power": {
       "where": [
         "apps/launcher/src/renderer/nvidia-view.js:118",
-        "native/ingame-ui/src/page_monitoring.cpp:113"
+        "native/ingame-ui/src/page_monitoring.cpp:117"
       ],
       "app": true,
       "inGame": true
     },
     "Power %d W": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:261"
+        "native/ingame-ui/src/monitor.cpp:274"
       ],
       "inGame": true
     },
@@ -11048,7 +11054,7 @@
     },
     "Press %s to open the OptiShade menu": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:796"
+        "native/ingame-ui/src/menu.cpp:799"
       ],
       "inGame": true
     },
@@ -11060,7 +11066,7 @@
     },
     "Press Play in the launcher: OptiShade prepares them again before the sim starts (one to three minutes).": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:488"
+        "packages/troubleshooter-report/src/index.cjs:489"
       ],
       "app": true
     },
@@ -11078,7 +11084,7 @@
     },
     "Press Save settings, then restart the game to start recording.": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:136"
+        "native/ingame-ui/src/page_monitoring.cpp:140"
       ],
       "inGame": true
     },
@@ -11090,7 +11096,7 @@
     },
     "Press Update for this game in OptiShade's Library: it then gets NVIDIA's newer frame generation file, which the engine does take over.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:614"
+        "packages/troubleshooter-report/src/index.cjs:616"
       ],
       "app": true
     },
@@ -11102,49 +11108,49 @@
     },
     "Press Update for this game in the Library, restart the PC and try once more. If your antivirus blocked a file from OptiShade, allow it. If it still doesn't start, send this report.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:608"
+        "packages/troubleshooter-report/src/index.cjs:610"
       ],
       "app": true
     },
     "Press Update for this game in the Library. If your Community folder isn't found, start the sim once first.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:487"
+        "packages/troubleshooter-report/src/index.cjs:488"
       ],
       "app": true
     },
     "Press Update for this game in the Library: OptiShade builds the shaders again.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:498"
+        "packages/troubleshooter-report/src/index.cjs:499"
       ],
       "app": true
     },
     "Press Update for this game in the Library: OptiShade installs the complete official release.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:484"
+        "packages/troubleshooter-report/src/index.cjs:485"
       ],
       "app": true
     },
     "Press Update for this game in the Library: OptiShade offers to set DLSS Swapper's files aside and put the game's own back (they return when you remove OptiShade). Then pick DLSS versions on OptiShade's Driver settings page.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:471"
+        "packages/troubleshooter-report/src/index.cjs:472"
       ],
       "app": true
     },
     "Press Update for this game with the neural rendering model ticked.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:479"
+        "packages/troubleshooter-report/src/index.cjs:480"
       ],
       "app": true
     },
     "Press Update in the Library: OptiShade then switches that session to XeSS by itself when it happens. Until then, set the game's upscaler to TAA, or turn neural rendering off.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:508"
+        "packages/troubleshooter-report/src/index.cjs:509"
       ],
       "app": true
     },
     "Press Update in the Library: OptiShade then turns the HDR picture into an SDR one for the look and back. Or turn HDR off in the game.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:512"
+        "packages/troubleshooter-report/src/index.cjs:513"
       ],
       "app": true
     },
@@ -11321,19 +11327,19 @@
     },
     "RAM  %s / %s": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:249"
+        "native/ingame-ui/src/monitor.cpp:262"
       ],
       "inGame": true
     },
     "RTX 20/30 frame generation needs hardware-accelerated GPU scheduling": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:613"
+        "packages/troubleshooter-report/src/index.cjs:615"
       ],
       "app": true
     },
     "RTX 20/30 frame generation stepped aside for another frame generation mod": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:612"
+        "packages/troubleshooter-report/src/index.cjs:614"
       ],
       "app": true
     },
@@ -11351,7 +11357,7 @@
     },
     "Read from inside the game, no extra software needed": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:89"
+        "native/ingame-ui/src/page_monitoring.cpp:93"
       ],
       "inGame": true
     },
@@ -11430,7 +11436,7 @@
     "Ready": {
       "where": [
         "apps/launcher/src/renderer/library-view.js:123",
-        "native/ingame-ui/src/menu.cpp:795",
+        "native/ingame-ui/src/menu.cpp:798",
         "native/ingame-ui/src/page_settings.cpp:117"
       ],
       "app": true,
@@ -11507,7 +11513,7 @@
     },
     "Record GPU crashes": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:131"
+        "native/ingame-ui/src/page_monitoring.cpp:135"
       ],
       "inGame": true
     },
@@ -11691,7 +11697,7 @@
     },
     "Remove the other mod, or keep it and check both work.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:503"
+        "packages/troubleshooter-report/src/index.cjs:504"
       ],
       "app": true
     },
@@ -11755,13 +11761,13 @@
     },
     "Removed included looks: none": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:667"
+        "packages/troubleshooter-report/src/index.cjs:669"
       ],
       "app": true
     },
     "Removed included looks: {looks}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:667"
+        "packages/troubleshooter-report/src/index.cjs:669"
       ],
       "app": true
     },
@@ -12021,7 +12027,7 @@
     },
     "Restart your PC, so no stuck copy of the game is left. If it happens again, press Play and choose Start once without OptiShade. If the game starts that way but not with OptiShade, send logs right after it gets stuck and say so.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:577"
+        "packages/troubleshooter-report/src/index.cjs:578"
       ],
       "app": true
     },
@@ -12033,14 +12039,14 @@
     },
     "Results": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:953"
+        "native/ingame-ui/src/menu.cpp:956"
       ],
       "inGame": true
     },
     "Revert": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1121",
-        "native/ingame-ui/src/menu.cpp:1138"
+        "native/ingame-ui/src/menu.cpp:1124",
+        "native/ingame-ui/src/menu.cpp:1141"
       ],
       "inGame": true
     },
@@ -12052,7 +12058,7 @@
     },
     "Right now": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:83"
+        "native/ingame-ui/src/page_monitoring.cpp:87"
       ],
       "inGame": true
     },
@@ -12088,7 +12094,7 @@
     },
     "Run Prepare FS24 Native Tonemapper.cmd in the game folder after sim updates, or let OptiShade look after it: Update in the Library, Customise, and tick it.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:489"
+        "packages/troubleshooter-report/src/index.cjs:490"
       ],
       "app": true
     },
@@ -12121,13 +12127,13 @@
     },
     "Running now: no": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:668"
+        "packages/troubleshooter-report/src/index.cjs:670"
       ],
       "app": true
     },
     "Running now: yes": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:668"
+        "packages/troubleshooter-report/src/index.cjs:670"
       ],
       "app": true
     },
@@ -12223,22 +12229,22 @@
     },
     "Save look": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1123",
-        "native/ingame-ui/src/menu.cpp:1158"
+        "native/ingame-ui/src/menu.cpp:1126",
+        "native/ingame-ui/src/menu.cpp:1161"
       ],
       "inGame": true
     },
     "Save settings": {
       "where": [
         "native/ingame-ui/src/menu.cpp:98",
-        "native/ingame-ui/src/menu.cpp:1122",
-        "native/ingame-ui/src/menu.cpp:1152"
+        "native/ingame-ui/src/menu.cpp:1125",
+        "native/ingame-ui/src/menu.cpp:1155"
       ],
       "inGame": true
     },
     "Save settings to keep it for the next start.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:790"
+        "native/ingame-ui/src/page_performance.cpp:791"
       ],
       "inGame": true
     },
@@ -12368,7 +12374,7 @@
     },
     "Seen": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:818"
+        "native/ingame-ui/src/page_performance.cpp:819"
       ],
       "inGame": true
     },
@@ -12387,25 +12393,25 @@
     },
     "Send logs from the same session (before restarting the game) so the team can see what grows. Until then, restart the game every few hours on long flights.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:518"
+        "packages/troubleshooter-report/src/index.cjs:519"
       ],
       "app": true
     },
     "Send logs so the OptiShade team can see which one. Remove other frame generation mods from the game folder (only one can run).": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:612"
+        "packages/troubleshooter-report/src/index.cjs:614"
       ],
       "app": true
     },
     "Send logs with crash dumps ticked, or send this file too: {file}. To find where the graphics card stopped next time, turn on the GPU crash recorder (OptiShade menu > Monitoring), press Save settings and play until it happens again.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:590"
+        "packages/troubleshooter-report/src/index.cjs:592"
       ],
       "app": true
     },
     "Send logs with crash dumps ticked, so the OptiShade team can look at it.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:572"
+        "packages/troubleshooter-report/src/index.cjs:573"
       ],
       "app": true
     },
@@ -12417,25 +12423,25 @@
     },
     "Send these logs, which include {file}. Once the crash is found, turn the recorder off again on the Monitoring page, as it costs a little performance.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:535"
+        "packages/troubleshooter-report/src/index.cjs:536"
       ],
       "app": true
     },
     "Send this report so we can look at the errors.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:532"
+        "packages/troubleshooter-report/src/index.cjs:533"
       ],
       "app": true
     },
     "Send this report. To try again, turn it on in the OptiShade menu at 2x first.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:595"
+        "packages/troubleshooter-report/src/index.cjs:597"
       ],
       "app": true
     },
     "Send this report. To try again, turn it on in the OptiShade menu. A lower strength or the power guard puts less load on the card.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:594"
+        "packages/troubleshooter-report/src/index.cjs:596"
       ],
       "app": true
     },
@@ -12551,7 +12557,7 @@
     },
     "Set the game's VSync to Off or to full refresh.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:521"
+        "packages/troubleshooter-report/src/index.cjs:522"
       ],
       "app": true
     },
@@ -12587,8 +12593,8 @@
       "where": [
         "apps/launcher/src/renderer/renderer.js:2795",
         "apps/launcher/src/renderer/renderer.js:2803",
-        "native/ingame-ui/src/menu.cpp:1103",
-        "native/ingame-ui/src/menu.cpp:1185"
+        "native/ingame-ui/src/menu.cpp:1106",
+        "native/ingame-ui/src/menu.cpp:1188"
       ],
       "app": true,
       "inGame": true
@@ -12601,8 +12607,8 @@
     },
     "Settings saved": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1103",
-        "native/ingame-ui/src/menu.cpp:1192"
+        "native/ingame-ui/src/menu.cpp:1106",
+        "native/ingame-ui/src/menu.cpp:1195"
       ],
       "inGame": true
     },
@@ -12725,6 +12731,12 @@
       ],
       "app": true
     },
+    "Show just the frame rate as a number, with no text.": {
+      "where": [
+        "native/ingame-ui/src/page_monitoring.cpp:77"
+      ],
+      "inGame": true
+    },
     "Show me around": {
       "where": [
         "apps/launcher/src/renderer/tour-view.js:247"
@@ -12785,13 +12797,13 @@
     },
     "Simple: usage and temperature. Normal adds memory. Advanced adds clocks, power and frame spikes.": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:90"
+        "native/ingame-ui/src/page_monitoring.cpp:94"
       ],
       "inGame": true
     },
     "Size": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:98"
+        "native/ingame-ui/src/page_monitoring.cpp:102"
       ],
       "inGame": true
     },
@@ -12809,13 +12821,13 @@
     },
     "Slowest frame %.1f ms": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:265"
+        "native/ingame-ui/src/monitor.cpp:278"
       ],
       "inGame": true
     },
     "Slowest frame (last half second)": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:86"
+        "native/ingame-ui/src/page_monitoring.cpp:90"
       ],
       "inGame": true
     },
@@ -13228,7 +13240,7 @@
     },
     "Store: {store}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:662"
+        "packages/troubleshooter-report/src/index.cjs:664"
       ],
       "app": true
     },
@@ -13332,7 +13344,7 @@
     },
     "Switch the game to DirectX 12 in its graphics settings, then restart it.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:605",
+        "packages/troubleshooter-report/src/index.cjs:607",
         "native/ingame-ui/src/page_performance.cpp:338"
       ],
       "app": true,
@@ -13542,7 +13554,7 @@
     },
     "That includes OptiShade's own DLSS copies, which Fusion Engine uses.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:468"
+        "packages/troubleshooter-report/src/index.cjs:469"
       ],
       "app": true
     },
@@ -13668,7 +13680,7 @@
     },
     "The NVIDIA frame generation file the game was given is an older kind that OptiMFG's RTX 20/30 engine doesn't take over (often the driver's own copy).": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:614"
+        "packages/troubleshooter-report/src/index.cjs:616"
       ],
       "app": true
     },
@@ -13711,7 +13723,7 @@
     },
     "The add-on is installed but the shaders OptiShade builds for it are missing, so it does nothing.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:499"
+        "packages/troubleshooter-report/src/index.cjs:500"
       ],
       "app": true
     },
@@ -13762,7 +13774,7 @@
     },
     "The crash dump is from OptiShade {release}'s {file}: {what}.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:566"
+        "packages/troubleshooter-report/src/index.cjs:567"
       ],
       "app": true
     },
@@ -13934,7 +13946,7 @@
     },
     "The driver's own DLSS file ({file}) wasn't found, so the game can't offer DLSS and neural rendering can't start.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:592"
+        "packages/troubleshooter-report/src/index.cjs:594"
       ],
       "app": true
     },
@@ -13982,7 +13994,7 @@
     },
     "The game crashed in {program}'s overlay": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:539"
+        "packages/troubleshooter-report/src/index.cjs:540"
       ],
       "app": true
     },
@@ -13994,7 +14006,7 @@
     },
     "The game crashed, and NVIDIA Streamline saved a crash dump": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:590"
+        "packages/troubleshooter-report/src/index.cjs:592"
       ],
       "app": true
     },
@@ -14024,7 +14036,7 @@
     },
     "The game is running": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:616"
+        "packages/troubleshooter-report/src/index.cjs:618"
       ],
       "app": true
     },
@@ -14060,7 +14072,7 @@
     },
     "The game made its first DirectX call and then nothing more, so it never showed a picture. OptiShade can't tell yet what stopped it.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:577"
+        "packages/troubleshooter-report/src/index.cjs:578"
       ],
       "app": true
     },
@@ -14090,50 +14102,50 @@
     },
     "The game ran in DirectX 11, where DLSS Frame Generation doesn't work": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:605"
+        "packages/troubleshooter-report/src/index.cjs:607"
       ],
       "app": true
     },
     "The game shows HDR": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:513"
+        "packages/troubleshooter-report/src/index.cjs:514"
       ],
       "app": true
     },
     "The game shows HDR, but its looks are set up for SDR": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:512"
+        "packages/troubleshooter-report/src/index.cjs:513"
       ],
       "app": true
     },
     "The game used more graphics memory than Windows lets it have": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:602"
+        "packages/troubleshooter-report/src/index.cjs:604"
       ],
       "app": true
     },
     "The game went over it {count} times, at worst {used} MB against {budget} MB. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:598"
+        "packages/troubleshooter-report/src/index.cjs:600"
       ],
       "one": "The game went over it {count} times, at worst {used} MB against {budget} MB. Past that, Windows moves textures into your PC's main memory, which causes stutters and a frame rate that drops the longer you play. VR hits this limit much sooner, because each eye has its own picture.",
       "app": true
     },
     "The game's DLSS failed on every frame": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:508"
+        "packages/troubleshooter-report/src/index.cjs:509"
       ],
       "app": true
     },
     "The game's DLSS refused its pictures": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:530"
+        "packages/troubleshooter-report/src/index.cjs:531"
       ],
       "app": true
     },
     "The game's VSync is set to half the refresh rate": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:521"
+        "packages/troubleshooter-report/src/index.cjs:522"
       ],
       "app": true
     },
@@ -14163,7 +14175,7 @@
     },
     "The game's own Streamline reported {count} messages": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:533"
+        "packages/troubleshooter-report/src/index.cjs:534"
       ],
       "one": "The game's own Streamline reported {count} message",
       "app": true
@@ -14224,7 +14236,7 @@
     },
     "The graphics card stopped responding while frame generation was on": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:595"
+        "packages/troubleshooter-report/src/index.cjs:597"
       ],
       "app": true
     },
@@ -14236,13 +14248,13 @@
     },
     "The graphics card stopped responding while neural rendering was on": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:594"
+        "packages/troubleshooter-report/src/index.cjs:596"
       ],
       "app": true
     },
     "The graphics card was lost, and the GPU crash recorder wrote down where": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:535"
+        "packages/troubleshooter-report/src/index.cjs:536"
       ],
       "app": true
     },
@@ -14266,7 +14278,7 @@
     },
     "The last start stopped at the very beginning": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:577"
+        "packages/troubleshooter-report/src/index.cjs:578"
       ],
       "app": true
     },
@@ -14457,7 +14469,7 @@
     },
     "The neural rendering model is missing": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:479"
+        "packages/troubleshooter-report/src/index.cjs:480"
       ],
       "app": true
     },
@@ -14538,7 +14550,7 @@
     },
     "The package found another frame generation mod in the game and left the game's DLSS Frame Generation off, so the game doesn't offer it.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:612"
+        "packages/troubleshooter-report/src/index.cjs:614"
       ],
       "app": true
     },
@@ -14616,13 +14628,13 @@
     },
     "The sim has been updated since OptiShade built them, so AtmosphereMod may not work or may look wrong.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:500"
+        "packages/troubleshooter-report/src/index.cjs:501"
       ],
       "app": true
     },
     "The sim has been updated since they were prepared, so the tone mapper adapts them while the sim loads, and loading can take very long.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:488"
+        "packages/troubleshooter-report/src/index.cjs:489"
       ],
       "app": true
     },
@@ -14671,13 +14683,13 @@
     },
     "The upscaler failed frame after frame in DirectX 11": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:604"
+        "packages/troubleshooter-report/src/index.cjs:606"
       ],
       "app": true
     },
     "The {file} there isn't OptiShade's, and one made for other cards won't run.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:479"
+        "packages/troubleshooter-report/src/index.cjs:480"
       ],
       "app": true
     },
@@ -14893,13 +14905,13 @@
     },
     "They'll be lost when the game closes. Open the menu and press Save settings to keep them.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1278"
+        "native/ingame-ui/src/menu.cpp:1281"
       ],
       "inGame": true
     },
     "They'll load every time you start this game.": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1192"
+        "native/ingame-ui/src/menu.cpp:1195"
       ],
       "inGame": true
     },
@@ -15025,7 +15037,7 @@
     },
     "This game doesn't have the newest OptiShade files yet": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:542"
+        "packages/troubleshooter-report/src/index.cjs:543"
       ],
       "app": true
     },
@@ -15217,7 +15229,7 @@
     },
     "This report was made on this PC. It is only sent when you choose Send logs.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:680"
+        "packages/troubleshooter-report/src/index.cjs:682"
       ],
       "app": true
     },
@@ -15471,7 +15483,7 @@
     },
     "Turn on Hardware-accelerated GPU scheduling in Windows Settings > System > Display > Graphics, restart the PC, then start the game again.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:613"
+        "packages/troubleshooter-report/src/index.cjs:615"
       ],
       "app": true
     },
@@ -15489,7 +15501,7 @@
     },
     "Turn on the hardware monitor to see graphics card readings.": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:195"
+        "native/ingame-ui/src/monitor.cpp:200"
       ],
       "inGame": true
     },
@@ -15545,7 +15557,7 @@
     },
     "Two tools managing the same DLSS files can leave versions that don't match.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:469"
+        "packages/troubleshooter-report/src/index.cjs:470"
       ],
       "app": true
     },
@@ -15577,7 +15589,7 @@
     "Unavailable": {
       "where": [
         "native/ingame-ui/src/page_monitoring.cpp:57",
-        "native/ingame-ui/src/page_monitoring.cpp:116"
+        "native/ingame-ui/src/page_monitoring.cpp:120"
       ],
       "inGame": true
     },
@@ -15643,7 +15655,7 @@
     "Unknown": {
       "where": [
         "apps/launcher/src/renderer/overview-view.js:32",
-        "packages/troubleshooter-report/src/index.cjs:415"
+        "packages/troubleshooter-report/src/index.cjs:416"
       ],
       "app": true
     },
@@ -15680,25 +15692,25 @@
     },
     "Unknown mod (its file gives no name)": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:386"
+        "packages/troubleshooter-report/src/index.cjs:387"
       ],
       "app": true
     },
     "Unknown mod by {company}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:385"
+        "packages/troubleshooter-report/src/index.cjs:386"
       ],
       "app": true
     },
     "Unknown mod: \"{name}\"": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:384"
+        "packages/troubleshooter-report/src/index.cjs:385"
       ],
       "app": true
     },
     "Unknown mod: \"{name}\" by {company}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:383"
+        "packages/troubleshooter-report/src/index.cjs:384"
       ],
       "app": true
     },
@@ -15761,7 +15773,7 @@
     },
     "Up {grew} MB in {minutes} minutes, to {used} MB of the {budget} MB Windows lets the game have.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:518"
+        "packages/troubleshooter-report/src/index.cjs:519"
       ],
       "app": true
     },
@@ -15789,19 +15801,19 @@
     },
     "Update OptiShade, then press Update for this game in the Library.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:566"
+        "packages/troubleshooter-report/src/index.cjs:567"
       ],
       "app": true
     },
     "Update OptiShade, then press Update for this game in the Library. If it stays like this, send logs from the Help page.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:585"
+        "packages/troubleshooter-report/src/index.cjs:587"
       ],
       "app": true
     },
     "Update OptiShade, then press Update in the Library. If the game can run in DirectX 12, switch to that. If not, turn the game's upscaler off.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:604"
+        "packages/troubleshooter-report/src/index.cjs:606"
       ],
       "app": true
     },
@@ -15978,7 +15990,7 @@
     },
     "Use %s's depth and motion": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:799"
+        "native/ingame-ui/src/page_performance.cpp:800"
       ],
       "inGame": true
     },
@@ -16034,7 +16046,7 @@
     },
     "Used by {looks}.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:504"
+        "packages/troubleshooter-report/src/index.cjs:505"
       ],
       "app": true
     },
@@ -16131,13 +16143,13 @@
     },
     "VRAM %s / %s": {
       "where": [
-        "native/ingame-ui/src/monitor.cpp:244"
+        "native/ingame-ui/src/monitor.cpp:257"
       ],
       "inGame": true
     },
     "VSync is forced on for this game in the NVIDIA driver": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:520"
+        "packages/troubleshooter-report/src/index.cjs:521"
       ],
       "app": true
     },
@@ -16277,13 +16289,13 @@
     },
     "Video memory": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:111"
+        "native/ingame-ui/src/page_monitoring.cpp:115"
       ],
       "inGame": true
     },
     "WARNING": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:644"
+        "packages/troubleshooter-report/src/index.cjs:646"
       ],
       "app": true
     },
@@ -16346,7 +16358,7 @@
     },
     "Watch %s's FSR step (experimental)": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:816"
+        "native/ingame-ui/src/page_performance.cpp:817"
       ],
       "inGame": true
     },
@@ -16358,7 +16370,7 @@
     },
     "What DLSS was given: {given}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:530"
+        "packages/troubleshooter-report/src/index.cjs:531"
       ],
       "app": true
     },
@@ -16437,7 +16449,7 @@
     "What to do: {fix}": {
       "where": [
         "apps/launcher/src/renderer/overview-view.js:131",
-        "packages/troubleshooter-report/src/index.cjs:655"
+        "packages/troubleshooter-report/src/index.cjs:657"
       ],
       "app": true
     },
@@ -16491,7 +16503,7 @@
     },
     "Where the game crashed": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:572"
+        "packages/troubleshooter-report/src/index.cjs:573"
       ],
       "app": true
     },
@@ -16605,19 +16617,19 @@
     },
     "Windows couldn't load OptiShade's newer copy of it, so the multipliers in the menu did nothing.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:608"
+        "packages/troubleshooter-report/src/index.cjs:610"
       ],
       "app": true
     },
     "Windows doesn't share CPU temperature without extra software running, so OptiShade doesn't show it.": {
       "where": [
-        "native/ingame-ui/src/page_monitoring.cpp:122"
+        "native/ingame-ui/src/page_monitoring.cpp:126"
       ],
       "inGame": true
     },
     "Windows error {code}.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:608"
+        "packages/troubleshooter-report/src/index.cjs:610"
       ],
       "app": true
     },
@@ -16635,7 +16647,7 @@
     },
     "Windows' own copy, shipped with the game": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:378"
+        "packages/troubleshooter-report/src/index.cjs:379"
       ],
       "app": true
     },
@@ -16647,7 +16659,7 @@
     },
     "Windows: {version}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:649"
+        "packages/troubleshooter-report/src/index.cjs:651"
       ],
       "app": true
     },
@@ -16702,7 +16714,7 @@
     },
     "With the switch above on, frame generation is also told where %s's camera is and how wide it sees, instead of a stand-in.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:806"
+        "native/ingame-ui/src/page_performance.cpp:807"
       ],
       "inGame": true
     },
@@ -17111,14 +17123,14 @@
       "where": [
         "apps/launcher/src/renderer/install-view.js:51",
         "native/ingame-ui/src/menu.cpp:156",
-        "native/ingame-ui/src/menu.cpp:1045"
+        "native/ingame-ui/src/menu.cpp:1048"
       ],
       "app": true,
       "inGame": true
     },
     "Your add-ons (%zu)": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1045"
+        "native/ingame-ui/src/menu.cpp:1048"
       ],
       "inGame": true
     },
@@ -17130,7 +17142,7 @@
     },
     "Your antivirus most likely removed it. OptiMFG is the official MFG Unlocker release, and OptiShade checked it before installing it.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:457"
+        "packages/troubleshooter-report/src/index.cjs:458"
       ],
       "app": true
     },
@@ -17252,7 +17264,7 @@
     },
     "Your game, your way": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:935"
+        "native/ingame-ui/src/menu.cpp:938"
       ],
       "inGame": true
     },
@@ -17318,7 +17330,7 @@
     },
     "Your look runs between OptiShade's HDR steps.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:513"
+        "packages/troubleshooter-report/src/index.cjs:514"
       ],
       "app": true
     },
@@ -17425,7 +17437,7 @@
     },
     "Your own lower limit in Fusion Engine's settings stays in use.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:785"
+        "native/ingame-ui/src/page_performance.cpp:786"
       ],
       "inGame": true
     },
@@ -17488,7 +17500,7 @@
     },
     "Your screen can only show so many frames a second. Above that, the graphics card makes frames nobody sees. Match my screen holds frames just under your screen's refresh rate. A fixed number holds the game's own frame rate there (frame generation adds its frames on top), for steadier frames and less power.": {
       "where": [
-        "native/ingame-ui/src/page_performance.cpp:751"
+        "native/ingame-ui/src/page_performance.cpp:752"
       ],
       "inGame": true
     },
@@ -17553,7 +17565,7 @@
     },
     "all OK": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:666"
+        "packages/troubleshooter-report/src/index.cjs:668"
       ],
       "app": true
     },
@@ -17730,7 +17742,7 @@
     },
     "frame generation made by Fusion Engine": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:581"
+        "packages/troubleshooter-report/src/index.cjs:582"
       ],
       "app": true
     },
@@ -17876,13 +17888,13 @@
     },
     "model: unknown": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:665"
+        "packages/troubleshooter-report/src/index.cjs:667"
       ],
       "app": true
     },
     "model: {model}": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:665"
+        "packages/troubleshooter-report/src/index.cjs:667"
       ],
       "app": true
     },
@@ -17978,7 +17990,7 @@
     },
     "open / close": {
       "where": [
-        "native/ingame-ui/src/menu.cpp:1094"
+        "native/ingame-ui/src/menu.cpp:1097"
       ],
       "inGame": true
     },
@@ -18112,7 +18124,7 @@
     },
     "the game's NVIDIA Streamline": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:582"
+        "packages/troubleshooter-report/src/index.cjs:583"
       ],
       "app": true
     },
@@ -18322,7 +18334,7 @@
     },
     "{count} failures in the log. The world can turn black (with a blue ring in Microsoft Flight Simulator 2024).": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:508"
+        "packages/troubleshooter-report/src/index.cjs:509"
       ],
       "app": true
     },
@@ -18415,7 +18427,7 @@
     },
     "{count} games checked.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:622"
+        "packages/troubleshooter-report/src/index.cjs:624"
       ],
       "one": "{count} game checked.",
       "app": true
@@ -18480,7 +18492,7 @@
     },
     "{count} not OK": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:666"
+        "packages/troubleshooter-report/src/index.cjs:668"
       ],
       "one": "{count} not OK",
       "app": true
@@ -18667,13 +18679,13 @@
     },
     "{files} (its backups are beside them).": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:467"
+        "packages/troubleshooter-report/src/index.cjs:468"
       ],
       "app": true
     },
     "{files} and {count} more": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:465"
+        "packages/troubleshooter-report/src/index.cjs:466"
       ],
       "one": "{files} and {count} more",
       "app": true
@@ -18729,7 +18741,7 @@
     },
     "{file} ({size} bytes), last {count} lines": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:676"
+        "packages/troubleshooter-report/src/index.cjs:678"
       ],
       "one": "{file} ({size} bytes), last {count} lines",
       "app": true
@@ -18870,7 +18882,7 @@
     },
     "{file} is in the logs.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:535"
+        "packages/troubleshooter-report/src/index.cjs:536"
       ],
       "app": true
     },
@@ -18967,7 +18979,7 @@
     },
     "{file} isn't beside the game.": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:479"
+        "packages/troubleshooter-report/src/index.cjs:480"
       ],
       "app": true
     },
@@ -19284,7 +19296,7 @@
     },
     "{name} was installed from elsewhere": {
       "where": [
-        "packages/troubleshooter-report/src/index.cjs:494"
+        "packages/troubleshooter-report/src/index.cjs:495"
       ],
       "app": true
     },

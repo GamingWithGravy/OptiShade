@@ -16,6 +16,8 @@ namespace optishade
 		{
 			float fps = 0.0f;
 			float frameMs = 0.0f;
+			float shownFps = 0.0f;         // frames shown a second: fps, times what frame generation is known to add
+			float shownMs = 0.0f;
 			float worstMs = 0.0f;          // slowest frame in the last second
 			bool gpuKnown = false;         // an NVIDIA GPU was read
 			std::string gpuName;
@@ -36,7 +38,9 @@ namespace optishade
 		void keep_reading(bool on);
 		const Readings &readings();
 		// Why GPU readings are missing (empty when they're there).
-		const char *gpu_note();
+		void frames_shown(float each); // frames shown for each one counted here (0 or 1: the same)
+		std::string fps_line(const Settings &settings, double fps, double frameMs); // the FPS counter's text
+	const char *gpu_note();
 
 		// The on-screen readout, drawn with the notices. True when anything is shown.
 		bool overlay_wanted(const Settings &settings);

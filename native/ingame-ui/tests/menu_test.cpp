@@ -6,6 +6,7 @@
 //   MenuTest.exe [all]     all: every control is listed, not only what failed
 #include "../src/benchmark.h"
 #include "../src/menu.h"
+#include "../src/monitor.h"
 #include "../src/perf_test.h"
 #include "../src/toast.h"
 #include "../src/widgets.h"
@@ -956,6 +957,31 @@ int main(int argc, char **argv)
 		put_back(g, start);
 	});
 	SetEnvironmentVariableW(L"OPTISHADE_TEST_MSFS", nullptr);
+	run(make("FPS counter", "[Install]\r\nCard=nvidia\r\n", {}, engine_nvidia()), [](Game &g) {
+		const State start = state_of(g);
+		Settings s;
+		check(monitor::fps_line(s, 72.4, 13.8) == "72 FPS   13.8 ms", "FPS counter: the rate and the frame time");
+		s.fpsOnly = true;
+		check(monitor::fps_line(s, 72.4, 13.8) == "72 FPS", "FPS only: no frame time");
+		s.fpsNumber = true;
+		check(monitor::fps_line(s, 72.4, 13.8) == "72", "Number only, with FPS only on: just the number");
+		s.fpsOnly = false;
+		check(monitor::fps_line(s, 72.4, 13.8) == "72", "Number only: just the number");
+		// Generated frames count too, as far as they are known to be shown.
+		g.menu.settings.fpsCounter = true;
+		const auto each = [&](const char *presented) {
+			g_engine.values["fg.presented"] = presented;
+			for (const ULONGLONG until = GetTickCount64() + 700; GetTickCount64() < until; Sleep(5))
+				g.frame();
+			const monitor::Readings &r = monitor::readings();
+			return r.fps > 0.0f && std::fabs(r.shownMs * r.shownFps - 1000.0f) < 1.0f ? r.shownFps / r.fps : -1.0f;
+		};
+		check(std::fabs(each("3.000") - 3.0f) < 0.01f, "FPS counter: three frames shown for each of the game's");
+		check(std::fabs(each("0.000") - 1.0f) < 0.01f, "FPS counter: not known, the frames counted");
+		each("");
+		g_engine.values.erase("fg.presented");
+		put_back(g, start);
+	});
 	run(make("Notices", "[Install]\r\nCard=nvidia\r\n", {}, engine_nvidia()), [](Game &g) {
 		const State start = state_of(g);
 		const int before = g_toasts;

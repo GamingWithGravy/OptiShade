@@ -87,16 +87,20 @@ test('the game\'s crash dumps say where it crashed: a crash a newer release fixe
 test("Image Effects turning the game's picture away at the last start is a problem naming what was in between; taking it through another layer is said too", async () => {
   const { exeDir, local, game, tools } = setup('Flight Sim 2020');
   const log = path.join(exeDir, 'OptiShade', 'OptiShadeEffects.log');
-  fs.writeFileSync(log, "10:00:00:000 [ 1] | INFO  | Redirecting IDXGIFactory2::CreateSwapChainForHwnd(...) ...\n10:00:00:001 [ 1] | WARN  | Skipping swap chain because it was created without a proxy Direct3D device.\n");
+  fs.writeFileSync(log, "10:00:00:000 [ 1] | INFO  | Redirecting IDXGIFactory2::CreateSwapChainForHwnd(...) ...\n10:00:00:001 [ 1] | WARN  | Skipping swap chain because it was created without a proxy Direct3D device.\n10:00:00:001 [ 1] | WARN  | The swap chain's Direct3D 12 queue has no proxy: device known, queue type 0, not asked to join.\n");
   fs.writeFileSync(path.join(exeDir, 'OptiShade', 'Fusion.log'), "[10:00:00.000] [W] StreamlineHooks::streamlineLogCallback [streamline][warn]dxgifactory.cpp:59[queryDevice] Detected base interface 'ID3D12CommandQueue' while expecting SL proxy\n");
   let report = await collectReport({ appVersion: '1.0.150', library: { games: [game], system: { gpus: [] } }, tools, env: { LOCALAPPDATA: local } });
   const skipped = report.findings.find((item) => item.title === "Image Effects didn't take the game's picture");
   assert.equal(skipped.level, 'problem');
-  assert.match(skipped.detail, /In between: the game's NVIDIA Streamline\./);
+  assert.match(skipped.detail, /In between: the game's NVIDIA Streamline, Direct3D 12 queue \(device known, queue type 0, not asked to join\)\./);
 
   fs.writeFileSync(log, "10:00:00:001 [ 1] | INFO  | Swap chain made with the original Direct3D 12 queue: using its proxy queue.\n10:00:00:002 [ 1] | INFO  | Recreated runtime environment on runtime 0000 ('x').\n");
   report = await collectReport({ appVersion: '1.0.150', library: { games: [game], system: { gpus: [] } }, tools, env: { LOCALAPPDATA: local } });
   assert.ok(!report.findings.some((item) => item.title === "Image Effects didn't take the game's picture"));
+  assert.equal(report.findings.find((item) => /through another layer/.test(item.title)).level, 'info');
+
+  fs.writeFileSync(log, "10:00:00:001 [ 1] | INFO  | Swap chain made with a Direct3D 12 queue from outside, on a known device: made a proxy queue for it.\n10:00:00:002 [ 1] | INFO  | Recreated runtime environment on runtime 0000 ('x').\n");
+  report = await collectReport({ appVersion: '1.0.150', library: { games: [game], system: { gpus: [] } }, tools, env: { LOCALAPPDATA: local } });
   assert.equal(report.findings.find((item) => /through another layer/.test(item.title)).level, 'info');
 
   fs.writeFileSync(log, "10:00:00:001 [ 1] | WARN  | Skipping swap chain because it was created without a proxy Direct3D device.\n10:00:00:002 [ 1] | INFO  | Recreated runtime environment on runtime 0000 ('x').\n");

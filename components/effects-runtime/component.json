@@ -16,19 +16,19 @@
       "OptiShadeEffects32.dll"
     ],
     "number": 1,
-    "builtAt": "2026-12-22T15:34:58.009Z",
+    "builtAt": "2026-12-22T23:04:28.096Z",
     "artifacts": [
       {
         "file": "OptiShadeEffects64.dll",
         "bits": 64,
-        "sha256": "1e90e8fe62b8c79e4409ef6d308a57d1891660357b3b5afab430cd2e26fb58e3",
-        "bytes": 5602816
+        "sha256": "9bf816b1637136a2c3646d0c7710e424ccdad3bea5751977312caceb5e49b961",
+        "bytes": 5603840
       },
       {
         "file": "OptiShadeEffects32.dll",
         "bits": 32,
-        "sha256": "ec71c350191de0a1562ef25a3e01c13b3a9a03b965496c33bba7d1fa9d6a365e",
-        "bytes": 4382208
+        "sha256": "3e68c0739d021034746cb05d77d04dcc4e2e9676eb3ace3c9f8562ef755d1871",
+        "bytes": 4382720
       }
     ]
   },
@@ -177,6 +177,11 @@
       "id": "patch:0028-optishade-foreign-descriptor-heaps.patch",
       "kind": "source",
       "summary": "Source patch components/effects-runtime/patches/0028-optishade-foreign-descriptor-heaps.patch: a descriptor heap made without the effects runtime in between is passed on as it is when a wrapped command list is told to use it, instead of read as one of the runtime's own (the same case as 0021, which covered single handles). Read as its own it gave Direct3D a made-up pointer and the graphics card was lost."
+    },
+    {
+      "id": "patch:0029-optishade-queue-from-outside-gets-proxy.patch",
+      "kind": "source",
+      "summary": "Source patch components/effects-runtime/patches/0029-optishade-queue-from-outside-gets-proxy.patch: a swap chain shown with a Direct3D 12 queue the effects runtime never saw gets a proxy for that queue when Fusion Engine asks (OptiShadeJoinFrameQueue) and the queue's device is known. NVIDIA's newer frame generation makes such a queue in Microsoft Flight Simulator 2020, where 0027 finds nothing, so Image Effects never started with it. A queue that is still turned away is logged with the reason."
     }
   ]
 }

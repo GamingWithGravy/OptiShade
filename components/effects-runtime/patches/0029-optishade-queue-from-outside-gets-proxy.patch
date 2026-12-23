@@ -1,0 +1,86 @@
+diff --git a/source/d3d12/d3d12_command_queue.cpp b/source/d3d12/d3d12_command_queue.cpp
+index 22b05f2..34ee555 100644
+--- a/source/d3d12/d3d12_command_queue.cpp
++++ b/source/d3d12/d3d12_command_queue.cpp
+@@ -139,13 +139,14 @@ ULONG   STDMETHODCALLTYPE D3D12CommandQueue::Release()
+ 	const auto orig = _orig;
+ 	const auto device = static_cast<D3D12Device *>(_device);
+ 	const auto interface_version = _interface_version;
++	const bool from_outside = _from_outside;
+ #if RESHADE_VERBOSE_LOG
+ 	reshade::log::message(reshade::log::level::debug, "Destroying ID3D12CommandQueue%hu object %p (%p).", interface_version, this, orig);
+ #endif
+ 	delete this;
+ 
+ 	const ULONG ref_orig = orig->Release();
+-	if (ref_orig != 0) // Verify internal reference count
++	if (ref_orig != 0 && !from_outside) // Verify internal reference count
+ 		reshade::log::message(reshade::log::level::warning, "Reference count for ID3D12CommandQueue%hu object %p (%p) is inconsistent (%lu).", interface_version, this, orig, ref_orig);
+ 
+ 	// Release the explicit reference to the device that was added in the 'D3D12CommandQueue' constructor above now that the queue implementation was destroyed and is no longer referencing it
+diff --git a/source/d3d12/d3d12_command_queue.hpp b/source/d3d12/d3d12_command_queue.hpp
+index 8c79531..2524c73 100644
+--- a/source/d3d12/d3d12_command_queue.hpp
++++ b/source/d3d12/d3d12_command_queue.hpp
+@@ -57,6 +57,7 @@ public:
+ 	using command_queue_impl::_orig;
+ 	using command_queue_impl::_device;
+ 	LONG _ref = 1;
++	bool _from_outside = false; // OptiShade: made for a queue another layer owns, which lives on without this proxy
+ 	unsigned short _interface_version = 0;
+ 
+ private:
+diff --git a/source/dxgi/dxgi.cpp b/source/dxgi/dxgi.cpp
+index 5b571d1..0e733dd 100644
+--- a/source/dxgi/dxgi.cpp
++++ b/source/dxgi/dxgi.cpp
+@@ -7,6 +7,7 @@
+ #include "dxgi_swapchain.hpp"
+ #include "d3d10/d3d10_device.hpp"
+ #include "d3d11/d3d11_device.hpp"
++#include "d3d12/d3d12_device.hpp"
+ #include "d3d12/d3d12_command_queue.hpp"
+ #include "dll_log.hpp" // Include late to get 'hr_to_string' helper function
+ #include "com_utils.hpp"
+@@ -294,6 +295,14 @@ static bool dump_and_modify_swapchain_desc([[maybe_unused]] reshade::api::device
+ #endif
+ }
+ 
++// OptiShade: Fusion Engine is making the swap chain of NVIDIA's frame generation on this thread, which may show it with a
++// queue of its own (see query_device).
++static thread_local bool s_join_frame_queue = false;
++extern "C" __declspec(dllexport) void OptiShadeJoinFrameQueue(bool join)
++{
++	s_join_frame_queue = join;
++}
++
+ reshade::api::device_api query_device(IUnknown *&device, com_ptr<IUnknown> &device_proxy)
+ {
+ 	if (com_ptr<D3D10Device> device_d3d10;
+@@ -353,6 +362,26 @@ reshade::api::device_api query_device(IUnknown *&device, com_ptr<IUnknown> &devi
+ 			device_proxy = std::move(reinterpret_cast<com_ptr<IUnknown> &>(command_queue_d3d12));
+ 			return reshade::api::device_api::d3d12;
+ 		}
++
++		// OptiShade: or a frame generation layer shows the picture with a queue of its own, made on the original device, so
++		// no proxy was ever made for it (NVIDIA's newer Streamline in Microsoft Flight Simulator 2020). Its device is known
++		// all the same: the queue gets its proxy here, as it would have when it was made. The swap chain keeps the proxy.
++		// Only when Fusion Engine asks (OptiShadeJoinFrameQueue): for other frame generation it hands the game's frame over
++		// itself (OptiShadeHostPresent), and effects would be drawn twice.
++		com_ptr<ID3D12Device> device_d3d12_orig;
++		com_ptr<D3D12Device> device_d3d12;
++		if (SUCCEEDED(command_queue_d3d12_orig->GetDevice(IID_PPV_ARGS(&device_d3d12_orig))))
++			device_d3d12 = get_private_pointer_d3dx<D3D12Device>(device_d3d12_orig.get());
++		const D3D12_COMMAND_LIST_TYPE type = command_queue_d3d12_orig->GetDesc().Type;
++		if (s_join_frame_queue && device_d3d12 != nullptr && type == D3D12_COMMAND_LIST_TYPE_DIRECT)
++		{
++			reshade::log::message(reshade::log::level::info, "Swap chain made with a Direct3D 12 queue from outside, on a known device: made a proxy queue for it.");
++			const auto command_queue_proxy = new D3D12CommandQueue(device_d3d12.get(), command_queue_d3d12_orig.release());
++			command_queue_proxy->_from_outside = true;
++			device_proxy = com_ptr<IUnknown>(command_queue_proxy, true);
++			return reshade::api::device_api::d3d12;
++		}
++		reshade::log::message(reshade::log::level::warning, "The swap chain's Direct3D 12 queue has no proxy: device %s, queue type %d, %s.", device_d3d12 != nullptr ? "known" : "unknown", static_cast<int>(type), s_join_frame_queue ? "asked to join" : "not asked to join");
+ 	}
+ 
+ 	// Did not find a proxy device

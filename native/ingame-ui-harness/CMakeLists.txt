@@ -12,6 +12,11 @@ add_executable(OptiShadeFusionTest12 fusion_test_window_dx12.cpp)
 target_compile_definitions(OptiShadeFusionTest12 PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
 target_compile_options(OptiShadeFusionTest12 PRIVATE /W4 /utf-8)
 
+# A swap chain on a queue the effects runtime never saw, on the software renderer
+add_executable(OptiShadeQueueTest queue_test.cpp)
+target_compile_definitions(OptiShadeQueueTest PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX UNICODE _UNICODE)
+target_compile_options(OptiShadeQueueTest PRIVATE /W4 /utf-8)
+
 # Vulkan: headers only, the loader is found at run time.
 set(OPTISHADE_VULKAN_HEADERS "" CACHE PATH "Vulkan headers (component-sources/vulkan-headers/include)")
 if(OPTISHADE_VULKAN_HEADERS)

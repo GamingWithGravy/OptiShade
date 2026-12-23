@@ -18,13 +18,13 @@
       "OptiShadeFusion.dll"
     ],
     "number": 1,
-    "builtAt": "2026-12-22T19:35:16.344Z",
+    "builtAt": "2026-12-22T23:50:54.832Z",
     "artifacts": [
       {
         "file": "OptiShadeFusion.dll",
         "bits": 64,
-        "sha256": "ef35a0a8e06988ef2f1fa15d4547805c5958f1ad898be060f18752b2cc1e6816",
-        "bytes": 27077120
+        "sha256": "67834c04f332311a5f1a9481464e7e42224b8b7e4ef5795a9a7a36d6a8cee240",
+        "bytes": 27082240
       }
     ]
   },
@@ -703,6 +703,21 @@
       "id": "patch:0134-optishade-say-why-newer-streamline-did-not-load.patch",
       "kind": "source",
       "summary": "Source patch components/upscaling-runtime/patches/0134-optishade-say-why-newer-streamline-did-not-load.patch: when OptiShade's own newer Streamline can't be loaded (games with an older one, RTX 40 and 50), the log gives Windows' error and whether the file is there, once, and the menu is told. A start where it loads is unchanged."
+    },
+    {
+      "id": "patch:0135-optishade-effects-join-frame-generation-queue.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0135-optishade-effects-join-frame-generation-queue.patch: while NVIDIA's frame generation makes its swap chain, the effects runtime is asked to take the queue it is shown with (effects runtime patch 0029). Other frame generation displays keep getting their effects on the game's frame, so effects are never drawn twice."
+    },
+    {
+      "id": "patch:0136-optishade-dark-cockpits.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0136-optishade-dark-cockpits.patch: dark scenes ([DlssNr] Night): a picture with a good part of it lit, such as the sky seen from a dark cockpit, is no longer taken for night; nights with lamps, screens or a floodlit apron are handled as before. The log says how dark it got. Shader rebuilt with dxc from the Windows SDK 10.0.26100."
+    },
+    {
+      "id": "patch:0137-optishade-frames-really-shown.patch",
+      "kind": "source",
+      "summary": "Source patch components/upscaling-runtime/patches/0137-optishade-frames-really-shown.patch: where Fusion Engine makes NVIDIA's frame generation, its own count of frames shown is read about once a second while the frame rate is on screen (fg.presented), so the FPS counter shows generated frames; logged when it changes, with what was asked for."
     }
   ],
   "vulkanPresentingSource": {

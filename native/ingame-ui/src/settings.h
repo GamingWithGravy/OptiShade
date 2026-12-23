@@ -71,6 +71,7 @@ namespace optishade
 		std::vector<std::string> favouriteEffects;
 		bool fpsCounter = false;
 		bool fpsOnly = false;          // the FPS counter without the frame time
+		bool fpsNumber = false;        // just the number: no "FPS", no frame time
 		int overlayBackground = 0;     // 0 solid, 1 see-through, 2 none (text only)
 		int hardwareMonitor = 0;
 		int overlayCorner = 0;         // 4: where the user dragged it (overlayX / overlayY)

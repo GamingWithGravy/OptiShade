@@ -756,6 +756,9 @@ namespace optishade
 		handle_shortcuts(host);
 		snapshot.update(host.effects(), host.fusion());
 		failures.update(*this, host.effects());
+		// The menu draws once for each game frame where Fusion Engine makes the generated ones, so the counter read the same
+		// at 2x and 6x. NVIDIA's own count of what was shown, never what was asked for.
+		monitor::frames_shown(host.fusion() && (settings.fpsCounter || open) ? host.fusion()->get_float("fg.presented") : 0.0f);
 		monitor::tick(settings);
 		remember_recent_look(host.effects());
 		check_look_saved();
