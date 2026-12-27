@@ -1,12 +1,54 @@
 # Changes
 
-## 1.0.156 (2026-12-23)
+## 1.0.157
+
+- Installing now starts with two buttons: Simple or Advanced. Simple puts in what OptiShade needs to run, picked for your graphics card, and starts straight away. Advanced opens a page with every component, add-on, look and effect to tick, with Install selected at the bottom. Effects are sorted into packs by author, a page at a time, with a search over all of them. Update or change has the same page behind its Advanced button, and it replaces Customise.
+- Use your own presets, up to 10 at a time: drop preset files on the Advanced page's Looks tab, or browse for them. OptiShade ticks the effects they need, leaves the ones you already have alone, names any it can't find, and installs it all together. You can also drop presets on Your looks for a game that already has OptiShade.
+- Every look now says how many effects it uses and how many will be added, before you install.
+- Removing OptiShade from a game also removes the presets you added to it and the effects in your library that only that game used. Effects another game uses, ones you added yourself, and looks you saved or changed stay. Tick Keep settings to keep everything.
+- Fixed: picking another look while updating a game didn't switch to it.
+- GlassFix, AtmosphereMod and the tone mapper are now only added to a new game when you tick them under Advanced. Games that already have them keep them.
+- OptiShade now gets the effects your looks are missing by itself: when you install or update, when you add a look, and when you press Play in the launcher. If one can't be downloaded, the game still starts and OptiShade says so. An effect you removed stays removed.
+- Effects you add from the library no longer slow down the game's start. The ones your look doesn't use are listed on the Image effects page in game, with a search and a Load button on each.
+- More options in the in-game menu for effects: Depth options (reversed, upside-down or logarithmic depth, and the far distance) on the Depth card, and the Advanced options some effects have, in the Look editor.
+- Fixed: if you chose to keep your own effects mod (such as ReShade) and removed that mod later, OptiShade kept leaving its own Image Effects out of that game. It now sees the mod is gone, says so on the game's page, and Update puts Image Effects in.
+- New Depth card in the in-game menu, on the Image effects page. Effects that use distance (depth of field, fog, ambient occlusion) need the game's depth image, and with a flat one they do nothing. The card says whether it works, and lets you change when it's copied or pick another depth image. Changes apply right away and are kept for that game. The check works in DirectX 11 and 12.
+- Depth of field, fog and neural rendering without DLSS should now get the game's depth in games that wipe it before the effects run, which could leave them with a flat image. OptiShade notices the wipe and keeps the depth from just before it, with nothing to set. It should also stop going flat while the OptiShade menu or the FPS counter is showing. DirectX 11 and 12.
+- The Troubleshooter says when the depth image was flat the last time the card checked it.
+- OptiShade can now find 1,130 free effects for looks that need them, up from 521. Each one was downloaded and compiled before it went on the list, and each still comes from its author's own page.
+- Fixed: effects listed twice and applied twice in the in-game menu, mostly after updating from an older OptiShade. If you have the same effect from two places, only one copy is used now. A look you adjusted while its effects were doubled may look weaker, so check its settings once.
+- Fixed: effects from different authors that use a helper file with the same name could stop each other from working. Each effect now uses its own author's file first.
+- Fixed: some effects were downloaded without all the files they need, or with one file overwriting another, and then didn't work.
+- The licence now spells out which terms cover OptiShade's own changes to Image Effects and the neural rendering feed. Using OptiShade in your games is no different.
+- New on the Components page for Microsoft Flight Simulator 2024: Evaporate by adhyanmavuri-tech, which keeps airport ground as wet as the real weather of the past days. You download it like any other component, and you're told about its risks before it's installed. You install, update and remove it on that page.
+- New on the Components page for Microsoft Flight Simulator 2024: RainDropz by JJ, rain drops on the windshield that move with the wind and the wipers. OptiShade downloads it from JJ's own page when you add it, and you can remove it on the same page. When JJ publishes a newer version, OptiShade offers it: the download is checked, its shaders are built again from your sim, and if that fails the version you had is put back. Set Windshield Effects to Medium or High in the sim. It isn't for VR with OptiShade.
+- The Components page is split in two: OptiShade components (what it comes with or needs), and third-party components (mods made by others). The big empty gaps in the cards are gone, and Options is above the buttons.
+- The Updates and Add-ons pages now list every add-on: the tone mapper, RainDropz and Evaporate were missing. A newer tone mapper is offered under Your games like the other add-ons. The list of earlier OptiShade versions shows just the versions.
+- GlassFix, AtmosphereMod, the tone mapper and other mods OptiShade doesn't make now say who made them, what their known limits are and where to get help.
+- After adding the tone mapper, OptiShade tells you it starts on the sim's own look and where to press On. If its shaders couldn't be prepared when you press Play, the message now stays until you close it.
+- OptiShade recognises Nusantara Cinema, and warns you before you turn off Image Effects or remove OptiShade, which it needs. In the in-game menu, the effects its camera controls are greyed out and say so, and Performance mode says that it stops the focus from moving.
+- New: choose which pop-ups show while you play: all, important only or none. Set it for every game in the launcher's Settings, or for one game in the in-game Settings.
+- When Microsoft Defender removes or flags a file, Help, installs and Setup now say which file it was, whose it is (OptiShade's or another maker's), what Defender called it and what to do.
+- Fixed a cause of crashes in games that show more than one window (extra views on other displays, for example) while the OptiShade menu or the FPS counter is showing.
+- Microsoft Flight Simulator's extra views on other displays should now always be left alone. Until now that only worked for views smaller than the sim's own window; one of the same size still got a full copy of your look.
+- The power guard should now also work in Microsoft Flight Simulator 2024 on a monitor when a headset's software is running. It used to count the sim as in VR, and then never held frames back.
+- Fixed: with TAA, neural rendering could run on only every second or third real frame, because some frames were counted twice. That could make its detail wobble, mostly with Reflex off or with frame generation made by OptiShade. If this affected you, neural rendering now uses more of your graphics card than before.
+- Updating a game no longer clears the tone mapper's prepared shaders and its log when the tone mapper itself didn't change. If Windows won't let it write in the game's folder, OptiShade now says so instead of leaving it half set up.
+- The Troubleshooter now sorts what it finds: OptiShade's own problems first, then other makers' mods with who to ask, then the game and your PC. It also names a game that stopped showing frames, a graphics card that stopped responding, graphics memory over the limit, and another program that kept the menu from showing.
+- The Troubleshooter no longer reports DLSS Swapper backups that Update can't do anything about, or harmless lines in the logs.
+- New: stay on an earlier version of GlassFix or AtmosphereMod. Press Choose a version on its card on the Components page. OptiShade keeps that version in every game and offers no updates for it until you choose Newest again. An older version may not work with the newest sim update.
+- Easier to read: the launcher's smallest text is bigger, Text size in its Settings goes up to 200%, and there is a new High contrast switch for brighter text and clearer edges. The in-game menu has its own High contrast switch in its Settings.
+- Fixed: with Text size above 100%, the bottom of the launcher was cut off.
+- The licence now spells out what isn't allowed when it comes to reverse engineering OptiShade. Your rights under the law, and the open-source licences of parts such as Fusion Engine, stay as they are.
+- OptiShade's source is now private. Fusion Engine is the exception: its licence (GPL-3.0) asks for its source, so that comes as a separate file with each release. You don't need it to use OptiShade.
+
+## 1.0.156
 
 - The in-game menu tells you when a new OptiShade is out: a minute after a game starts it checks once, shows a short notice once for each version, and Home keeps a reminder until you update. It only reads the newest version's number from OptiShade's GitHub page: nothing about you or your PC is sent, and nothing is downloaded or changed while you play. It follows the launcher's Look for updates setting, and Notices while you play turns the pop-up off.
 - It also tells you when OptiShade was updated but this game still has the older files, so you know to press Update for it in the Library.
 - RTX 20 and 30 cards: the OptiMFG multiplier you pick in the in-game menu should now apply straight away, as it does on RTX 40 and 50, instead of at the next game start. Follow game leaves it to the game's own setting. Only going above 4x for the first time needs one restart. Press Update for the game once to get this.
 
-## 1.0.155 (2026-12-23)
+## 1.0.155
 
 - OptiMFG no longer changes the multiplier by itself. A new switch under the multipliers, Adjust OptiMFG automatically (on the Home and Performance pages, off by default), lets it: with it on, OptiShade lowers the multiplier when it makes more frames than your screen can show, or when the game has too few real frames for it. Follow game is always left alone.
 - V-Sync is back: Follow game, On or Off, with a sync interval, on the Performance page. It should work in DirectX 11 and 12 games, and in X-Plane 12 while its frame generation is on.
@@ -19,7 +61,7 @@
 - Hard-edged patches in the sky at dusk, seen from a dark cockpit with neural rendering on, should no longer show.
 - The Performance page's Game frame rate no longer counts generated frames as the game's own, and Displayed frame rate no longer shows too many. Performance tests now also count generated frames in Microsoft Flight Simulator 2020 with the newer frame generation.
 
-## 1.0.154 (2026-12-23)
+## 1.0.154
 
 - Neural rendering should no longer be held back in daylight from a dark cockpit: the dark scene protection could take it for night.
 - The FPS counter should now count generated frames where OptiMFG uses NVIDIA's newer version, such as in Microsoft Flight Simulator 2020. It showed the same number at 2x, 3x and up.
@@ -27,7 +69,7 @@
 - Image Effects should now start in Microsoft Flight Simulator 2020 with OptiMFG on (RTX 40 and 50 cards in DirectX 12), so your looks, and neural rendering in the menus, run together with 3x to 6x. Press Update for the game once. If frame generation gives trouble after this, remove Image Effects from the game on the Components page.
 - The Troubleshooter says more about why Image Effects couldn't start in a game.
 
-## 1.0.151 (2026-12-22)
+## 1.0.151
 
 A few things slipped past when releasing, here is a quick hotfix with the rest, merry Christmas, see you after the holidays.
 
@@ -37,7 +79,7 @@ A few things slipped past when releasing, here is a quick hotfix with the rest, 
 - Fixed hidden games having no way back: open Hidden games at the bottom of the Library, or add the game again.
 - Fixed the Troubleshooter saying a game shows HDR when it runs in SDR, as in Microsoft Flight Simulator.
 
-## 1.0.150 (2026-12-22)
+## 1.0.150
 
 - Fixed Microsoft Flight Simulator 2024 crashing with add-ons that read controllers themselves, such as ChasePlane: Image Effects and Fusion Engine no longer pass the controller's input back and forth until the game runs out of memory.
 - Fixed Microsoft Flight Simulator 2024 freezing (the graphics card stopped responding) a few seconds after it opened its extra views on other displays: since 1.0.149 those views got your look too, a full copy of it for each. They're left alone again, as in 1.0.148.
@@ -89,7 +131,7 @@ A few things slipped past when releasing, here is a quick hotfix with the rest, 
 - Logs are sent to the OptiShade team only through Help > Send logs: the option to save a copy as a zip is gone, so reports always arrive whole with their number.
 - Setup no longer fails when an antivirus removes OptiShade's NVIDIA settings helper: OptiShade installs without it, and Setup says how to add it back (only Driver settings need it).
 
-## 1.0.149 (2026-12-21)
+## 1.0.149
 
 - Fixed games crashing or freezing on the loading screen with Logitech wheels and G HUB, and with some game plug-ins (American Truck Simulator, Euro Truck Simulator 2, Assetto Corsa Competizione, Microsoft Flight Simulator): a controller's software opening the same device again no longer loops until the game runs out of memory.
 - Fixed a crash after the game's display was rebuilt (changing DLSS quality, for example), where the game's window messages went round in a loop.
@@ -170,19 +212,19 @@ A few things slipped past when releasing, here is a quick hotfix with the rest, 
 - An OptiShade Discord button on Home, next to Buy me a coffee.
 - The Help page says what is sent and when: logs and suggestions go only when you press Send.
 
-## 1.0.148 (2026-12-18)
+## 1.0.148
 
 - Fixed Setup stopping on "Getting Setup ready…" for anyone whose Windows user folder has a short name (long names, spaces or non-English letters): Setup didn't recognise its own window and ignored it. The launcher and uninstaller had the same check and are fixed too.
 - Fixed Setup getting stuck on "Getting Setup ready…" when the old OptiShade had been in games on a drive that's no longer there or asleep (a network drive or an unplugged disk). Setup now looks for the old version separately and never waits on those drives.
 
-## 1.0.147 (2026-12-18)
+## 1.0.147
 
 - Setup no longer gets stuck replacing an older OptiShade that is still running in the background: a new "Close it for me" button closes it for you.
 - Setup no longer waits on a slow or sleeping drive while it looks for an older OptiShade: after 15 seconds you can carry on, and a game it couldn't check is replaced later from OptiShade.
 - Setup installs into its usual folder even when an earlier OptiShade 1.0 left files or empty folders there, instead of stopping at "That folder isn't empty".
 - Setup keeps a log (Setup.log), sent with your logs from the Troubleshooter, so a problem with it can be looked into.
 
-## 1.0.146 (2026-12-18)
+## 1.0.146
 
 OptiShade 1.0 is a complete rebuild of the app. Same idea, made faster, safer with your game files and much easier to use.
 

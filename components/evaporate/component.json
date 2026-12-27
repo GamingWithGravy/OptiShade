@@ -1,0 +1,47 @@
+{
+  "id": "evaporate",
+  "displayName": "Evaporate",
+  "attribution": "Evaporate by adhyanmavuri-tech",
+  "attributionUrl": "https://github.com/adhyanmavuri-tech/evaporate",
+  "permission": {
+    "status": "given",
+    "text": "The author's LICENSE at https://github.com/adhyanmavuri-tech/evaporate/blob/main/LICENSE (added by adhyanmavuri-tech on 27 December 2026): Gravy / OptiShade may download, install and uninstall Evaporate using OptiShade's built-in components page. It gives no other permission.",
+    "licenceFile": "licences/LICENSE",
+    "optishadeLimits": [
+      "Only the author's own unmodified release, downloaded from the author's GitHub releases on the user's PC at that user's request",
+      "Never in OptiShade's own downloads, source or backups",
+      "Installed, updated and removed by its own setup program",
+      "Downloaded, installed and updated on the Components page only; other pages lead there",
+      "Off by default, and installed only after the user has ticked a plain warning",
+      "Named with its author, never presented as part of OptiShade"
+    ]
+  },
+  "upstream": {
+    "project": "Evaporate",
+    "author": "adhyanmavuri-tech",
+    "repository": "https://github.com/adhyanmavuri-tech/evaporate.git",
+    "tag": "v2.1.1",
+    "commit": "7e78b1578fd1dbc3708c94e27e96075989e6aef4",
+    "licence": "Its author's own licence, for Gravy / OptiShade only (LICENSE in the repository, commit 99b832d2707, 27 December 2026; see licences/): OptiShade may download, install and uninstall it through its components page, and nothing else. Every other right stays with the author. The parts it comes with keep their own licences (its THIRD-PARTY.txt): Node.js (MIT), node-simconnect (LGPL-3.0-or-later), debug and ms (MIT), ini (ISC); airport positions from OurAirports (public domain)."
+  },
+  "releases": [
+    {
+      "version": "2.1.1",
+      "tag": "v2.1.1",
+      "published": "2026-12-22",
+      "zip": {
+        "name": "evaporate-2.1.1.zip",
+        "url": "https://github.com/adhyanmavuri-tech/evaporate/releases/download/v2.1.1/evaporate-2.1.1.zip",
+        "bytes": 35224653,
+        "sha256": "ed49b67a018f8ef69ba31d4a7f2a8d69166cb924f112831ee66793b61f05ac5d"
+      },
+      "node": {
+        "path": "node/node.exe",
+        "version": "24.18.0",
+        "sha256": "9a4eb5f1c29c6a2e93852ead46b999e284a6a5ca8bab4d4e241d587d025a52de"
+      }
+    }
+  ],
+  "distribution": "fetch-from-author",
+  "sourceUse": "none"
+}

@@ -1,0 +1,38 @@
+{
+  "id": "raindropz",
+  "displayName": "RainDropz by JJ",
+  "attribution": "RainDropz by JJ",
+  "attributionUrl": "https://github.com/PilotAirJ/RainDropz",
+  "permission": {
+    "status": "given",
+    "text": "JJ's licence at https://github.com/PilotAirJ/RainDropz/blob/v1.1.4/LICENSE.txt, section 'OptiShade permission' (published 27 December 2026, address sent by JJ the same day): OptiShade may check for updates and, with the user's consent, download, extract, install and update RainDropz on that user's computer, taking the unmodified release directly from his official GitHub releases and keeping the licence, attribution and third-party notices. It does not allow selling, modifying, bundling, mirroring or rehosting.",
+    "conditions": [
+      "The official release, unchanged, downloaded from the author's own GitHub releases and only when the player adds it",
+      "Its licence, attribution and third-party notices stay with it",
+      "Never in OptiShade's own downloads, source or backups",
+      "Named as RainDropz by JJ, never presented as part of OptiShade"
+    ]
+  },
+  "upstream": {
+    "project": "RainDropz",
+    "author": "JJ",
+    "repository": "https://github.com/PilotAirJ/RainDropz.git",
+    "tag": "v1.1.4",
+    "commit": "739e900afd0c0876a6fbf6fea6a60e72778cc72d",
+    "licence": "RainDropz freeware licence: personal, noncommercial use; no rehosting or distribution without the author's written permission. Its section 'OptiShade permission' lets OptiShade download, extract, install and update it from his GitHub releases (LICENSE.txt at the tag)"
+  },
+  "releases": [
+    {
+      "version": "1.1.4",
+      "file": {
+        "name": "RainDropz-by-JJ-v1.1.4-Setup.exe",
+        "url": "https://github.com/PilotAirJ/RainDropz/releases/download/v1.1.4/RainDropz-by-JJ.zip",
+        "bytes": 21326185,
+        "sha256": "71a80fc5cde1636109d9420a5e248b8ec69224c9280cd3dd4437ccb1593e6ced"
+      }
+    }
+  ],
+  "distribution": "fetch-from-author",
+  "sourceUse": "none",
+  "page": "https://github.com/PilotAirJ/RainDropz"
+}
