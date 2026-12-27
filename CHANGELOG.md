@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.158
+
+- RainDropz 1.1.5 can be installed and updated to. OptiShade 1.0.157 refused it. RainDropz 1.1.5 also deletes older RainDropz files it finds in other copies of Microsoft Flight Simulator 2024 on your PC, and OptiShade says so before you install it.
+- When OptiShade can't use a newer RainDropz yet, the Updates and Components pages now say so in plain words and name the version it uses.
+- Add-ons you downloaded but haven't put in a game yet are now checked for updates when OptiShade opens too.
+
 ## 1.0.157
 
 - Installing now starts with two buttons: Simple or Advanced. Simple puts in what OptiShade needs to run, picked for your graphics card, and starts straight away. Advanced opens a page with every component, add-on, look and effect to tick, with Install selected at the bottom. Effects are sorted into packs by author, a page at a time, with a search over all of them. Update or change has the same page behind its Advanced button, and it replaces Customise.
