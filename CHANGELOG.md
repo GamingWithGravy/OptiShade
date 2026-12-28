@@ -1,5 +1,15 @@
 # Changes
 
+## 1.0.161
+
+- Fixed: with many effects installed, the game could stutter about once a second. It happened when two different effect files had the same name.
+- Fixed: when two different effects had the same file name, one of them could be listed twice and the other could be missing.
+- Large effect collections cost less on every frame.
+- Fewer stutters from the power guard. When it makes the neural rendering model smaller or larger, OptiShade now keeps the other sizes ready while there is graphics memory to spare, so going back to one no longer holds a frame up. The first time each size is used still can.
+- When the power guard has made the model smaller, it now gets its full size back sooner once the game has settled down.
+- Best settings no longer counts the memory of the settings it tried before.
+- Fixed: 0 on the number pad opened the in-game menu when Num Lock was off, because Windows then sends it as Insert. Press the real Insert key once and OptiShade can tell them apart. In games that only use Image Effects it still opens the menu.
+
 ## 1.0.160
 
 - Each game's page has an Add-ons tab. Install, update or remove GlassFix, AtmosphereMod, FS24 Native Tonemapper, RainDropz and Evaporate there, or add your own add-on files.
