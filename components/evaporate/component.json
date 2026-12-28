@@ -11,7 +11,7 @@
       "Only the author's own unmodified release, downloaded from the author's GitHub releases on the user's PC at that user's request",
       "Never in OptiShade's own downloads, source or backups",
       "Installed, updated and removed by its own setup program",
-      "Downloaded, installed and updated on the Components page only; other pages lead there",
+      "Downloaded, installed, updated and removed through OptiShade's own pages that list it",
       "Off by default, and installed only after the user has ticked a plain warning",
       "Named with its author, never presented as part of OptiShade"
     ]

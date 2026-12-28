@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.160
+
+- Each game's page has an Add-ons tab. Install, update or remove GlassFix, AtmosphereMod, FS24 Native Tonemapper, RainDropz and Evaporate there, or add your own add-on files.
+- Advanced install can install Evaporate too. Tick it and accept its warning, and it goes in after everything else.
+- Advanced install says which add-ons are already downloaded. OptiShade downloads the others when you install, so you don't need to visit another page first.
+- Evaporate can be installed, updated and removed on the Add-ons page as well, and updated on the Updates page.
+
 ## 1.0.159
 
 - In the in-game menu, the mouse wheel now always scrolls the page. Before, it changed a slider if the pointer was over one, which was easy to do without noticing. To change a slider with the wheel, hold Ctrl (add Shift for small steps).
