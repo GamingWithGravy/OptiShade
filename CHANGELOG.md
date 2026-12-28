@@ -1,5 +1,14 @@
 # Changes
 
+## 1.0.159
+
+- In the in-game menu, the mouse wheel now always scrolls the page. Before, it changed a slider if the pointer was over one, which was easy to do without noticing. To change a slider with the wheel, hold Ctrl (add Shift for small steps).
+- The in-game menu's scroll bar is wider and brighter, so it's easier to see and grab.
+- Fixed: a game with OptiMFG could crash when another program's overlay, such as a plug-in's panel, closed. OptiShade took the overlay for the game's own picture.
+- The Troubleshooter now says when GlassFix's jitter direction is flipped, which can make cockpit screens shake while GlassFix is on.
+- The Troubleshooter now says when Fusion Engine can't get the game's picture while the game is still running, and names the program that got in the way when the log knows it.
+- When a DirectX 11 game loses the graphics card, the log now says why in more cases.
+
 ## 1.0.158
 
 - RainDropz 1.1.5 can be installed and updated to. OptiShade 1.0.157 refused it. RainDropz 1.1.5 also deletes older RainDropz files it finds in other copies of Microsoft Flight Simulator 2024 on your PC, and OptiShade says so before you install it.
